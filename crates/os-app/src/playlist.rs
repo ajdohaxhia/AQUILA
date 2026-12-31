@@ -10920,7 +10920,7 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         // Performance mode, also with Shift (spec: ui/playlist.md, ui/performance-mode.md §1).
         // In the Studio look with the FL Studio keyboard profile Ctrl+P is FL's record metronome precount (handled
         // after the editor keys); the Performance mode command stays in the menus.
-        Key::Character(c) if ctrl && !alt && !app.fl_keys() && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
+        Key::Character(c) if ctrl && !alt && !(app.fl_keys() && !shift) && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
         Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("b") => Cmd::CloneTracks,
         Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("l") => Cmd::SendToMixer(crate::send_to_mixer::Of::Playlist, shift),
         Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("g") => Cmd::MergeAutomation,

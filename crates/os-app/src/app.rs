@@ -14156,28 +14156,53 @@ impl App {
             && self.state.playlist.popup.is_none()).then_some(step)
     }
 
-    /// The Logic Pro 13.0 defaults added to the Studio look (Design::Lemon): C toggles the cycle, P shows or hides
-    /// the Piano Roll, B the Browser and T opens the tool menu of the focused editor. Active only without modifiers,
-    /// with the typing keyboard off and when no text box, rename, search, menu, popup or modal window owns the keys.
-    fn studio_logic_key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
-        let winit::keyboard::Key::Character(c) = key else { return false; };
+    fn studio_logic_ready(&self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> Option<&'static str> {
+        let winit::keyboard::Key::Character(c) = key else { return None; };
         if !self.logic_keys() || ctrl || alt || self.shift || self.repeat || self.typing_on() || c.chars().count() != 1 {
-            return false;
+            return None;
         }
-        let letter = c.to_ascii_lowercase();
-        if !matches!(letter.as_str(), "c" | "p" | "b" | "t") { return false; }
+        let letter = match c.to_ascii_lowercase().as_str() {
+            "c" => "c", "p" => "p", "b" => "b", "t" => "t", _ => return None,
+        };
         if self.state.settings.open || self.state.menu_open.is_some()
             || self.state.playlist.edit.is_some() || self.text_input_focused()
             || crate::plugin_palette::has_keys(&self.state) || crate::help::is_open(&self.state)
         {
-            return false;
+            return None;
         }
-        // T toggles the tool menu it opened; any other popup keeps its own letter keys.
-        let tool_menu_open = self.state.playlist.popup.as_ref().is_some_and(|p| {
+        Some(letter)
+    }
+
+    fn tool_menu_open(&self) -> bool {
+        self.state.playlist.popup.as_ref().is_some_and(|p| {
             !p.items.is_empty() && p.items.iter().all(|i| matches!(i.cmd, crate::playlist::Cmd::Tool(_) | crate::playlist::Cmd::Piano(crate::piano_tools::NCmd::Tool(_))))
-        });
+        })
+    }
+
+    /// Lets a second T close the tool menu it opened before `menu_keys` searches menu labels for "t",
+    /// while still yielding to custom command bindings on T.
+    fn close_studio_tool_menu_key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
+        if self.studio_logic_ready(key, ctrl, alt) == Some("t")
+            && self.tool_menu_open()
+            && !crate::shortcuts::assigned_letter(self, key, ctrl, alt)
+        {
+            self.state.playlist.popup = None;
+            self.invalidate();
+            return true;
+        }
+        false
+    }
+
+    /// The Logic Pro 13.0 defaults added to the Studio look (Design::Lemon): C toggles the cycle, P shows or hides
+    /// the Piano Roll, B the Browser and T opens the tool menu of the focused editor. Active only without modifiers,
+    /// with the typing keyboard off and when no text box, rename, search, menu, popup, modal window or custom
+    /// command binding owns the keys.
+    fn studio_logic_key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
+        let Some(letter) = self.studio_logic_ready(key, ctrl, alt) else { return false; };
+        // T toggles the tool menu it opened; any other popup keeps its own letter keys.
+        let tool_menu_open = self.tool_menu_open();
         if self.state.playlist.popup.is_some() && !(letter == "t" && tool_menu_open) { return false; }
-        match letter.as_str() {
+        match letter {
             "c" => { self.act(Action::Cycle); }
             "p" => { self.act(Action::ToggleWin(Win::PianoRoll)); }
             "b" => { self.act(Action::ToggleWin(Win::Browser)); }
@@ -14417,7 +14442,7 @@ impl App {
                 return;
             }
         }
-        if self.studio_logic_key(key, ctrl, alt) { return; }
+        if self.close_studio_tool_menu_key(key, ctrl, alt) { return; }
         if crate::menu_keys::key(self, key, ctrl, alt) { return; }
         if self.state.piano.harmony.open && self.piano_keys()
             && crate::harmony::key(self, key, ctrl, alt)
@@ -14448,6 +14473,7 @@ impl App {
             if !self.repeat { crate::shortcuts::command_key(self, key, ctrl, alt); }
             return;
         }
+        if self.studio_logic_key(key, ctrl, alt) { return; }
         // Ctrl+J: Multilink to controllers (spec: ui/remote-control.md §4).
         if let Key::Character(c) = key
             && ctrl
@@ -55018,6 +55044,23 @@ mod picker_preview_checks {
         studio_logic_press(&mut app, "c");
         assert_eq!(app.state.playlist.tool, PlTool::Slice, "Console keeps the FL tool letters with the Logic profile");
         assert!(app.state.playlist.popup.is_none());
+        // Back in FL profile: Ctrl+Shift+P still toggles Performance mode, while Ctrl+P stays count-in.
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true;
+        app.state.shortcut_profile = crate::shortcuts::Profile::Fl;
+        app.state.z = vec![Win::Playlist];
+        let perf = crate::perform::on(&app.state);
+        app.shift = true;
+        crate::native_key_press(&mut app, &winit::keyboard::Key::Character("p".into()),
+            Some(winit::keyboard::KeyCode::KeyP),
+            winit::keyboard::ModifiersState::CONTROL | winit::keyboard::ModifiersState::SHIFT, false, false);
+        app.shift = false;
+        assert_ne!(crate::perform::on(&app.state), perf, "Ctrl+Shift+P still toggles Performance mode in FL profile");
+        app.shift = true;
+        crate::native_key_press(&mut app, &winit::keyboard::Key::Character("p".into()),
+            Some(winit::keyboard::KeyCode::KeyP),
+            winit::keyboard::ModifiersState::CONTROL | winit::keyboard::ModifiersState::SHIFT, false, false);
+        app.shift = false;
         app.set_design(previous, false);
     }
 
@@ -55043,6 +55086,45 @@ mod picker_preview_checks {
         app.state.piano.scroll_y = 0.0;
         crate::piano::center_keys(&mut app.state, height);
         assert_eq!(actual, app.state.piano.scroll_y, "the notes are centred in the docked pane's real grid height");
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_logic_keys_yield_to_custom_shortcuts_and_remote_dialog() {
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        // A user-bound custom command on plain "c" must win over Studio/Logic's Cycle toggle.
+        let key_name = "command_key_metronome";
+        let saved_key = crate::prefs::text(key_name);
+        crate::prefs::set_text(key_name, "C");
+        let metro = crate::metronome::on();
+        let cycle = app.state.project.playlist_loop;
+        studio_logic_press(&mut app, "c");
+        let metro_after = crate::metronome::on();
+        let cycle_after = app.state.project.playlist_loop;
+        if metro_after != metro { crate::metronome::toggle(); }
+        match saved_key {
+            Some(v) => crate::prefs::set_text(key_name, &v),
+            None => crate::prefs::set_text(key_name, "-"),
+        }
+        assert_ne!(metro_after, metro, "custom command bound to C must fire instead of Cycle");
+        assert_eq!(cycle_after, cycle, "Cycle must not toggle when C is bound to a custom command");
+
+        // When the Remote control link box is open, C/P/B/T must not run Studio/Logic actions.
+        app.state.link_box = Some(crate::remote::LinkBox::group(Vec::new(), (0.0, 0.0)));
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.project.playlist_loop, cycle, "Cycle must not toggle while Remote link box is open");
+        assert!(!app.state.show_browser);
+        studio_logic_press(&mut app, "b");
+        assert!(!app.state.show_browser, "Browser must not toggle while Remote link box is open");
+        app.state.link_box = None;
+
+        // T still toggles its own tool menu closed even with menu keyboard navigation enabled.
+        crate::settings_file::set_flag("visible_menu-key-navigation", true);
+        studio_logic_press(&mut app, "t");
+        assert!(app.state.playlist.popup.is_some(), "T opens the tool menu");
+        studio_logic_press(&mut app, "t");
+        assert!(app.state.playlist.popup.is_none(), "second T closes the tool menu");
         app.set_design(previous, false);
     }
 
