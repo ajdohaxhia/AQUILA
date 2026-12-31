@@ -941,16 +941,16 @@ impl crate::app::App {
         if !kept.is_empty() {
             parts.push(format!("saving keeps the file's settings for {}", name_list(kept, 6)));
         }
-        self.missing.add_plugins(&missing);
+        let formatted_missing: Vec<String> = missing.iter().map(|name| {
+            match crate::plugins::included::missing_for_system(name) {
+                Some(req) => format!("{name} (requires macOS {req} or later)"),
+                None => name.clone(),
+            }
+        }).collect();
+        self.missing.add_plugins(&formatted_missing);
         self.missing.add_plugins(&failed);
-        if !missing.is_empty() {
-            let formatted: Vec<String> = missing.iter().map(|name| {
-                match crate::plugins::included::missing_for_system(name) {
-                    Some(req) => format!("{name} (requires macOS {req} or later)"),
-                    None => name.clone(),
-                }
-            }).collect();
-            parts.push(format!("native plugins not installed (kept in the project): {}", name_list(formatted, 6)));
+        if !formatted_missing.is_empty() {
+            parts.push(format!("native plugins not installed (kept in the project): {}", name_list(formatted_missing, 6)));
         }
         if !failed.is_empty() {
             parts.push(format!("native plugins that did not start (kept in the project): {}", name_list(failed, 4)));
