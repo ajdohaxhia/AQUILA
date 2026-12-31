@@ -848,7 +848,8 @@ fn paint_mixer(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         // inside the floating frame at the minimum window width.
         let reserve = if !aero::available(s, r.h) { 124. }
             else if end - r.x >= 240. + 64. { 240. } else { 164. };
-        let width = (end - r.x - reserve).clamp(0.0, 152.0);
+        let max_w = if s.studio { 92.0 } else { 152.0 };
+        let width = (end - r.x - reserve).clamp(0.0, max_w);
         (width >= 64.0).then(|| header_control(end - width, full_title.y, width, TITLE_H, ui.c.scale))
     } else { None };
     let tools_end = if left && aero::available(s, r.h) { full_title.right() - 96. } else { r.right() - panel_w };
@@ -1170,7 +1171,7 @@ fn header_control(x: f32, top: f32, width: f32, bar_height: f32, scale: f32) -> 
 fn primary_header_actions(ui: &mut Ui, s: &State, bar: Rect, attached: bool, centered: bool) -> (f32, Option<f32>) {
     const MIN_WIDTH: f32 = 44.0;
     let scale = ui.c.scale;
-    let gap = (6.0 * scale).round() / scale;
+    let gap = (if s.studio && !centered { 4.0 } else { 6.0 } * scale).round() / scale;
     let active = s.project.analog_console.enabled;
     let language = crate::prefs::language::Language::current();
     let desk = if active { crate::analog_console::desk_name(&s.project) } else { language.text("Console") };
@@ -1190,9 +1191,10 @@ fn primary_header_actions(ui: &mut Ui, s: &State, bar: Rect, attached: bool, cen
     let labels = buttons.iter().filter(|b| !header_uses_icon(b.2));
     let full_padding = if refined { 13.0 } else { 24.0 };
     let full = labels.clone().map(|b| ui.c.text_width(Font::new(11), b.0) + full_padding).fold(MIN_WIDTH, f32::max);
-    let compact = full > available;
+    let studio_tight = s.studio && !centered && mx::view(s) == mx::WIDE && bar.w < 680.0;
+    let compact = full > available || studio_tight;
     let width = if compact {
-        labels.map(|b| ui.c.text_width(Font::new(11), b.1) + 16.0).fold(MIN_WIDTH, f32::max).min(available)
+        labels.map(|b| ui.c.text_width(Font::new(11), b.1) + if studio_tight { 12.0 } else { 16.0 }).fold(MIN_WIDTH, f32::max).min(available)
     } else {
         full.max(MIN_WIDTH)
     };
@@ -1377,7 +1379,7 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
     let by = cy - bh * 0.5;
     let pill = |ui: &mut Ui, x: &mut f32, label: &str, on: bool, action: Action, tip: &'static str, send_tint: bool| -> bool {
         let text = language.text(label);
-        let w = (ui.c.text_width(font, text) + 12.0).ceil();
+        let w = (ui.c.text_width(font, text) + 8.0).ceil();
         if *x + w > right { return false; }
         let r = Rect::new(*x, by, w, bh);
         let hov = ui.hit(r, action, tip);
@@ -1391,7 +1393,7 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
         let ink = if on { os_theme::design::ink_on(fill) } else { ui.t.text };
         ui.c.fill_rrect(r, 3.0, fill);
         ui.c.text_center(font, r, ink, text);
-        *x += w + 3.0;
+        *x += w + 2.0;
         true
     };
     for (scope, label, tip) in [
@@ -1401,7 +1403,9 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
     ] {
         if !pill(ui, &mut x, label, s.mixer.scope == scope, Action::Mix(MHit::Scope(scope)), tip, false) { return x; }
     }
-    x += 4.0;
+    x += 3.0;
+    if !pill(ui, &mut x, "Sends", s.mixer.sends_on_faders, Action::Mix(MHit::SendsOnFaders), "Sends on Faders: adjust sends from the selected track on destination faders", true) { return x; }
+    x += 3.0;
     for (filter, label, tip) in [
         (mx::ChannelFilter::Audio, "Audio", "Filter audio and input tracks"),
         (mx::ChannelFilter::Inst, "Inst", "Filter instrument tracks"),
@@ -1409,8 +1413,6 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
     ] {
         if !pill(ui, &mut x, label, s.mixer.channel_filter == Some(filter), Action::Mix(MHit::Filter(filter)), tip, false) { return x; }
     }
-    x += 4.0;
-    pill(ui, &mut x, "Sends", s.mixer.sends_on_faders, Action::Mix(MHit::SendsOnFaders), "Sends on Faders: adjust sends from the selected track on destination faders", true);
     x
 }
 
