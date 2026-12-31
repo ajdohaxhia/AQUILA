@@ -1690,11 +1690,33 @@ mod tests {
         app_t.transport.listen(true);
         app_t.transport.note_on(0, 60, 100);
         app_t.transport.note_on(1, 64, 100);
+        let note_wait = std::time::Instant::now();
+        while note_wait.elapsed() < Duration::from_secs(2) {
+            let (l, r) = app_t.transport.peaks();
+            if l.max(r) > 1e-3 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         std::thread::sleep(Duration::from_millis(80));
         app_t.transport.note_off(0, 60);
         app_t.transport.note_off(1, 64);
-        std::thread::sleep(Duration::from_millis(400));
-        let before_peak = app_t.transport.peaks().0.max(app_t.transport.peaks().1);
+        // On loaded CI runners, let the live audio thread finish rendering the release tail before swapping.
+        let settle = std::time::Instant::now();
+        let mut before_peak = app_t.transport.peaks().0.max(app_t.transport.peaks().1);
+        let mut quiet = 0u8;
+        while settle.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+            before_peak = app_t.transport.peaks().0.max(app_t.transport.peaks().1);
+            if before_peak < 3.162e-5 {
+                quiet = quiet.saturating_add(1);
+                if settle.elapsed() >= Duration::from_millis(400) && quiet >= 2 {
+                    break;
+                }
+            } else {
+                quiet = 0;
+            }
+        }
         app_t.state.session.pending_plugin = None;
         let mut ch_t = app_t.state.session.project.channels[0].clone();
         ch_t.index = 2;
