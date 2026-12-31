@@ -163,7 +163,7 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, inspector: bool) {
     if right - w < x { return; }
     let color = channel.and_then(|c| crate::views::rack::studio::row_color(s, c)).unwrap_or(ui.t.text_faint);
     pane::field(ui, Rect::new(right - w, bar.y, w, bar.h), Some(color), None, &name, Action::PianoTarget,
-        "Target channel (wheel: channels with notes; right-click: settings)");
+        target_channel_tooltip(channel));
     right -= w + 6.0;
     if right - 48.0 < x { return; }
     for (label, cmd, lit, hint) in [
@@ -337,7 +337,7 @@ pub(super) fn ruler(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, range: Option<
         ui.c.text(Font::new(12).bold(), x + 5.0, r.y + 5.0, ink, &n.to_string());
     }
     // What is open, on its own colour.
-    let name = crate::patterns::name_of(s, s.pattern.max(1));
+    let name = pattern_band_label(s);
     let color = super::own_colour(ui, s).unwrap_or(t.main());
     let part = Rect::span(bounds.0, bounds.1, band.y, band.bottom() - px);
     let seen = part.intersect(&band);
@@ -509,4 +509,66 @@ pub(crate) fn slide(app: &mut App, held: &Held, x: f32) {
         Hit::Inspector | Hit::Quantize => {}
     }
     app.damage_piano();
+}
+
+fn target_channel_tooltip(channel: Option<&os_model::Channel>) -> &'static str {
+    if channel.is_some_and(|c| !matches!(c.kind, os_model::ChannelKind::Plugin | os_model::ChannelKind::Sampler | os_model::ChannelKind::Layer)) {
+        "Target channel (not a note channel; wheel: channels with notes; right-click: settings)"
+    } else {
+        "Target channel (wheel: channels with notes; right-click: settings)"
+    }
+}
+
+fn pattern_band_label(s: &State) -> String {
+    let number = s.pattern.max(1);
+    let name = crate::patterns::name_of(s, number);
+    let instances = s.project.arrangement().map_or(0, |a| {
+        a.clips.iter().filter(|c| c.source == os_model::ClipSource::Pattern(number)).count()
+    });
+    if instances >= 2 { format!("{name} (×{instances})") } else { name }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use os_model::{ChannelKind, Clip, ClipSource};
+
+    #[test]
+    fn studio_piano_roll_matches_playlist_pattern_colour() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.pattern = 1;
+        app.state.studio = true;
+        if let Some(p) = app.state.project.patterns.iter_mut().find(|p| p.number == 1) {
+            p.color = None;
+        }
+        let expected = crate::views::playlist::studio_region_color(ClipSource::Pattern(1), None);
+        assert_eq!(super::super::pattern_colour(true, &app.state), Some(expected));
+    }
+
+    #[test]
+    fn studio_piano_roll_flags_non_note_channel_and_counts_pattern_instances() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.pattern = 1;
+        app.state.studio = true;
+        app.state.project.channels.get_mut(0).expect("channel 0").kind = ChannelKind::AudioClip;
+        app.state.selected_channel = 0;
+        if app.state.project.arrangements.is_empty() {
+            app.state.project.arrangements.push(os_model::Arrangement { number: 1, ..Default::default() });
+        }
+        app.state.project.arrangement_mut().unwrap().clips.push(Clip::new(0, 96, 0, ClipSource::Pattern(1)));
+        assert!(!pattern_band_label(&app.state).contains("(×"), "got {}", pattern_band_label(&app.state));
+        {
+            let arr = app.state.project.arrangement_mut().unwrap();
+            arr.clips.push(Clip::new(96, 96, 1, ClipSource::Pattern(1)));
+            arr.clips.push(Clip::new(192, 96, 2, ClipSource::Pattern(1)));
+        }
+        assert!(pattern_band_label(&app.state).ends_with(" (×3)"), "got {}", pattern_band_label(&app.state));
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        app.state.raise(Win::PianoRoll);
+        app.paint(&mut canvas, None);
+        let tip = app.hits.iter().find(|h| h.action == Action::PianoTarget).map(|h| &*h.hint).unwrap_or("");
+        assert!(tip.contains("not a note channel"), "unexpected tooltip: {tip}");
+    }
 }

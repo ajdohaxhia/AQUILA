@@ -819,10 +819,19 @@ fn stack_edges(ui: &mut Ui, g: &Geom, grid: &Rect, notes: &[Note], ch: Option<u1
 
 /// The Studio skin draws a pattern's notes in the colour that the pattern has in the Playlist. None without one.
 fn own_colour(ui: &Ui, s: &State) -> Option<Color> {
-    if !super::lemon(ui) || s.vintage_2005 || crate::high_visibility::on() {
+    pattern_colour(super::lemon(ui), s)
+}
+
+fn pattern_colour(lemon: bool, s: &State) -> Option<Color> {
+    if !lemon || s.vintage_2005 || crate::high_visibility::on() {
         return None;
     }
-    s.project.pattern(s.pattern)?.color.map(super::rgb)
+    let number = s.pattern.max(1);
+    let assigned = s.project.pattern(number).and_then(|p| p.color).map(super::rgb);
+    if s.studio {
+        return Some(super::playlist::studio_region_color(os_model::ClipSource::Pattern(number), assigned));
+    }
+    assigned
 }
 
 /// Scroll arrow button (§1a): raised face with a 1 px dark rim and a chevron pointing `dir`

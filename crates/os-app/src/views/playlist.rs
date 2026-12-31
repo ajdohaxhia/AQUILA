@@ -1856,7 +1856,7 @@ fn smooth_region_color(source: ClipSource) -> Color {
 }
 
 // Repeated instances share the pattern's identity even across Playlist lanes.
-fn studio_region_color(source: ClipSource, assigned: Option<Color>) -> Color {
+pub(super) fn studio_region_color(source: ClipSource, assigned: Option<Color>) -> Color {
     assigned.unwrap_or_else(|| match source {
         ClipSource::Channel(_) => Color::rgb(0x8e8e93),
         ClipSource::Pattern(number) => {
