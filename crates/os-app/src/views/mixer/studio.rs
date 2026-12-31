@@ -236,14 +236,16 @@ fn bar(ui: &mut Ui, s: &State, bar: Rect, docked: bool) {
     }
     let mut right = bar.right() - 12.0;
     if docked { right = crate::views::pane_corner(ui, s, right, cy) - 12.0; }
-    if shown(crate::analog_console::VISIBILITY) {
+    let console_w = if shown(crate::analog_console::VISIBILITY) {
         let on = s.project.analog_console.enabled;
         let label = if on { crate::analog_console::desk_name(&s.project).to_string() } else { language.text("Console").to_string() };
         let w = pane::field_width(ui, false, false, &label).clamp(90.0, 180.0);
         if right - w > x {
             pane::field(ui, Rect::new(right - w, bar.y, w, bar.h), None, None, &label, Action::Mix(MHit::AnalogConsole), "Analog Console");
-        }
-    }
+            w + 8.0
+        } else { 0.0 }
+    } else { 0.0 };
+    super::studio_filter_bar(ui, s, x, bar.y, bar.h, right - console_w);
 }
 
 /// The names of the parts, once for every strip.
@@ -549,10 +551,13 @@ fn fields(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let w = (r.w - 3.0) / 2.0;
     let (gain, peak) = (Rect::new(r.x, r.y, w, r.h), Rect::new(r.x + w + 3.0, r.y, w, r.h));
     ui.live(Live::MixerGainReadout(n), gain);
-    let hot = ui.hit(gain, Action::Mix(MHit::GainField(n)), "Fader gain in dB · click to enter a value");
+    let (displayed, is_send) = mx::fader_display(s, n);
+    let tip = if is_send { "Send level in dB" } else { "Fader gain in dB · click to enter a value" };
+    let hot = ui.hit(gain, Action::Mix(MHit::GainField(n)), tip);
     ui.c.fill_rrect(gain, 3.0, Color::rgb(if hot { 0x222226 } else { 0x161618 }));
-    let text = fader_db_text(s.displayed_volume(n));
-    ui.c.text_center(Font::new(11), gain, Color::rgb(0xe2e2e6), text.trim_end_matches(" dB").replace("+0.0", "0.0").as_str());
+    let text = fader_db_text(displayed);
+    let ink = if is_send { Color::rgb(0xe8a33a) } else { Color::rgb(0xe2e2e6) };
+    ui.c.text_center(Font::new(11), gain, ink, text.trim_end_matches(" dB").replace("+0.0", "0.0").as_str());
     ui.live(Live::Meter(n), peak);
     ui.hit(peak, Action::Mix(MHit::ClearPeaks), "Highest signal peak in dBFS · click to reset all peaks");
     let highest = s.mixer.meters.get(usize::from(n)).map_or(meters::SILENT, |m| m.maximum);
@@ -611,9 +616,18 @@ fn level(ui: &mut Ui, s: &State, n: u16, body: Rect, p: &Parts, beside: bool) {
 
     // The fader.
     if beside { ui.live(Live::AttachedFader(n), rail); }
-    let value = s.displayed_volume(n);
-    let hover = ui.hit(rail.outset(8.0), Action::Fader(n), mx::level_text("Volume", value));
+    let (value, is_send) = mx::fader_display(s, n);
+    let tip = if is_send {
+        mx::level_text(&format!("Send from {} to {}", mx::name(s, s.selected_mixer), mx::name(s, n)), value)
+    } else {
+        mx::level_text("Volume", value)
+    };
+    let hover = ui.hit(rail.outset(8.0), Action::Fader(n), tip);
     ui.c.fill_rrect(Rect::new(x - 2.0, top - 6.0, 4.0, travel + 12.0), 2.0, Color::rgb(0x0c0c0e));
+    if is_send {
+        let fy = bottom - travel * value as f32;
+        ui.c.fill_rrect(Rect::new(x - 1.5, fy, 3.0, (bottom - fy).max(0.0)), 1.5, Color::rgb(0xe8a33a));
+    }
     ui.c.fill_rect(Rect::new(x + 2.0, top - 4.0, px, travel + 8.0), WHITE.with_alpha(26));
     cap(ui, x, bottom - travel * value as f32, hover);
 }

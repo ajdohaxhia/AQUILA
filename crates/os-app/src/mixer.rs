@@ -144,6 +144,9 @@ pub enum MHit {
     Options,
     Layout,
     View(u8),
+    Scope(ViewScope),
+    Filter(ChannelFilter),
+    SendsOnFaders,
     /// The title bar's View waveforms and Extra volume / stereo properties buttons (Options ▸ View ▸).
     Waveforms,
     Extra,
@@ -222,6 +225,21 @@ impl Section {
             }
         }).map(|(n,_)|*n).min()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ViewScope {
+    #[default]
+    All,
+    Tracks,
+    Single,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChannelFilter {
+    Audio,
+    Inst,
+    Bus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -669,6 +687,9 @@ pub struct MixerUi {
     /// Selected tracks besides the current one (Ctrl+click, §2).
     pub sel: Vec<u16>,
     pub layout: u8,
+    pub scope: ViewScope,
+    pub channel_filter: Option<ChannelFilter>,
+    pub sends_on_faders: bool,
     pub traditional_layout: u8,
     pub(crate) alt_modules: [crate::mixer_alt::Layout; 2],
     pub(crate) meter_fader_balance: f32,
@@ -752,7 +773,7 @@ pub const WAVE_LEN: usize = 600;
 
 impl Default for MixerUi {
     fn default() -> Self {
-        MixerUi { level_edits: Default::default(), insertion_hover:None,insertion_ready:false,free_from:0,collapsed_sections:Default::default(),section_motion:Default::default(),separator_arrow:SeparatorArrow::load(),slot_scroll: HashMap::new(), slots_shown: HashMap::new(), mini_eq: Default::default(), clipboard:None, recording: Default::default(), all_fx_bypassed: false, peak_view: Default::default(), sel: Vec::new(), layout: WIDE, traditional_layout: 3, meter_fader_balance: load_meter_fader_balance(), full_size: crate::prefs::text("mixer_full_size").and_then(|s|s.parse::<u8>().ok()).filter(|i|usize::from(*i)<FULL_SIZES.len()).unwrap_or(0), vintage_layout: if crate::settings_file::flag("vintage_full_mixer", false) { WIDE } else { TRADITIONAL }, rack_comfortable:crate::prefs::text("mixer_channel_strip_comfortable").as_deref()==Some("1"),rack_width:crate::prefs::text("mixer_channel_strip_width").and_then(|v|v.parse::<u16>().ok()).map_or(128.,|v|f32::from(v.clamp(96,320))),rack_min_height:Default::default(),mapped_page:Default::default(),rack_pages:Default::default(),rack_auto_width:Default::default(),rack_errors:Default::default(), strip_edit:None, pending: Vec::new(), meters: Vec::new(),
+        MixerUi { level_edits: Default::default(), insertion_hover:None,insertion_ready:false,free_from:0,collapsed_sections:Default::default(),section_motion:Default::default(),separator_arrow:SeparatorArrow::load(),slot_scroll: HashMap::new(), slots_shown: HashMap::new(), mini_eq: Default::default(), clipboard:None, recording: Default::default(), all_fx_bypassed: false, peak_view: Default::default(), sel: Vec::new(), layout: WIDE, scope: ViewScope::All, channel_filter: None, sends_on_faders: false, traditional_layout: 3, meter_fader_balance: load_meter_fader_balance(), full_size: crate::prefs::text("mixer_full_size").and_then(|s|s.parse::<u8>().ok()).filter(|i|usize::from(*i)<FULL_SIZES.len()).unwrap_or(0), vintage_layout: if crate::settings_file::flag("vintage_full_mixer", false) { WIDE } else { TRADITIONAL }, rack_comfortable:crate::prefs::text("mixer_channel_strip_comfortable").as_deref()==Some("1"),rack_width:crate::prefs::text("mixer_channel_strip_width").and_then(|v|v.parse::<u16>().ok()).map_or(128.,|v|f32::from(v.clamp(96,320))),rack_min_height:Default::default(),mapped_page:Default::default(),rack_pages:Default::default(),rack_auto_width:Default::default(),rack_errors:Default::default(), strip_edit:None, pending: Vec::new(), meters: Vec::new(),
             alt_modules: crate::mixer_alt::load(), meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, waveforms: false, waves: Vec::new(), extra: true,
             faders: FaderGroup::default(), move_grab: None, slot_clipboard: None }
     }
@@ -1511,6 +1532,20 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         },
         MHit::View(mode) => {
             set_layout(s, mode);
+            None
+        }
+        MHit::Scope(scope) => {
+            s.mixer.scope = scope;
+            s.mixer_scroll = 0.0;
+            None
+        }
+        MHit::Filter(filter) => {
+            s.mixer.channel_filter = if s.mixer.channel_filter == Some(filter) { None } else { Some(filter) };
+            s.mixer_scroll = 0.0;
+            None
+        }
+        MHit::SendsOnFaders => {
+            s.mixer.sends_on_faders = !s.mixer.sends_on_faders;
             None
         }
         MHit::RecordingPickup(t)=>{s.playlist.popup=Some(crate::recording_pickup::menu(s,t,at.0,at.1+10.));None}
@@ -7138,4 +7173,162 @@ pub fn scroll_slots_count(s:&mut State,delta:f32,visible:usize) {
     let t=s.selected_mixer;let max=slot_count(s,t).saturating_sub(visible.max(1));
     let old=s.mixer.slot_scroll.get(&t).copied().unwrap_or(0).min(max);
     s.mixer.slot_scroll.insert(t,(old as i32-delta.signum() as i32).clamp(0,max as i32) as usize);
+}
+
+pub(crate) fn track_visible_in_filter(s: &State, n: u16) -> bool {
+    if !s.studio || n == 0 {
+        return true;
+    }
+    let scope_ok = match s.mixer.scope {
+        ViewScope::All => true,
+        ViewScope::Single => {
+            n == s.selected_mixer
+                || track(s, s.selected_mixer).is_some_and(|m| m.routes.contains(&n))
+                || track(s, n).is_some_and(|m| m.routes.contains(&s.selected_mixer))
+        }
+        ViewScope::Tracks => {
+            s.project.channels.iter().any(|c| c.mixer_track == n)
+                || s.mixer.recording.inputs.contains_key(&n)
+                || (crate::attached_mixer::active(s)
+                    && s.project.arrangement().is_some_and(|a| {
+                        a.tracks.iter().enumerate().any(|(i, _)| crate::attached_mixer::owner(s, i as u16) == Some(n))
+                    }))
+        }
+    };
+    if !scope_ok {
+        return false;
+    }
+    match s.mixer.channel_filter {
+        None => true,
+        Some(ChannelFilter::Inst) => s.project.channels.iter().any(|c| {
+            c.mixer_track == n
+                && matches!(c.kind, os_model::ChannelKind::Plugin | os_model::ChannelKind::Sampler | os_model::ChannelKind::Layer)
+        }),
+        Some(ChannelFilter::Audio) => {
+            s.project.channels.iter().any(|c| c.mixer_track == n && c.kind == os_model::ChannelKind::AudioClip)
+                || s.mixer.recording.inputs.contains_key(&n)
+        }
+        Some(ChannelFilter::Bus) => receives(s, n),
+    }
+}
+
+pub(crate) fn send_on_faders_active(s: &State) -> bool {
+    s.studio && s.mixer.sends_on_faders
+}
+
+pub(crate) fn fader_display(s: &State, n: u16) -> (f64, bool) {
+    if send_on_faders_active(s) && n != s.selected_mixer {
+        if let Some(level) = send(s, s.selected_mixer, n) {
+            return (level, true);
+        }
+    }
+    (s.displayed_volume(n), false)
+}
+
+pub(crate) fn set_send_level(s: &mut State, src: u16, dst: u16, level: f64) {
+    let level = level.clamp(0.0, 1.0);
+    if let Some(m) = track_mut(s, src) {
+        if !m.routes.contains(&dst) {
+            return;
+        }
+        m.send_levels.retain(|&(d, _)| d != dst);
+        m.send_levels.push((dst, level));
+        m.send_levels.sort_by_key(|&(d, _)| d);
+        s.mixer.level_edits.insert(src);
+        s.piano.dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod studio_view_tests {
+    use super::*;
+    use os_model::ChannelKind;
+
+    #[test]
+    fn studio_mixer_scope_and_filters_narrow_tracks_while_console_stays_all() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true;
+        {
+            let p = &mut app.state.session.project;
+            while p.mixer.len() <= 4 {
+                let index = p.mixer.len() as u16;
+                p.mixer.push(MixerTrack::new(index));
+            }
+            p.channels.truncate(1);
+            p.channels[0].kind = ChannelKind::Sampler;
+            p.channels[0].mixer_track = 1;
+            let mut audio = p.channels[0].clone();
+            audio.index = 1;
+            audio.id = os_model::Id::default();
+            audio.kind = ChannelKind::AudioClip;
+            audio.mixer_track = 2;
+            p.channels.push(audio);
+            p.mixer[1].routes = vec![0, 3];
+            p.mixer[1].send_levels = vec![(3, 0.5)];
+            p.mixer[2].routes = vec![0];
+            p.mixer[3].routes = vec![0];
+            p.mixer[4].routes = vec![0];
+        }
+        let s = &mut app.state;
+        let vis = |s: &State, n: u16| track_visible_in_filter(s, n);
+        let mask = |s: &State| (0..=4).map(|n| vis(s, n)).collect::<Vec<_>>();
+        assert_eq!(mask(s), vec![true, true, true, true, true]);
+
+        s.mixer.scope = ViewScope::Tracks;
+        assert_eq!(mask(s), vec![true, true, true, false, false]);
+
+        s.mixer.scope = ViewScope::Single;
+        s.selected_mixer = 1;
+        assert_eq!(mask(s), vec![true, true, false, true, false]);
+
+        s.mixer.scope = ViewScope::All;
+        s.mixer.channel_filter = Some(ChannelFilter::Inst);
+        assert_eq!(mask(s), vec![true, true, false, false, false]);
+        s.mixer.channel_filter = Some(ChannelFilter::Audio);
+        assert_eq!(mask(s), vec![true, false, true, false, false]);
+        s.mixer.channel_filter = Some(ChannelFilter::Bus);
+        assert_eq!(mask(s), vec![true, false, false, true, false]);
+
+        s.studio = false;
+        assert_eq!(mask(s), vec![true, true, true, true, true]);
+    }
+
+    #[test]
+    fn studio_sends_on_faders_edits_send_level_with_undo_and_leaves_volume_untouched() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true;
+        {
+            let p = &mut app.state.session.project;
+            while p.mixer.len() <= 3 {
+                let index = p.mixer.len() as u16;
+                p.mixer.push(MixerTrack::new(index));
+            }
+            p.mixer[1].routes = vec![0, 3];
+            p.mixer[1].send_levels = vec![(3, 0.5)];
+            p.mixer[3].volume = Some(0.8);
+            p.mixer[3].routes = vec![0];
+        }
+        app.state.selected_mixer = 1;
+        app.state.mixer.sends_on_faders = true;
+        assert_eq!(fader_display(&app.state, 3), (0.5, true));
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        app.state.raise(Win::Mixer);
+        app.paint(&mut canvas, None);
+        let fader = app.hits.iter().find(|h| h.action == Action::Fader(3)).expect("track 3 fader").rect;
+        app.mouse_move(fader.cx(), fader.cy());
+        app.mouse_down();
+        app.mouse_move(fader.cx(), fader.cy() - 40.0);
+        app.mouse_up();
+        assert_eq!(volume(&app.state, 3), 0.8, "send fader must not move track volume");
+        let after = send(&app.state, 1, 3).expect("send 1->3");
+        assert!(after > 0.5, "expected send level to rise, got {after}");
+        assert!(crate::history::undo(&mut app.state).is_some());
+        assert!((send(&app.state, 1, 3).unwrap() - 0.5).abs() < 1e-6);
+
+        // Console is unaffected.
+        app.state.studio = false;
+        assert_eq!(fader_display(&app.state, 3), (0.8, false));
+    }
 }

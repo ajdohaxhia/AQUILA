@@ -173,8 +173,10 @@ impl InsertBank {
         let mut end_px = 0.0;
         let mut hidden_by = None;
         let mut remaining = f32::INFINITY;
+        let filtering = s.studio && (s.mixer.scope != mx::ViewScope::All || s.mixer.channel_filter.is_some());
         let slots = (0..=last).map(|n| {
-            let separator = separators.next_if_eq(&n).is_some();
+            let shown = mx::track_visible_in_filter(s, n);
+            let separator = !filtering && separators.next_if_eq(&n).is_some();
             let mut section = None;
             if separator {
                 hidden_by = None;
@@ -199,7 +201,7 @@ impl InsertBank {
             }
             let gutter_px = if n == 0 || docks.is_some_and(|d| d.has_divider(n)) { 0.0 }
                 else { (section.map_or(0.0, |section| section.width(open_width)) * scale).round() };
-            let full = if n > 0 && remaining > 0. && !docks.is_some_and(|d| d.contains(n)) {
+            let full = if n > 0 && shown && remaining > 0. && !docks.is_some_and(|d| d.contains(n)) {
                 channel_width(s, n)
             } else { 0. };
             let full_px = (full * scale).round();
@@ -1338,6 +1340,8 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect, right: f32) -> (f32, Option<f32>
     if count > 1 {
         let label = language.text("{count} tracks selected").replace("{count}", &count.to_string());
         ui.c.text_clip(Font::new(12), next, r.y + 3.0, (right - next - 5.0).max(0.0), ui.t.accent, &label);
+    } else if s.studio && mx::view(s) == mx::WIDE {
+        next = studio_filter_bar(ui, s, next, r.y, TITLE_H, right);
     }
     let y = r.y + 11.5;
     let ob = Rect::new(r.x + 3.0, y - 9.0, 16.0, 18.0);
@@ -1362,6 +1366,52 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect, right: f32) -> (f32, Option<f32>
         mixer_view_icon(ui.c, b, columns, width, ink);
     }
     (next, button_width)
+}
+
+pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f32, right: f32) -> f32 {
+    if !s.studio { return x; }
+    let language = crate::prefs::language::Language::current();
+    let font = Font::new(11);
+    let cy = y + h * 0.5;
+    let bh = 18.0_f32.min(h - 2.0).max(14.0);
+    let by = cy - bh * 0.5;
+    let pill = |ui: &mut Ui, x: &mut f32, label: &str, on: bool, action: Action, tip: &'static str, send_tint: bool| -> bool {
+        let text = language.text(label);
+        let w = (ui.c.text_width(font, text) + 12.0).ceil();
+        if *x + w > right { return false; }
+        let r = Rect::new(*x, by, w, bh);
+        let hov = ui.hit(r, action, tip);
+        let fill = if on {
+            if send_tint { Color::rgb(0xe8a33a) } else { ui.t.accent }
+        } else if hov {
+            ui.t.button_hi
+        } else {
+            ui.t.button
+        };
+        let ink = if on { os_theme::design::ink_on(fill) } else { ui.t.text };
+        ui.c.fill_rrect(r, 3.0, fill);
+        ui.c.text_center(font, r, ink, text);
+        *x += w + 3.0;
+        true
+    };
+    for (scope, label, tip) in [
+        (mx::ViewScope::Single, "Single", "Show the selected track and its routing"),
+        (mx::ViewScope::Tracks, "Tracks", "Show mixer tracks assigned to channels or inputs"),
+        (mx::ViewScope::All, "All", "Show all mixer tracks"),
+    ] {
+        if !pill(ui, &mut x, label, s.mixer.scope == scope, Action::Mix(MHit::Scope(scope)), tip, false) { return x; }
+    }
+    x += 4.0;
+    for (filter, label, tip) in [
+        (mx::ChannelFilter::Audio, "Audio", "Filter audio and input tracks"),
+        (mx::ChannelFilter::Inst, "Inst", "Filter instrument tracks"),
+        (mx::ChannelFilter::Bus, "Bus", "Filter bus tracks receiving routed signal"),
+    ] {
+        if !pill(ui, &mut x, label, s.mixer.channel_filter == Some(filter), Action::Mix(MHit::Filter(filter)), tip, false) { return x; }
+    }
+    x += 4.0;
+    pill(ui, &mut x, "Sends", s.mixer.sends_on_faders, Action::Mix(MHit::SendsOnFaders), "Sends on Faders: adjust sends from the selected track on destination faders", true);
+    x
 }
 
 fn mixer_view_icon(c: &mut os_ui::Canvas, button: Rect, columns: usize, width: f32, ink: Color) {
@@ -2247,7 +2297,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         else if ui.mixer_finish == Finish::Original { 14.0 }
         else if ui.mixer_finish == Finish::CleanModern && !ui.mixer_skin.uses(crate::mixer_skin::Part::Fader) { 16.0 }
         else { 13.0 };
-    let v = s.displayed_volume(n) as f32;
+    let (displayed, is_send) = mx::fader_display(s, n);
+    let v = displayed as f32;
     // max/min, not clamp: a very short window gives track_y1 < top.
     let position = |value: f32| if attached {
         top + 10. + (1.-value.clamp(0.,1.))*attached_travel
@@ -2265,7 +2316,10 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     if vintage_full {
         crate::vintage::fader_unity(ui.c, mx, position(0.8), 10.0);
     }
-    if selected && ui.c.ml_clear {
+    let send_amber = Color::rgb(0xe8a33a);
+    if is_send {
+        ui.c.fill_rrect(Rect::new(mx - 1.5, hy, 3.0, track_y1 - hy), 1.5, send_amber);
+    } else if selected && ui.c.ml_clear {
         let end = if console && ui.mixer_finish != Finish::Original { position(0.8) } else { track_y1 };
         flat::clear_rail(ui, mx, hy.min(end), hy.max(end), t.accent);
     } else if selected && console && !t.style.vintage_2005 && ui.mixer_finish != Finish::Original {
@@ -2283,7 +2337,12 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     let wide_cap=aero_full && rail.h>=32.;
     let reach=if wide_cap {15.} else if console {11.} else {9.};
     let margin=if vertical {13.}else if wide_cap {6.}else if logic_compact {2.}else{5.};
-    let hov = ui.hit(Rect::new(mx-reach,top-margin,2.*reach,track_y1-top+2.*margin), Action::Fader(n), mx::level_text("Volume", f64::from(v)));
+    let fader_tip = if is_send {
+        mx::level_text(&format!("Send from {} to {}", mx::name(s, s.selected_mixer), mx::name(s, n)), f64::from(v))
+    } else {
+        mx::level_text("Volume", f64::from(v))
+    };
+    let hov = ui.hit(Rect::new(mx-reach,top-margin,2.*reach,track_y1-top+2.*margin), Action::Fader(n), fader_tip);
     if attached { ui.live(Live::AttachedFader(n), Rect::new(mx-11.,top+10.,22.,attached_travel)); }
     if wide_cap {
         aero::silver_cap(ui,Rect::new(mx-14.5,hy-11.,29.,22.),selected || hov);

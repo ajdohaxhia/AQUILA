@@ -1327,6 +1327,7 @@ pub enum Drag {
     /// A track header's volume slider: `width` px across for its whole travel. `faders`, `knobs`: what moves with it.
     TrackLevel { x0: f32, v0: f64, width: f32, faders: Vec<(u16,f64)>, knobs: Vec<(crate::knobs::KnobId,f32)> },
     Fader { track: u16, y0: f32, v0: f64, delta: f64, group: Vec<(u16,f64)>, per_px:f64 },
+    SendFader { src: u16, dst: u16, y0: f32, v0: f64, delta: f64, per_px: f64 },
     RackMixer { ch: usize, y0: f32, v0: u16 },
     /// A press on a track's equaliser graph `g`: band `band` follows the cursor.
     EqGraph { track: u16, band: u8, g: Rect },
@@ -10029,6 +10030,21 @@ impl App {
                         for &(t,_) in &group {self.damage_live(Live::Meter(t));}
                     }
                 }
+                Drag::SendFader { src, dst, y0, v0, delta, per_px } => {
+                    let fine = (self.ctrl || self.shift) && crate::workspace_visibility::shown(crate::mixer::FINE_DRAG);
+                    let precision = if fine { 0.1 } else { 1.0 };
+                    let delta = delta - f64::from(y - y0) * per_px * f64::from(crate::prefs::control_drag()) * precision;
+                    if let Some(Drag::SendFader { y0, delta: accumulated, .. }) = &mut self.drag {
+                        *y0 = y;
+                        *accumulated = delta;
+                    }
+                    let v = (v0 + delta).clamp(0.0, 1.0);
+                    crate::mixer::set_send_level(&mut self.state, src, dst, v);
+                    self.smart_record_host(&Action::Knob(crate::knobs::KnobId::Send(src, dst)));
+                    self.hint = Cow::Owned(crate::mixer::level_text(&format!("Send to {}", crate::mixer::name(&self.state, dst)), v));
+                    self.damage_win(Win::Mixer);
+                    self.damage_band(HINT_RECT);
+                }
                 Drag::TrackLevel { x0, v0, width, faders, knobs } => {
                     let delta = f64::from((x - x0) / width.max(1.0) * if self.shift { 0.1 } else { 1.0 });
                     let value = (v0 + delta).clamp(0., 1.);
@@ -16219,6 +16235,17 @@ impl App {
             }
             // Alt+click: back to the default as one undo step, and no drag follows. A fader of a strip in a
             // multi-selection doesn't reset: the selection stays and that strip becomes current (spec: ui/mixer.md §4).
+            Action::Fader(t) if crate::mixer::send_on_faders_active(s) && t != s.selected_mixer && crate::mixer::send(s, s.selected_mixer, t).is_some() => {
+                let src = s.selected_mixer;
+                if self.alt {
+                    self.reset_control(crate::knobs::Control::Knob(crate::knobs::KnobId::Send(src, t)));
+                } else {
+                    let v0 = crate::mixer::send(s, src, t).unwrap_or(0.8);
+                    crate::history::knob(&mut self.state, crate::knobs::KnobId::Send(src, t), false);
+                    let per_px = views::mixer::fader_per_px(&self.state, t);
+                    self.drag = Some(Drag::SendFader { src, dst: t, y0: self.mouse.1, v0, delta: 0., per_px });
+                }
+            }
             Action::Fader(t) if self.alt => {
                 let in_group = crate::mixer::in_group(s, t);
                 crate::mixer::select(s, t, in_group);
