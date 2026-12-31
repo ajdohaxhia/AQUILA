@@ -147,6 +147,7 @@ pub enum MHit {
     Scope(ViewScope),
     Filter(ChannelFilter),
     SendsOnFaders,
+    FilterOverflow,
     /// The title bar's View waveforms and Extra volume / stereo properties buttons (Options ▸ View ▸).
     Waveforms,
     Extra,
@@ -292,6 +293,9 @@ pub enum MCmd {
     AttachedInspectorMove(crate::attached_mixer::Section, i8),
     AttachedInspectorReset,
     AttachedSelect(u16),
+    Scope(ViewScope),
+    Filter(ChannelFilter),
+    SendsOnFaders,
     Rack(crate::rack_mixer::Command),
     CompProfile(u16,u8),
     TameMode(u16, bool),
@@ -1382,7 +1386,7 @@ fn locked_hit(s: &State, hit: MHit) -> bool {
 pub(crate) fn locked_action(s: &State, action: &Action) -> bool {
     match *action {
         Action::Mix(hit) => locked_hit(s, hit),
-        Action::Fader(t) => locked(s, t),
+        Action::Fader(t) => send_target(s, t).map_or_else(|| locked(s, t), |src| locked(s, src)),
         Action::PlLevel(level) | Action::PlPan(level) => level.locked(s),
         Action::Knob(id) => locked_knob(s, id),
         Action::GenericValue(key, _) => locked_effect(s, key),
@@ -1546,6 +1550,10 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         }
         MHit::SendsOnFaders => {
             s.mixer.sends_on_faders = !s.mixer.sends_on_faders;
+            None
+        }
+        MHit::FilterOverflow => {
+            s.playlist.popup = Some(studio_filter_popup(s, at.0, at.1));
             None
         }
         MHit::RecordingPickup(t)=>{s.playlist.popup=Some(crate::recording_pickup::menu(s,t,at.0,at.1+10.));None}
@@ -1742,7 +1750,11 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::GainField(t) => {
-            crate::typein::open(s, crate::typein::Target::Fader(t), at);
+            let target = match send_target(s, t) {
+                Some(src) => crate::typein::Target::Knob(KnobId::Send(src, t)),
+                None => crate::typein::Target::Fader(t),
+            };
+            crate::typein::open(s, target, at);
             None
         }
         MHit::ClearPeaks => {
@@ -3970,6 +3982,13 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::AttachedSelect(n)=>{select(s,n,false);None},
+        MCmd::Scope(scope) => { s.mixer.scope = scope; s.mixer_scroll = 0.0; None }
+        MCmd::Filter(filter) => {
+            s.mixer.channel_filter = if s.mixer.channel_filter == Some(filter) { None } else { Some(filter) };
+            s.mixer_scroll = 0.0;
+            None
+        }
+        MCmd::SendsOnFaders => { s.mixer.sends_on_faders = !s.mixer.sends_on_faders; None }
         MCmd::RecordingPoint(..)|MCmd::InputMonitoring(..)|MCmd::RecordInput(..)|MCmd::EditInputDelay(_)|MCmd::PlaylistInput(..)|MCmd::PlaylistInstrument(..)|MCmd::PlaylistInstrumentAction(..)|MCmd::ArmDisk(_)|MCmd::ToggleLock(_)|MCmd::ToggleGroupLock(_)=>None,
         MCmd::TuneSetting(n,k,v)=>{
             if !(1..=3).contains(&k) {return None;}
@@ -7216,11 +7235,39 @@ pub(crate) fn send_on_faders_active(s: &State) -> bool {
     s.studio && s.mixer.sends_on_faders
 }
 
+pub(crate) fn send_target(s: &State, dst: u16) -> Option<u16> {
+    if send_on_faders_active(s) && dst != 0 && dst != s.selected_mixer && send(s, s.selected_mixer, dst).is_some() {
+        Some(s.selected_mixer)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn send_on_faders_dim(s: &State, n: u16) -> bool {
+    send_on_faders_active(s) && n != 0 && n != s.selected_mixer && send(s, s.selected_mixer, n).is_none()
+}
+
+pub(crate) fn studio_filter_popup(s: &State, x: f32, y: f32) -> Popup {
+    let items = vec![
+        PItem::new("Single", Cmd::Mixer(MCmd::Scope(ViewScope::Single))).mark(Mark::Radio(s.mixer.scope == ViewScope::Single)),
+        PItem::new("Tracks", Cmd::Mixer(MCmd::Scope(ViewScope::Tracks))).mark(Mark::Radio(s.mixer.scope == ViewScope::Tracks)),
+        PItem::new("All", Cmd::Mixer(MCmd::Scope(ViewScope::All))).mark(Mark::Radio(s.mixer.scope == ViewScope::All)),
+        PItem::sep(),
+        PItem::new("Sends on Faders", Cmd::Mixer(MCmd::SendsOnFaders)).mark(Mark::Check(s.mixer.sends_on_faders)),
+        PItem::sep(),
+        PItem::new("Audio", Cmd::Mixer(MCmd::Filter(ChannelFilter::Audio))).mark(Mark::Check(s.mixer.channel_filter == Some(ChannelFilter::Audio))),
+        PItem::new("Inst", Cmd::Mixer(MCmd::Filter(ChannelFilter::Inst))).mark(Mark::Check(s.mixer.channel_filter == Some(ChannelFilter::Inst))),
+        PItem::new("Bus", Cmd::Mixer(MCmd::Filter(ChannelFilter::Bus))).mark(Mark::Check(s.mixer.channel_filter == Some(ChannelFilter::Bus))),
+    ];
+    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: vec![] }
+}
+
 pub(crate) fn fader_display(s: &State, n: u16) -> (f64, bool) {
-    if send_on_faders_active(s) && n != s.selected_mixer {
-        if let Some(level) = send(s, s.selected_mixer, n) {
-            return (level, true);
-        }
+    if let Some(src) = send_target(s, n) {
+        let level = s.params.playback.get(&os_model::target::Target::MixerSend(src, n)).copied()
+            .or_else(|| send(s, src, n))
+            .unwrap_or(0.8);
+        return (level, true);
     }
     (s.displayed_volume(n), false)
 }
@@ -7330,5 +7377,122 @@ mod studio_view_tests {
         // Console is unaffected.
         app.state.studio = false;
         assert_eq!(fader_display(&app.state, 3), (0.8, false));
+    }
+
+    #[test]
+    fn sends_on_faders_excludes_master_respects_source_lock_and_follows_playback() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true;
+        {
+            let p = &mut app.state.session.project;
+            while p.mixer.len() <= 4 {
+                let index = p.mixer.len() as u16;
+                p.mixer.push(MixerTrack::new(index));
+            }
+            p.mixer[0].volume = Some(0.75);
+            p.mixer[1].routes = vec![0, 3];
+            p.mixer[1].send_levels = vec![(0, 0.4), (3, 0.5)];
+            p.mixer[3].volume = Some(0.8);
+            p.mixer[3].routes = vec![0];
+            p.mixer[4].routes = vec![0];
+        }
+        app.state.selected_mixer = 1;
+        app.state.mixer.sends_on_faders = true;
+        // Master is never turned into a send fader.
+        assert_eq!(send_target(&app.state, 0), None);
+        assert_eq!(fader_display(&app.state, 0), (0.75, false));
+        // Unrouted insert is dimmed; routed insert, source, and Master are not.
+        assert!(send_on_faders_dim(&app.state, 4));
+        assert!(!send_on_faders_dim(&app.state, 3));
+        assert!(!send_on_faders_dim(&app.state, 1));
+        assert!(!send_on_faders_dim(&app.state, 0));
+        // Automated send playback overrides static send level.
+        app.state.params.playback.insert(os_model::target::Target::MixerSend(1, 3), 0.25);
+        assert_eq!(fader_display(&app.state, 3), (0.25, true));
+        app.state.params.playback.clear();
+        // Locking source protects its sends even when destination is unlocked.
+        app.state.session.project.mixer[1].edit_locked = true;
+        assert!(locked_action(&app.state, &Action::Fader(3)));
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        app.state.raise(Win::Mixer);
+        app.paint(&mut canvas, None);
+        assert!(app.hits.iter().all(|h| h.action != Action::Fader(3)), "locked source must block Track 3 send fader hit");
+        app.act(Action::Fader(3));
+        app.mouse_move(100.0, 100.0);
+        app.mouse_up();
+        assert_eq!(send(&app.state, 1, 3), Some(0.5));
+    }
+
+    #[test]
+    fn sends_on_faders_wheel_gain_field_and_right_click_target_send() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true;
+        {
+            let p = &mut app.state.session.project;
+            while p.mixer.len() <= 3 {
+                let index = p.mixer.len() as u16;
+                p.mixer.push(MixerTrack::new(index));
+            }
+            p.mixer[1].routes = vec![0, 3];
+            p.mixer[1].send_levels = vec![(3, 0.5)];
+            p.mixer[3].volume = Some(0.8);
+            p.mixer[3].routes = vec![0];
+        }
+        app.state.selected_mixer = 1;
+        app.state.mixer.sends_on_faders = true;
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        app.state.raise(Win::Mixer);
+        app.paint(&mut canvas, None);
+        let fader = app.hits.iter().find(|h| h.action == Action::Fader(3)).expect("track 3 fader").rect;
+        // Mouse wheel edits send, not volume.
+        app.mouse_move(fader.cx(), fader.cy());
+        app.wheel(0.0, 2.0, false, false);
+        assert_eq!(volume(&app.state, 3), 0.8, "wheel in Sends on Faders must not move volume");
+        let after_wheel = send(&app.state, 1, 3).unwrap();
+        assert!(after_wheel > 0.5, "wheel must raise send, got {after_wheel}");
+        // GainField opens TypeIn for Send(1, 3), not Fader(3).
+        let _ = hit(&mut app, MHit::GainField(3));
+        assert!(matches!(
+            app.state.playlist.edit.as_ref().map(|e| e.target),
+            Some(EditTarget::TypeIn(crate::typein::Target::Knob(KnobId::Send(1, 3)), _))
+        ), "got {:?}", app.state.playlist.edit.as_ref().map(|e| e.target));
+        app.state.playlist.edit = None;
+        // Right-click opens popup targeting Send(1, 3).
+        app.mouse_move(fader.cx(), fader.cy());
+        app.mouse_down_right();
+        let popup_text = app.state.playlist.popup.as_ref()
+            .map(|p| p.items.iter().map(|i| i.label.to_string()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        assert!(popup_text.iter().any(|l| l.contains("Enter value")), "popup: {popup_text:?}");
+        // Triggering "Enter value" must open TypeIn for Send(1, 3).
+        let enter_idx = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|i| i.label.contains("Enter value")).unwrap();
+        app.act(Action::PlPopup(enter_idx));
+        assert!(matches!(
+            app.state.playlist.edit.as_ref().map(|e| e.target),
+            Some(EditTarget::TypeIn(crate::typein::Target::Knob(KnobId::Send(1, 3)), _))
+        ), "right-click Enter value opened wrong target: {:?}", app.state.playlist.edit.as_ref().map(|e| e.target));
+    }
+
+    #[test]
+    fn studio_mixer_filter_bar_offers_overflow_menu_when_narrow() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true;
+        let mut canvas = os_ui::Canvas::new(960, 700, 1.0).unwrap();
+        app.state.raise(Win::Mixer);
+        app.paint(&mut canvas, None);
+        if !app.hits.iter().any(|h| h.action == Action::Mix(MHit::FilterOverflow)) {
+            let mix_hits: Vec<_> = app.hits.iter().filter(|h| matches!(h.action, Action::Mix(MHit::Scope(_) | MHit::Filter(_) | MHit::SendsOnFaders | MHit::FilterOverflow))).map(|h| (h.action.clone(), h.rect)).collect();
+            panic!("missing overflow button at 960x700 (screen={:?}, hits={mix_hits:?})", app.state.screen);
+        }
+        let _ = hit(&mut app, MHit::FilterOverflow);
+        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("overflow popup")
+            .items.iter().map(|i| i.label.to_string()).collect();
+        for want in ["Single", "Tracks", "All", "Sends on Faders", "Audio", "Inst", "Bus"] {
+            assert!(labels.iter().any(|l| l == want), "missing {want} in {labels:?}");
+        }
     }
 }

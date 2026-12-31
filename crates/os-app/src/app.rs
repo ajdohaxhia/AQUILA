@@ -6153,6 +6153,12 @@ impl App {
 
     /// The first live region of this kind from the last paint.
     /// The inspector edits the routed output in place. Mixer-strip presses select their channel.
+    fn fader_send_source(&self, track: u16) -> Option<u16> {
+        let from_mixer = self.top_hit(self.mouse.0, self.mouse.1)
+            .is_some_and(|h| h.win == Some(Win::Mixer) && h.action == Action::Fader(track));
+        from_mixer.then(|| crate::mixer::send_target(&self.state, track)).flatten()
+    }
+
     fn pointer_faders(&mut self, track: u16, select_on_press: bool) -> (Vec<(u16, f64)>, Option<f32>) {
         let (x, y) = self.mouse;
         let rail = self.top_hit(x, y)
@@ -10031,6 +10037,10 @@ impl App {
                     }
                 }
                 Drag::SendFader { src, dst, y0, v0, delta, per_px } => {
+                    if crate::mixer::locked(&self.state, src) {
+                        self.drag = None;
+                        return true;
+                    }
                     let fine = (self.ctrl || self.shift) && crate::workspace_visibility::shown(crate::mixer::FINE_DRAG);
                     let precision = if fine { 0.1 } else { 1.0 };
                     let delta = delta - f64::from(y - y0) * per_px * f64::from(crate::prefs::control_drag()) * precision;
@@ -12006,6 +12016,13 @@ impl App {
         // Knobs and faders: "Create automation clip" (spec: ui/playlist.md §8) and "Enter value..." (spec:
         // ui/type-in-value.md §8). A track header's volume and pan have the menus of the controls they stand for.
         let action = match action {
+            Some(Action::Fader(t)) => {
+                if let Some(src) = self.fader_send_source(t) {
+                    Some(Action::Knob(crate::knobs::KnobId::Send(src, t)))
+                } else {
+                    Some(Action::Fader(t))
+                }
+            }
             Some(Action::PlLevel(_) | Action::PlPan(_)) => match action.as_ref().and_then(crate::knobs::Control::of) {
                 Some(crate::knobs::Control::Fader(t)) => Some(Action::Fader(t)),
                 Some(crate::knobs::Control::Knob(k)) => Some(Action::Knob(k)),
@@ -13990,6 +14007,25 @@ impl App {
             if n == 0 {
                 return None;
             }
+            if let Some(src) = self.fader_send_source(t) {
+                if crate::mixer::locked(&self.state, src) {
+                    return None;
+                }
+                let id = crate::knobs::KnobId::Send(src, t);
+                let action = Action::Knob(id);
+                self.smart_begin_host(&action);
+                let v0 = crate::mixer::send(&self.state, src, t).unwrap_or(0.8);
+                let v = (v0 + f64::from(n) * views::mixer::FADER_NOTCH * f64::from(crate::prefs::control_wheel())).clamp(0.0, 1.0);
+                if (v - v0).abs() > 0.0 {
+                    crate::history::knob(&mut self.state, id, true);
+                    crate::mixer::set_send_level(&mut self.state, src, t, v);
+                }
+                self.smart_record_host(&action);
+                self.damage_win(Win::Mixer);
+                self.hint = Cow::Owned(crate::mixer::level_text(&format!("Send to {}", crate::mixer::name(&self.state, t)), v));
+                self.damage_band(HINT_RECT);
+                return None;
+            }
             self.smart_begin_host(&Action::Fader(t));
             let (group, _) = self.pointer_faders(t, false);
             let s = &mut self.state;
@@ -15866,6 +15902,10 @@ impl App {
         if matches!(a, Action::PianoRuler | Action::PianoMarker(_)) {
             return self.press_piano_ruler(false);
         }
+        let fader_send = match a {
+            Action::Fader(t) => self.fader_send_source(t),
+            _ => None,
+        };
         let s = &mut self.state;
         match a {
             Action::TextCaret(target, index) => target.press(self, index),
@@ -16235,13 +16275,16 @@ impl App {
             }
             // Alt+click: back to the default as one undo step, and no drag follows. A fader of a strip in a
             // multi-selection doesn't reset: the selection stays and that strip becomes current (spec: ui/mixer.md §4).
-            Action::Fader(t) if crate::mixer::send_on_faders_active(s) && t != s.selected_mixer && crate::mixer::send(s, s.selected_mixer, t).is_some() => {
-                let src = s.selected_mixer;
+            Action::Fader(t) if fader_send.is_some() => {
+                let Some(src) = fader_send else { return };
+                if crate::mixer::locked(&self.state, src) { return; }
+                let id = crate::knobs::KnobId::Send(src, t);
                 if self.alt {
-                    self.reset_control(crate::knobs::Control::Knob(crate::knobs::KnobId::Send(src, t)));
+                    self.reset_control(crate::knobs::Control::Knob(id));
                 } else {
-                    let v0 = crate::mixer::send(s, src, t).unwrap_or(0.8);
-                    crate::history::knob(&mut self.state, crate::knobs::KnobId::Send(src, t), false);
+                    self.smart_begin_host(&Action::Knob(id));
+                    let v0 = crate::mixer::send(&self.state, src, t).unwrap_or(0.8);
+                    crate::history::knob(&mut self.state, id, false);
                     let per_px = views::mixer::fader_per_px(&self.state, t);
                     self.drag = Some(Drag::SendFader { src, dst: t, y0: self.mouse.1, v0, delta: 0., per_px });
                 }

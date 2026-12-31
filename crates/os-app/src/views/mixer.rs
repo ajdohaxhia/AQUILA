@@ -1005,10 +1005,12 @@ fn paint_mixer(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     strip(ui, s, 0, master_x, bottom, f, &master, bank.master_gap > 0.0, &shortcuts, smooth_rows);
 
     for &(track, section, bounds) in &docks.dividers {
+        if !mx::track_visible_in_filter(s, track) { continue; }
         let divider = Rect::new(bounds.x, top, bounds.w, divider_height);
         section_divider(ui, s, track, Some(section), divider, bounds, 0.0);
     }
     for &(track, bounds) in &docks.fixed {
+        if !mx::track_visible_in_filter(s, track) { continue; }
         ui.c.push_clip(bounds);
         ui.part(crate::app::Seg::MixerStrip(track), bounds, |ui| {
             ui.clip_hit_rect(bounds, |ui| strip(ui, s, track, bounds.x, bottom, f, &ly, true, &shortcuts, smooth_rows));
@@ -1336,12 +1338,17 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect, right: f32) -> (f32, Option<f32>
         let button = header_control(next, r.y, 48.0, TITLE_H, ui.c.scale);
         next = attached_button(ui, button, language.text("Solo"), Action::Mix(MHit::SoloSelection), s.mixer.solo.is_some()).right() + 8.0;
     }
-    let bar = Rect::new(next, r.y, (right - next).max(0.0), TITLE_H);
+    let filter_reserve = if s.studio && mx::view(s) == mx::WIDE && count <= 1 && right - next >= 34.0 { 34.0 } else { 0.0 };
+    let bar = Rect::new(next, r.y, (right - next - filter_reserve).max(0.0), TITLE_H);
     let (end, button_width) = primary_header_actions(ui, s, bar, crate::attached_mixer::active(s), false);
-    next = end + 8.0;
+    next = end + if button_width.is_some() { 8.0 } else { 0.0 };
     if count > 1 {
         let label = language.text("{count} tracks selected").replace("{count}", &count.to_string());
-        ui.c.text_clip(Font::new(12), next, r.y + 3.0, (right - next - 5.0).max(0.0), ui.t.accent, &label);
+        let label_w = (ui.c.text_width(Font::new(12), &label) + 10.0).min((right - next - if s.studio { 30.0 } else { 5.0 }).max(0.0));
+        ui.c.text_clip(Font::new(12), next, r.y + 3.0, label_w, ui.t.accent, &label);
+        if s.studio && mx::view(s) == mx::WIDE {
+            next = studio_filter_overflow_button(ui, s, next + label_w + 4.0, r.y, TITLE_H, right, true);
+        }
     } else if s.studio && mx::view(s) == mx::WIDE {
         next = studio_filter_bar(ui, s, next, r.y, TITLE_H, right);
     }
@@ -1370,6 +1377,29 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect, right: f32) -> (f32, Option<f32>
     (next, button_width)
 }
 
+fn studio_filter_overflow_button(ui: &mut Ui, s: &State, x: f32, y: f32, h: f32, right: f32, highlight_any: bool) -> f32 {
+    let w = 22.0;
+    if x + w > right { return x; }
+    let bh = 18.0_f32.min(h - 2.0).max(14.0);
+    let r = Rect::new(x, y + (h - bh) * 0.5, w, bh);
+    let hov = ui.hit(r, Action::Mix(MHit::FilterOverflow), "Mixer views, filters, and Sends on Faders");
+    let send_lit = s.mixer.sends_on_faders;
+    let active = highlight_any && (send_lit || s.mixer.scope != mx::ViewScope::All || s.mixer.channel_filter.is_some());
+    let fill = if send_lit && highlight_any {
+        Color::rgb(0xe8a33a)
+    } else if active {
+        ui.t.accent
+    } else if hov {
+        ui.t.button_hi
+    } else {
+        ui.t.button
+    };
+    let ink = if active { os_theme::design::ink_on(fill) } else { ui.t.text };
+    ui.c.fill_rrect(r, 3.0, fill);
+    chevron(ui, r.cx(), r.cy(), true, ink);
+    x + w + 2.0
+}
+
 pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f32, right: f32) -> f32 {
     if !s.studio { return x; }
     let language = crate::prefs::language::Language::current();
@@ -1377,11 +1407,45 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
     let cy = y + h * 0.5;
     let bh = 18.0_f32.min(h - 2.0).max(14.0);
     let by = cy - bh * 0.5;
-    let pill = |ui: &mut Ui, x: &mut f32, label: &str, on: bool, action: Action, tip: &'static str, send_tint: bool| -> bool {
-        let text = language.text(label);
-        let w = (ui.c.text_width(font, text) + 8.0).ceil();
-        if *x + w > right { return false; }
-        let r = Rect::new(*x, by, w, bh);
+    let items: [(Option<mx::ViewScope>, bool, Option<mx::ChannelFilter>, &str, &str, bool); 7] = [
+        (Some(mx::ViewScope::Single), false, None, "Single", "Show the selected track and its routing", false),
+        (Some(mx::ViewScope::Tracks), false, None, "Tracks", "Show mixer tracks assigned to channels or inputs", false),
+        (Some(mx::ViewScope::All), false, None, "All", "Show all mixer tracks", false),
+        (None, true, None, "Sends", "Sends on Faders: adjust sends from the selected track on destination faders", true),
+        (None, false, Some(mx::ChannelFilter::Audio), "Audio", "Filter audio and input tracks", false),
+        (None, false, Some(mx::ChannelFilter::Inst), "Inst", "Filter instrument tracks", false),
+        (None, false, Some(mx::ChannelFilter::Bus), "Bus", "Filter bus tracks receiving routed signal", false),
+    ];
+    let widths: [f32; 7] = items.map(|it| (ui.c.text_width(font, language.text(it.3)) + 8.0).ceil());
+    let total: f32 = widths.iter().enumerate().map(|(i, &w)| {
+        w + 2.0 + if i == 2 || i == 3 { 3.0 } else { 0.0 }
+    }).sum();
+    let needs_overflow = x + total > right;
+    let limit = if needs_overflow { right - 24.0 } else { right };
+    let mut hidden_active = false;
+    let mut clipped = false;
+    for (i, &(scope, sends, filter, label, tip, send_tint)) in items.iter().enumerate() {
+        let gap_before = if i == 3 || i == 4 { 3.0 } else { 0.0 };
+        let w = widths[i];
+        let on = scope.is_some_and(|sc| s.mixer.scope == sc)
+            || (sends && s.mixer.sends_on_faders)
+            || filter.is_some_and(|f| s.mixer.channel_filter == Some(f));
+        if clipped || x + gap_before + w > limit {
+            clipped = true;
+            if on && (sends || filter.is_some() || scope.is_some_and(|sc| sc != mx::ViewScope::All)) {
+                hidden_active = true;
+            }
+            continue;
+        }
+        x += gap_before;
+        let action = if let Some(sc) = scope {
+            Action::Mix(MHit::Scope(sc))
+        } else if sends {
+            Action::Mix(MHit::SendsOnFaders)
+        } else {
+            Action::Mix(MHit::Filter(filter.unwrap_or(mx::ChannelFilter::Audio)))
+        };
+        let r = Rect::new(x, by, w, bh);
         let hov = ui.hit(r, action, tip);
         let fill = if on {
             if send_tint { Color::rgb(0xe8a33a) } else { ui.t.accent }
@@ -1392,26 +1456,11 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
         };
         let ink = if on { os_theme::design::ink_on(fill) } else { ui.t.text };
         ui.c.fill_rrect(r, 3.0, fill);
-        ui.c.text_center(font, r, ink, text);
-        *x += w + 2.0;
-        true
-    };
-    for (scope, label, tip) in [
-        (mx::ViewScope::Single, "Single", "Show the selected track and its routing"),
-        (mx::ViewScope::Tracks, "Tracks", "Show mixer tracks assigned to channels or inputs"),
-        (mx::ViewScope::All, "All", "Show all mixer tracks"),
-    ] {
-        if !pill(ui, &mut x, label, s.mixer.scope == scope, Action::Mix(MHit::Scope(scope)), tip, false) { return x; }
+        ui.c.text_center(font, r, ink, language.text(label));
+        x += w + 2.0;
     }
-    x += 3.0;
-    if !pill(ui, &mut x, "Sends", s.mixer.sends_on_faders, Action::Mix(MHit::SendsOnFaders), "Sends on Faders: adjust sends from the selected track on destination faders", true) { return x; }
-    x += 3.0;
-    for (filter, label, tip) in [
-        (mx::ChannelFilter::Audio, "Audio", "Filter audio and input tracks"),
-        (mx::ChannelFilter::Inst, "Inst", "Filter instrument tracks"),
-        (mx::ChannelFilter::Bus, "Bus", "Filter bus tracks receiving routed signal"),
-    ] {
-        if !pill(ui, &mut x, label, s.mixer.channel_filter == Some(filter), Action::Mix(MHit::Filter(filter)), tip, false) { return x; }
+    if needs_overflow {
+        x = studio_filter_overflow_button(ui, s, x + 2.0, y, h, right, hidden_active);
     }
     x
 }
@@ -2113,9 +2162,12 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             let (w, h) = ((width - 13.) / 2., 13.);
             let boxes = Rect::new(left + 5., logic_boxes_y_pos, width - 10., h);
             ui.live(Live::Meter(n), boxes);
-            let volume = 20. * os_engine::laws::fader_gain(s.displayed_volume(n)).log10();
+            let (shown_level, is_send) = mx::fader_display(s, n);
+            let dimmed = mx::send_on_faders_dim(s, n);
+            let volume = 20. * os_engine::laws::fader_gain(shown_level).log10();
             let peak = s.mixer.meters.get(usize::from(n)).filter(|_| show_meters).map_or(meters::SILENT, |m| m.hold[0].max(m.hold[1]));
-            for (k, (db, ink)) in [(volume as f32, t.text), (peak, track::lit_ink(Color::rgb(if peak >= 0. { 0xff453a } else { 0x30c04c }), t.sunken_dark))].into_iter().enumerate() {
+            let level_ink = if is_send { Color::rgb(0xe8a33a) } else if dimmed { t.text_faint } else { t.text };
+            for (k, (db, ink)) in [(volume as f32, level_ink), (peak, track::lit_ink(Color::rgb(if peak >= 0. { 0xff453a } else { 0x30c04c }), t.sunken_dark))].into_iter().enumerate() {
                 let place = Rect::new(boxes.x + k as f32 * (w + 3.), boxes.y, w, h);
                 ui.c.fill_rrect(place, 3., t.sunken_dark);
                 if db > -90. {
@@ -2299,7 +2351,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         else if ui.mixer_finish == Finish::Original { 14.0 }
         else if ui.mixer_finish == Finish::CleanModern && !ui.mixer_skin.uses(crate::mixer_skin::Part::Fader) { 16.0 }
         else { 13.0 };
-    let (displayed, is_send) = mx::fader_display(s, n);
+    let (displayed, is_send) = if attached { (s.displayed_volume(n), false) } else { mx::fader_display(s, n) };
+    let dimmed = !attached && mx::send_on_faders_dim(s, n);
     let v = displayed as f32;
     // max/min, not clamp: a very short window gives track_y1 < top.
     let position = |value: f32| if attached {
@@ -2341,6 +2394,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     let margin=if vertical {13.}else if wide_cap {6.}else if logic_compact {2.}else{5.};
     let fader_tip = if is_send {
         mx::level_text(&format!("Send from {} to {}", mx::name(s, s.selected_mixer), mx::name(s, n)), f64::from(v))
+    } else if dimmed {
+        format!("(not routed) {}", mx::level_text("Volume", f64::from(v)))
     } else {
         mx::level_text("Volume", f64::from(v))
     };

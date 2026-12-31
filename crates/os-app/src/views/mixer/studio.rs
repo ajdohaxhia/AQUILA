@@ -168,8 +168,12 @@ pub(super) fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let lead = Rect::new(names.right(), client.y, bank.master_gap, h);
         section_divider(ui, s, 0, Some(section), lead, lead, 0.0);
     }
-    for &(n, section, r) in &docks.dividers { section_divider(ui, s, n, Some(section), r, r, 0.0); }
+    for &(n, section, r) in &docks.dividers {
+        if !mx::track_visible_in_filter(s, n) { continue; }
+        section_divider(ui, s, n, Some(section), r, r, 0.0);
+    }
     for &(n, r) in &docks.fixed {
+        if !mx::track_visible_in_filter(s, n) { continue; }
         ui.part(crate::app::Seg::MixerStrip(n), r, |ui| ui.clip_hit_rect(r, |ui| {
             ui.c.push_clip(r);
             strip(ui, s, n, Rect::new(r.x, r.y, W, r.h), &parts, f, false);
@@ -394,7 +398,7 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
     ui.live(Live::MixerStripControls(n), knob.outset(1.0));
     track::pan(ui, knob.cx(), knob.cy() + 1.0, 15.5, s.knob(id), hot);
 
-    fields(ui, s, n, row(p.fields, 15.0));
+    fields(ui, s, n, row(p.fields, 15.0), beside);
     level(ui, s, n, body, p, beside);
 
     // Record and effects; mute and solo.
@@ -547,16 +551,17 @@ fn sends_rows(ui: &mut Ui, s: &State, n: u16, r: Rect, rows: usize, sends: &[u16
 }
 
 /// The fader's level and the highest peak.
-fn fields(ui: &mut Ui, s: &State, n: u16, r: Rect) {
+fn fields(ui: &mut Ui, s: &State, n: u16, r: Rect, beside: bool) {
     let w = (r.w - 3.0) / 2.0;
     let (gain, peak) = (Rect::new(r.x, r.y, w, r.h), Rect::new(r.x + w + 3.0, r.y, w, r.h));
     ui.live(Live::MixerGainReadout(n), gain);
-    let (displayed, is_send) = mx::fader_display(s, n);
+    let (displayed, is_send) = if beside { (s.displayed_volume(n), false) } else { mx::fader_display(s, n) };
+    let dimmed = !beside && mx::send_on_faders_dim(s, n);
     let tip = if is_send { "Send level in dB" } else { "Fader gain in dB · click to enter a value" };
     let hot = ui.hit(gain, Action::Mix(MHit::GainField(n)), tip);
     ui.c.fill_rrect(gain, 3.0, Color::rgb(if hot { 0x222226 } else { 0x161618 }));
     let text = fader_db_text(displayed);
-    let ink = if is_send { Color::rgb(0xe8a33a) } else { Color::rgb(0xe2e2e6) };
+    let ink = if is_send { Color::rgb(0xe8a33a) } else if dimmed { Color::rgb(0x6c6c72) } else { Color::rgb(0xe2e2e6) };
     ui.c.text_center(Font::new(11), gain, ink, text.trim_end_matches(" dB").replace("+0.0", "0.0").as_str());
     ui.live(Live::Meter(n), peak);
     ui.hit(peak, Action::Mix(MHit::ClearPeaks), "Highest signal peak in dBFS · click to reset all peaks");
@@ -616,9 +621,12 @@ fn level(ui: &mut Ui, s: &State, n: u16, body: Rect, p: &Parts, beside: bool) {
 
     // The fader.
     if beside { ui.live(Live::AttachedFader(n), rail); }
-    let (value, is_send) = mx::fader_display(s, n);
+    let (value, is_send) = if beside { (s.displayed_volume(n), false) } else { mx::fader_display(s, n) };
+    let dimmed = !beside && mx::send_on_faders_dim(s, n);
     let tip = if is_send {
         mx::level_text(&format!("Send from {} to {}", mx::name(s, s.selected_mixer), mx::name(s, n)), value)
+    } else if dimmed {
+        format!("(not routed) {}", mx::level_text("Volume", value))
     } else {
         mx::level_text("Volume", value)
     };
