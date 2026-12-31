@@ -136,8 +136,8 @@ impl View {
             .filter(|&(i, c)| self.in_group(i, self.group) && has(&format!("{} {}", shown(c), c.words))).map(|(i, _)| i).collect();
         rows.sort_by_cached_key(|&i| {
             let c = &self.chains[i];
-            // What only the hidden words found comes last: "pop" is a style before it is part of a name.
-            (!has(&shown(c)), match sort { 1 => usize::from(!c.favorite), 2 => c.group, _ => 0 }, c.name.to_lowercase())
+            // Exact name match first, then visible matches ahead of hidden-word matches: "pop" is a style before it is part of a name.
+            (c.name.to_lowercase() != query, !has(&shown(c)), match sort { 1 => usize::from(!c.favorite), 2 => c.group, _ => 0 }, c.name.to_lowercase())
         });
         rows
     }
@@ -1259,7 +1259,8 @@ mod tests {
         for chain in View::load().chains.iter().skip(7).take(vocals::RECIPES.len()) {
             insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap_or_else(|e| panic!("{}: {e}", chain.name));
             let mut sound = [dry.clone(), dry.clone()];
-            for (slot, stage) in (0..).zip(&chain.stages) {
+            for (i, stage) in chain.stages.iter().enumerate() {
+                let slot = mixer::visible_user_slot(&app.state, 2, i);
                 let mut plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
                 assert!(plugin.activate(48000));
                 let before = sound.clone();
@@ -1312,6 +1313,30 @@ mod tests {
     fn the_other_chains_play_three() { play_the_others(2); }
     #[test]
     fn the_other_chains_play_four() { play_the_others(3); }
+
+    #[test]
+    fn pro_vocal_chains_play_cleanly_and_level_matched() {
+        use plugins::knob_text::{amount, same};
+        let (dry, mut app) = (voice(), vocal_app());
+        let loudness = |x: &[f32]| 10. * (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).log10();
+        let all = View::load().chains;
+        for recipe in &vocals::PRO_VOCALS {
+            let chain = all.iter().find(|c| c.name == recipe.name).expect("flagship chain");
+            let mut sound = [dry.clone(), dry.clone()];
+            let said = bench::play(&mut app, chain, &mut sound).unwrap_or_else(|e| panic!("{}: {e}", chain.name));
+            for (stage, said) in chain.stages.iter().zip(&said) {
+                for (knob, text) in &stage.texts {
+                    let Some(shown) = said["knobs"][knob].as_str() else { continue };
+                    let near = amount(text).zip(amount(shown)).is_some_and(|(a, b)| (a - b).abs() <= (a.abs() * 0.05).max(1.));
+                    assert!(same(shown, text) || near, "{}: {} {knob} reads {shown}, not {text}", chain.name, stage.name);
+                }
+            }
+            let peak = sound.iter().flatten().fold(0f32, |a, x| a.max(x.abs()));
+            let change = loudness(&sound.concat()) - loudness(&dry);
+            assert!(peak < 1., "{} clips: {peak:.3}", chain.name);
+            assert!(change.abs() < 5., "{}: {change:+.1} dB", chain.name);
+        }
+    }
 
     #[test]
     fn a_vocal_chain_takes_the_song_s_key() {

@@ -115,12 +115,48 @@ const fn hall(seconds: f64, gap: f64, mix: f64) -> Step { Space { kind: Room::Ha
 const fn ride(gain: f64) -> Step { Level { threshold: -24., ratio: 2., attack: 120., release: 600., gain } }
 /// Brings the quiet words up more than it holds the loud ones down.
 const fn lift(gain: f64) -> Step { Level { threshold: -36., ratio: 1.7, attack: 4., release: 120., gain } }
+/// Automatic pre-compression level rider (target dBFS, max boost, max cut).
+macro_rules! rider {
+    ($target:expr, $boost:expr, $cut:expr) => {
+        Fx { effect: "ML Vocal Rider", knobs: &[("Target", $target), ("Max boost", $boost), ("Max cut", $cut), ("Floor", "-48 dB"), ("Speed", "Med")], mix: 100. }
+    };
+}
+/// Automatic level rider in smooth mode for sustained singing or speech.
+macro_rules! rider_smooth {
+    ($target:expr, $boost:expr, $cut:expr) => {
+        Fx { effect: "ML Vocal Rider", knobs: &[("Target", $target), ("Max boost", $boost), ("Max cut", $cut), ("Floor", "-50 dB"), ("Speed", "Slow"), ("Vocal", "Smooth")], mix: 100. }
+    };
+}
+/// Smooth vocal breath reducer (threshold dBFS, reduction dB).
+macro_rules! breath {
+    ($threshold:expr, $reduction:expr) => {
+        Fx { effect: "ML Breath", knobs: &[("Threshold", $threshold), ("Reduction", $reduction), ("Sensitivity", "55%")], mix: 100. }
+    };
+}
+/// Gentle vocal breath reducer for acoustic/whisper performances.
+macro_rules! breath_gentle {
+    ($threshold:expr, $reduction:expr) => {
+        Fx { effect: "ML Breath", knobs: &[("Threshold", $threshold), ("Reduction", $reduction), ("Sensitivity", "50%"), ("Mode", "Gentle")], mix: 100. }
+    };
+}
+/// Silky harmonic air sheen (band, air%, presence%, warmth%, smooth%).
+macro_rules! air {
+    ($band:expr, $amount:expr, $presence:expr, $warmth:expr, $smooth:expr) => {
+        Fx { effect: "ML Air", knobs: &[("Air band", $band), ("Air", $amount), ("Presence", $presence), ("Warmth", $warmth), ("Smooth", $smooth)], mix: 100. }
+    };
+}
+/// Studio ADT micro-pitch vocal doubler (voices, delay, detune, width, mix%).
+macro_rules! doubler {
+    ($voices:expr, $delay:expr, $detune:expr, $width:expr, $mix:expr) => {
+        Fx { effect: "ML Doubler", knobs: &[("Voices", $voices), ("Delay", $delay), ("Detune", $detune), ("Width", $width), ("Mix", $mix)], mix: 100. }
+    };
+}
 
 /// Every recipe of the picker, under the group it is shown in (`super::GROUPS`). Favorites are remembered by place: what is
 /// new goes to the end.
-pub const BOOKS: [(usize, &[Recipe]); 9] = [
+pub const BOOKS: [(usize, &[Recipe]); 10] = [
     (1, &RECIPES), (1, &more::VOICES), (2, &more::DRUMS), (3, &more::BASSES), (4, &more::GUITARS), (8, &more::INSTRUMENTS), (9, &more::EFFECTS),
-    (5, &more::MIXES), (6, &more::MASTERS),
+    (5, &more::MIXES), (6, &more::MASTERS), (1, &PRO_VOCALS),
 ];
 
 #[path = "plugin_picker_more_chains.rs"]
@@ -131,68 +167,76 @@ pub const RECIPES: [Recipe; 29] = [
         Hush(40.), Tune(100.), Eq(&[LowCut(85.), High(4.5, 8000.)]), fet(R8, 7., 7., -9.3), level(-19., 7.8), DeEss(75.), double(9., 20.),
         echo(TRIPLET, 30., 25., PingPong), hall(3.2, 20., 28.)] },
     Recipe { name: "Melodic Rap – Smooth Plate", words: "drake", steps: &[
-        Hush(40.), Tune(65.), Eq(&[LowCut(90.), Bell(-3., 380.), High(2.5, 12000.)]), opto(35., 34.), level(-15., 2.8), DeEss(75.),
-        echo(TRIPLET, 15., 10., Centre), plate(2.2, 15., 18.)] },
+        Hush(40.), breath!("-30 dB", "8 dB"), rider!("-18 dB", "5 dB", "-5 dB"), Tune(65.), Eq(&[LowCut(90.), Bell(-3., 380.)]), opto(35., 34.), level(-15., 2.8), DeEss(75.),
+        air!("16 kHz", "36%", "18%", "12%", "40%"), echo(TRIPLET, 15., 10., Centre), plate(2.2, 15., 18.)] },
     Recipe { name: "Synthwave – Bright Chamber", words: "the weeknd", steps: &[
-        Hush(40.), Tune(85.), Eq(&[Low(-6., 160.), High(5., 10000.)]), fet(R4, 4., 5., -8.6), opto(30., 37.), DeEss(75.), double(6., 10.),
+        Hush(40.), rider!("-18 dB", "5 dB", "-5 dB"), Tune(85.), Eq(&[Low(-6., 160.), High(2., 10000.)]), fet(R4, 4., 5., -8.6), opto(30., 37.), DeEss(75.),
+        air!("16 kHz", "45%", "22%", "8%", "45%"), doubler!("2 voices", "12 ms", "6.0 ct", "105%", "18%"),
         echo(QUARTER, 25., 15., Centre), chamber(2.6, 35., 22.)] },
     Recipe { name: "Alt Pop – Close Whisper", words: "billie eilish", steps: &[
-        Hush(40.), Tune(70.), Eq(&[LowCut(90.), Bell(-3., 300.)]), opto(32., 34.), lift(13.3), DeEss(85.), room(0.8, 10., 10.)] },
+        Hush(40.), breath_gentle!("-34 dB", "9 dB"), Tune(70.), Eq(&[LowCut(90.), Bell(-3., 300.)]), opto(32., 34.), lift(13.3), DeEss(85.),
+        air!("40 kHz", "38%", "12%", "20%", "35%"), room(0.8, 10., 10.)] },
     Recipe { name: "Rap – Dry and Forward", words: "kendrick lamar", steps: &[
-        Hush(40.), Tune(50.), Eq(&[LowCut(80.), Bell(2.5, 3200.)]), fet(R8, 7., 5., -8.6), level(-21., 5.9), DeEss(75.),
-        Drive { push: 6., mix: 10. }, echo(Time::Ms(110.), 10., 8., Centre)] },
+        Hush(40.), breath!("-28 dB", "10 dB"), rider!("-17 dB", "5 dB", "-6 dB"), Tune(50.), Eq(&[LowCut(80.), Bell(2.5, 3200.)]), fet(R8, 7., 5., -8.6), level(-21., 5.9), DeEss(75.),
+        Drive { push: 6., mix: 10. }, air!("10 kHz", "28%", "35%", "5%", "45%"), echo(Time::Ms(110.), 10., 8., Centre)] },
     Recipe { name: "Pop Rap – Dotted Echo Plate", words: "post malone", steps: &[
-        Hush(40.), Tune(85.), Eq(&[Low(-6., 160.), High(4., 10000.)]), fet(R8, 7., 7., -9.8), opto(40., 35.), Tape { hot: 3., dark: 20. },
-        echo(DOTTED, 25., 15., PingPong), plate(3.2, 20., 25.)] },
+        Hush(40.), rider!("-18 dB", "5 dB", "-5 dB"), Tune(85.), Eq(&[Low(-6., 160.), High(2., 10000.)]), fet(R8, 7., 7., -9.8), opto(40., 35.), Tape { hot: 3., dark: 20. },
+        air!("16 kHz", "40%", "20%", "10%", "40%"), echo(DOTTED, 25., 15., PingPong), plate(3.2, 20., 25.)] },
     Recipe { name: "Pop – Silky Chamber", words: "ariana grande", steps: &[
-        Hush(40.), Tune(90.), Eq(&[Bell(-2., 220.), Bell(3., 3500.)]), level(-19., 8.8), DeEss(85.), double(5., 15.),
+        Hush(40.), breath!("-30 dB", "9 dB"), rider!("-18 dB", "6 dB", "-5 dB"), Tune(90.), Eq(&[Bell(-2., 220.), Bell(2., 3500.)]), level(-19., 8.8), DeEss(85.),
+        air!("20 kHz", "48%", "24%", "10%", "45%"), doubler!("2 voices", "13 ms", "6.0 ct", "110%", "20%"),
         echo(QUARTER, 20., 12., Centre), chamber(3.2, 25., 24.)] },
     Recipe { name: "Hip-Hop – Gritty Long Hall", words: "kanye west", steps: &[
         Hush(40.), Tune(100.), Eq(&[LowCut(180.), High(3., 5000.)]), fet(R12, 4., 4., -6.4), DeEss(75.), Drive { push: 12., mix: 25. },
         echo(QUARTER, 35., 20., Centre), hall(4.5, 10., 30.)] },
     Recipe { name: "Rap – Hard and Fast", words: "eminem", steps: &[
-        Hush(40.), Tune(40.), Eq(&[LowCut(90.), Bell(-3., 220.)]), fet(R8, 7., 7., -10.1), level(-25., 9.5), DeEss(70.),
+        Hush(40.), breath!("-28 dB", "11 dB"), rider!("-17 dB", "6 dB", "-6 dB"), Tune(40.), Eq(&[LowCut(90.), Bell(-3., 220.)]), fet(R8, 7., 7., -10.1), level(-25., 9.5), DeEss(70.),
         echo(TRIPLET, 8., 5., Centre)] },
     Recipe { name: "Trap – Airy Hall", words: "young thug", steps: &[
         Hush(40.), Tune(100.), Eq(&[LowCut(80.), High(4., 12000.)]), fet(R4, 6., 6., -7.5), DeEss(75.), Excite(18.), echo(TRIPLET, 20., 15., Centre),
         hall(2.8, 15., 20.)] },
     Recipe { name: "Alt R&B – Warm Tape", words: "frank ocean", steps: &[
-        Hush(40.), Tune(65.), Eq(&[Low(3., 100.), High(4., 10000.)]), opto(30., 36.), Tape { hot: 2., dark: 20. }, double(4., 10.),
+        Hush(40.), rider_smooth!("-19 dB", "5 dB", "-5 dB"), Tune(65.), Eq(&[Low(3., 100.), High(2., 10000.)]), opto(30., 36.), Tape { hot: 2., dark: 20. },
+        air!("20 kHz", "32%", "10%", "28%", "35%"), doubler!("2 voices", "11 ms", "5.0 ct", "95%", "16%"),
         chamber(2.5, 10., 15.)] },
     Recipe { name: "R&B – Breathy Plate", words: "sza", steps: &[
-        Hush(40.), Tune(80.), Eq(&[LowCut(90.), High(3., 8000.)]), level(-17., 3.9), opto(31., 35.), DeEss(85.), double(5., 8.),
+        Hush(40.), Tune(80.), Eq(&[LowCut(90.)]), level(-17., 3.9), opto(31., 35.), DeEss(85.),
+        air!("40 kHz", "44%", "16%", "18%", "38%"), doubler!("2 voices", "12 ms", "6.0 ct", "100%", "16%"),
         plate(2.4, 10., 16.)] },
     Recipe { name: "Cinematic – Vintage Hall", words: "lana del rey", steps: &[
         Hush(40.), Tune(60.), Eq(&[Low(-6., 160.), High(5., 12000.)]), opto(48., 40.), Tape { hot: 3., dark: 45. },
         echo(Time::Ms(95.), 10., 15., Centre), hall(4.2, 10., 32.)] },
     Recipe { name: "Soul – Classic Plate", words: "adele", steps: &[
-        Hush(40.), Tune(50.), Eq(&[Bell(-2., 280.), Bell(-2.5, 3000.), High(2., 10000.)]), opto(32., 36.), DeEss(75.),
-        plate(2.6, 10., 20.)] },
+        Hush(40.), rider_smooth!("-19 dB", "5 dB", "-5 dB"), Tune(50.), Eq(&[Bell(-2., 280.), Bell(-2.5, 3000.)]), opto(32., 36.), DeEss(75.),
+        air!("20 kHz", "30%", "10%", "24%", "35%"), plate(2.6, 10., 20.)] },
     Recipe { name: "Funk – Bright Slap", words: "bruno mars", steps: &[
-        Hush(40.), Tune(75.), Eq(&[LowCut(80.), Bell(3., 3000.)]), fet(R4, 4., 5., -7.6), DeEss(75.), Excite(10.),
-        echo(Time::Ms(120.), 10., 12., Centre), plate(2., 10., 15.)] },
+        Hush(40.), rider!("-18 dB", "5 dB", "-5 dB"), Tune(75.), Eq(&[LowCut(80.), Bell(2., 3000.)]), fet(R4, 4., 5., -7.6), DeEss(75.),
+        air!("10 kHz", "32%", "28%", "10%", "45%"), echo(Time::Ms(120.), 10., 12., Centre), plate(2., 10., 15.)] },
     Recipe { name: "Acoustic – Natural Room", words: "ed sheeran", steps: &[
-        Hush(40.), Tune(60.), Eq(&[LowCut(95.), Bell(-1.5, 400.)]), opto(30., 34.), ride(5.4), room(1.2, 10., 8.)] },
+        Hush(40.), breath_gentle!("-34 dB", "8 dB"), rider_smooth!("-19 dB", "5 dB", "-4 dB"), Tune(60.), Eq(&[LowCut(95.), Bell(-1.5, 400.)]), opto(30., 34.), ride(5.4),
+        air!("40 kHz", "28%", "8%", "18%", "25%"), room(1.2, 10., 8.)] },
     Recipe { name: "Pop – Airy and Tight", words: "justin bieber", steps: &[
-        Hush(40.), Tune(80.), Eq(&[LowCut(90.), High(4., 10000.)]), fet(R4, 3., 5., -8.3), level(-15., 3.3), DeEss(75.), double(6., 12.),
+        Hush(40.), breath!("-30 dB", "10 dB"), rider!("-18 dB", "5 dB", "-5 dB"), Tune(80.), Eq(&[LowCut(90.), High(1.5, 10000.)]), fet(R4, 3., 5., -8.3), level(-15., 3.3), DeEss(75.),
+        air!("16 kHz", "42%", "22%", "8%", "42%"), doubler!("2 voices", "14 ms", "7.0 ct", "110%", "18%"),
         echo(EIGHTH, 15., 10., Centre), plate(1.8, 10., 14.)] },
     Recipe { name: "Dance – Polished Plate", words: "dua lipa", steps: &[
-        Hush(40.), Tune(85.), Eq(&[LowCut(80.), Bell(-3., 300.), High(2.5, 6000.)]), fet(R4, 7., 7., -9.3), opto(35., 36.), DeEss(75.),
-        plate(2.2, 10., 20.)] },
+        Hush(40.), rider!("-18 dB", "5 dB", "-5 dB"), Tune(85.), Eq(&[LowCut(80.), Bell(-3., 300.)]), fet(R4, 7., 7., -9.3), opto(35., 36.), DeEss(75.),
+        air!("16 kHz", "40%", "28%", "6%", "45%"), plate(2.2, 10., 20.)] },
     Recipe { name: "Drill – Deep Tape", words: "pop smoke", steps: &[
-        Hush(40.), Tune(75.), Eq(&[LowCut(75.), High(3.5, 5000.)]), level(-23., 9.3), DeEss(75.), Tape { hot: 4., dark: 20. },
-        double(8., 15.), echo(TRIPLET, 12., 8., Centre)] },
+        Hush(40.), breath!("-28 dB", "10 dB"), Tune(75.), Eq(&[LowCut(75.), High(3.5, 5000.)]), level(-23., 9.3), DeEss(75.), Tape { hot: 4., dark: 20. },
+        doubler!("2 voices", "15 ms", "8.0 ct", "105%", "22%"), echo(TRIPLET, 12., 8., Centre)] },
     Recipe { name: "Lo-Fi Rap – Worn Echo", words: "xxxtentacion", steps: &[
         Hush(40.), Tune(60.), Eq(&[LowCut(120.), HighCut(6500.)]), fet(All, 7., 5., -15.8), Drive { push: 14., mix: 45. },
         echo(EIGHTH, 40., 25., Worn)] },
     Recipe { name: "Emo Rap – Wide Doubles", words: "lil peep", steps: &[
-        Hush(40.), Tune(95.), Eq(&[LowCut(80.), High(4., 12000.)]), fet(R4, 7., 7., -3.3), DeEss(75.), double(12., 35.), hall(3.8, 10., 28.)] },
+        Hush(40.), Tune(95.), Eq(&[LowCut(80.)]), fet(R4, 7., 7., -3.3), DeEss(75.),
+        air!("16 kHz", "38%", "18%", "10%", "40%"), doubler!("4 voices", "20 ms", "12.0 ct", "135%", "38%"), hall(3.8, 10., 28.)] },
     Recipe { name: "Pop Rap – Bright Hall", words: "the kid laroi", steps: &[
-        Hush(40.), Tune(100.), Eq(&[LowCut(85.), High(5., 8000.)]), level(-19., 4.9), opto(38., 37.), DeEss(80.),
-        echo(QUARTER, 22., 15., Centre), hall(2.4, 10., 18.)] },
+        Hush(40.), breath!("-30 dB", "9 dB"), rider!("-18 dB", "5 dB", "-5 dB"), Tune(100.), Eq(&[LowCut(85.), High(2., 8000.)]), level(-19., 4.9), opto(38., 37.), DeEss(80.),
+        air!("16 kHz", "45%", "25%", "6%", "45%"), echo(QUARTER, 22., 15., Centre), hall(2.4, 10., 18.)] },
     Recipe { name: "Rage – Distorted Ping-Pong", words: "playboi carti", steps: &[
         Hush(40.), Tune(100.), Eq(&[Bell(-4., 250.), Bell(3., 4000.)]), fet(R8, 7., 7., -5.1), DeEss(75.), Drive { push: 13., mix: 30. },
-        double(10., 18.), echo(TRIPLET, 30., 15., PingPong)] },
+        doubler!("4 voices", "18 ms", "11.0 ct", "135%", "28%"), echo(TRIPLET, 30., 15., PingPong)] },
     Recipe { name: "Alt Rap – Pitched Down", words: "tyler, the creator", steps: &[
         Hush(40.), Shift { pitch: -4, timbre: -2. }, Tune(50.), Eq(&[LowCut(80.)]), Drive { push: 8., mix: 60. }, opto(45., 38.),
         room(1.2, 10., 10.)] },
@@ -200,16 +244,78 @@ pub const RECIPES: [Recipe; 29] = [
         Hush(40.), Tune(100.), Robot, Eq(&[Low(2., 100.), High(5., 8000.)]), fet(R12, 7., 5., -4.9), double(15., 30.),
         echo(QUARTER, 40., 25., Centre)] },
     Recipe { name: "Pop – Powerful Hall", words: "rihanna", steps: &[
-        Hush(40.), Tune(80.), Eq(&[LowCut(85.), High(4., 8000.)]), level(-15., 2.7), opto(30., 37.), DeEss(75.), double(7., 10.),
+        Hush(40.), rider!("-18 dB", "5 dB", "-5 dB"), Tune(80.), Eq(&[LowCut(85.), High(1.5, 8000.)]), level(-15., 2.7), opto(30., 37.), DeEss(75.),
+        air!("16 kHz", "40%", "22%", "12%", "42%"), doubler!("2 voices", "14 ms", "7.0 ct", "110%", "18%"),
         echo(QUARTER, 20., 15., Centre), hall(2.6, 10., 18.)] },
     Recipe { name: "R&B – Crisp Plate", words: "chris brown", steps: &[
-        Hush(40.), Tune(85.), Eq(&[LowCut(90.)]), fet(R4, 3., 5., -8.3), level(-17., 3.4), DeEss(75.), echo(QUARTER, 25., 12., Centre),
-        plate(2., 10., 15.)] },
+        Hush(40.), breath!("-30 dB", "9 dB"), rider!("-18 dB", "5 dB", "-5 dB"), Tune(85.), Eq(&[LowCut(90.)]), fet(R4, 3., 5., -8.3), level(-17., 3.4), DeEss(75.),
+        air!("16 kHz", "42%", "24%", "10%", "42%"), echo(QUARTER, 25., 12., Centre), plate(2., 10., 15.)] },
     Recipe { name: "Hip-Hop – Warm Room", words: "mac miller", steps: &[
-        Hush(40.), Tune(60.), Eq(&[LowCut(80.), Bell(1.5, 3200.)]), opto(38., 36.), level(-15., 1.2), Tape { hot: 2., dark: 20. },
-        echo(TRIPLET, 15., 10., Centre), room(1.8, 10., 12.)] },
+        Hush(40.), rider_smooth!("-18 dB", "5 dB", "-5 dB"), Tune(60.), Eq(&[LowCut(80.), Bell(1.5, 3200.)]), opto(38., 36.), level(-15., 1.2), Tape { hot: 2., dark: 20. },
+        air!("20 kHz", "28%", "14%", "24%", "32%"), echo(TRIPLET, 15., 10., Centre), room(1.8, 10., 12.)] },
     Recipe { name: "R&B – Mellow Chamber", words: "khalid", steps: &[
-        Hush(40.), Tune(70.), Eq(&[Bell(-2.5, 250.), Bell(3., 3500.)]), opto(35., 35.), level(-13., 2.8), DeEss(80.), chamber(2.2, 10., 18.)] },
+        Hush(40.), rider_smooth!("-18 dB", "5 dB", "-5 dB"), Tune(70.), Eq(&[Bell(-2.5, 250.), Bell(2., 3500.)]), opto(35., 35.), level(-13., 2.8), DeEss(80.),
+        air!("20 kHz", "32%", "12%", "22%", "32%"), chamber(2.2, 10., 18.)] },
+];
+
+/// Flagship industry-standard vocal chains built around AQUILA's dedicated vocal processors.
+pub const PRO_VOCALS: [Recipe; 8] = [
+    Recipe { name: "Studio Lead – Pop Radio Ready", words: "pro flagship modern mainstream commercial glossy", steps: &[
+        Hush(38.), breath!("-30 dB", "10 dB"), rider!("-18 dB", "6 dB", "-6 dB"), Tune(85.),
+        Eq(&[LowCut(85.), Bell(-2.5, 280.), Bell(-1.5, 520.), Bell(2.0, 3400.)]),
+        fet(R4, 4., 5., -9.0), opto(30., 35.), DeEss(78.),
+        air!("16 kHz", "46%", "24%", "10%", "46%"),
+        doubler!("2 voices", "14 ms", "7.0 ct", "115%", "22%"),
+        echo(QUARTER, 18., 10., Centre), plate(2.1, 20., 16.)] },
+    Recipe { name: "Studio Lead – Rap Crisp & Tight", words: "pro flagship hip-hop punchy upfront articulation", steps: &[
+        Hush(40.), breath!("-28 dB", "12 dB"), rider!("-17 dB", "6 dB", "-7 dB"),
+        Eq(&[LowCut(80.), Bell(-3.0, 260.), Bell(2.5, 3200.)]),
+        fet(R8, 6., 6., -9.2), level(-18., 5.2), DeEss(75.),
+        Fx { effect: "ML Saturator", knobs: &[("Drive", "6 dB"), ("Character", "Soft"), ("Mix", "25%")], mix: 100. },
+        air!("10 kHz", "32%", "34%", "8%", "50%"),
+        echo(Time::Ms(95.), 10., 7., Centre), room(0.9, 10., 9.)] },
+    Recipe { name: "Studio Lead – R&B Velvet Silk", words: "pro flagship silky warm intimate lush", steps: &[
+        Hush(36.), breath_gentle!("-32 dB", "8 dB"), rider_smooth!("-18 dB", "5 dB", "-5 dB"), Tune(75.),
+        Eq(&[LowCut(80.), Bell(-2.5, 320.), Bell(1.5, 2800.)]),
+        opto(34., 35.), fet(R4, 3., 6., -9.5), DeEss(82.),
+        Tape { hot: 2.5, dark: 18. },
+        air!("40 kHz", "44%", "16%", "24%", "36%"),
+        doubler!("2 voices", "12 ms", "6.0 ct", "105%", "18%"),
+        chamber(2.5, 25., 17.)] },
+    Recipe { name: "Studio Lead – Trap Wide & Airy", words: "pro flagship melodic autotune wide modern", steps: &[
+        Hush(40.), breath!("-29 dB", "10 dB"), rider!("-18 dB", "6 dB", "-6 dB"), Tune(100.),
+        Eq(&[LowCut(90.), Bell(-2.5, 300.)]),
+        fet(R8, 7., 6., -9.5), level(-19., 6.0), DeEss(78.),
+        air!("20 kHz", "52%", "22%", "8%", "45%"),
+        doubler!("4 voices", "19 ms", "10.0 ct", "130%", "30%"),
+        echo(TRIPLET, 26., 16., PingPong), hall(3.0, 22., 22.)] },
+    Recipe { name: "Studio Lead – Intimate Acoustic", words: "pro flagship singer songwriter warm natural folk", steps: &[
+        Hush(35.), breath_gentle!("-34 dB", "7 dB"), rider_smooth!("-19 dB", "5 dB", "-4 dB"),
+        Eq(&[LowCut(85.), Bell(-1.8, 380.)]),
+        opto(28., 34.), DeEss(68.),
+        air!("40 kHz", "30%", "10%", "22%", "28%"),
+        room(1.3, 14., 11.)] },
+    Recipe { name: "Studio Lead – Rock Forward Grit", words: "pro flagship aggressive band edge guitar", steps: &[
+        Hush(40.), breath!("-28 dB", "10 dB"), rider!("-17 dB", "6 dB", "-6 dB"),
+        Eq(&[LowCut(100.), Bell(-3.0, 320.), Bell(2.8, 2900.)]),
+        fet(R8, 5., 6., -9.4),
+        Fx { effect: "ML Saturator", knobs: &[("Drive", "9 dB"), ("Character", "Crisp"), ("Mix", "32%")], mix: 100. },
+        level(-19., 5.0), DeEss(72.),
+        air!("10 kHz", "28%", "28%", "12%", "48%"),
+        echo(Time::Ms(105.), 10., 10., Centre), room(0.8, 8., 11.)] },
+    Recipe { name: "Studio Lead – Podcast Broadcast", words: "pro flagship voiceover radio spoken clarity", steps: &[
+        Hush(55.), breath!("-28 dB", "14 dB"), rider_smooth!("-18 dB", "7 dB", "-6 dB"),
+        Eq(&[LowCut(70.), Low(1.8, 130.), Bell(-2.5, 290.), Bell(1.8, 3200.)]),
+        opto(32., 35.), level(-22., 5.5), DeEss(72.),
+        air!("10 kHz", "24%", "18%", "20%", "38%")] },
+    Recipe { name: "Studio Lead – Huge Wide Hook", words: "pro flagship chorus anthem stack stereo", steps: &[
+        Hush(38.), rider!("-17 dB", "6 dB", "-6 dB"), Tune(90.),
+        Eq(&[LowCut(95.), Bell(-2.5, 300.)]),
+        fet(R4, 5., 6., -9.0), opto(30., 35.), DeEss(80.),
+        air!("20 kHz", "50%", "26%", "10%", "48%"),
+        doubler!("4 voices", "22 ms", "11.5 ct", "140%", "38%"),
+        Fx { effect: "ML Width", knobs: &[("Width", "35%"), ("Mono below", "240 Hz")], mix: 100. },
+        echo(DOTTED, 24., 16., PingPong), hall(3.4, 24., 24.)] },
 ];
 
 /// An effect with its knobs and how much of it is heard. Knobs hold what parameter-list presets hold: the stored value
