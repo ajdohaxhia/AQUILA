@@ -2262,10 +2262,12 @@ fn screenshot(args: &[String]) {
     if rack { view_z.push(app::Win::ChannelRack); }
     // The Studio look shares one window (`crate::dock`): its editor is chosen by `studio_editor` when the dock opens,
     // and the request would be dropped on the first paint otherwise. Keep the requested editor there too.
-    if app.studio_skin() {
+    let studio_editor_before = if app.studio_skin() {
         let editor = match view.as_str() { "mixer" | "traditional-mixer" => "0", "piano" => "1", _ => "" };
+        let before = crate::prefs::text("studio_editor");
         crate::prefs::set_text("studio_editor", editor);
-    }
+        Some(before)
+    } else { None };
     app.state.z = view_z;
     app.state.show_browser = browser;
     if app.state.shown(app::Win::PianoRoll) {
@@ -2285,6 +2287,11 @@ fn screenshot(args: &[String]) {
     let (w, h) = size.unwrap_or(((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32));
     let mut canvas = Canvas::new(w, h, scale).expect("canvas");
     app.paint(&mut canvas, None);
+    // The dock now remembers the requested editor in its own state: put the user's saved preference back so an
+    // offscreen screenshot never changes what the next normal launch shows.
+    if let Some(before) = studio_editor_before {
+        crate::prefs::set_text("studio_editor", before.as_deref().unwrap_or(""));
+    }
     if app.state.shown(app::Win::PianoRoll) {
         // The Studio dock's pane (and a narrow floating window) is shorter than the old window-based guess: centre
         // the notes again on the grid the first paint really gave the Piano Roll before saving the frame.

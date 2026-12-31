@@ -54978,6 +54978,11 @@ mod picker_preview_checks {
         assert!(menu.items.iter().any(|i| i.label == "Mute (T)"));
         let piano_menu = crate::piano_tools::tool_menu(&app.state, 0., 0.);
         assert!(piano_menu.items.iter().any(|i| i.label == "Slice (C)"));
+        // The Piano Roll options' Draw mode submenu shows the letters of the active profile too.
+        let piano_options = crate::piano_tools::default_options_menu(&app.state, 0., 0.);
+        let draw = piano_options.items.iter().find(|i| i.label == "Draw mode").expect("Draw mode submenu");
+        let key = |name: &str| draw.children.iter().find(|i| i.label == name).map(|i| i.key).unwrap_or("?");
+        assert_eq!((key("Pencil"), key("Slice"), key("Mute")), ("P", "C", "T"), "FL Studio keys in Draw mode");
         // Piano Roll: P Draw, B Paint, C Slice, T Mute with the FL Studio profile.
         app.state.z = vec![Win::PianoRoll];
         app.state.piano.tool = Tool::Select;
@@ -55001,6 +55006,10 @@ mod picker_preview_checks {
         assert_eq!(app.state.playlist.tool, PlTool::Draw, "A is Pencil with the Logic tool keys");
         studio_logic_press(&mut app, "v");
         assert_eq!(app.state.playlist.tool, PlTool::Slice);
+        let piano_options = crate::piano_tools::default_options_menu(&app.state, 0., 0.);
+        let draw = piano_options.items.iter().find(|i| i.label == "Draw mode").expect("Draw mode submenu");
+        let key = |name: &str| draw.children.iter().find(|i| i.label == name).map(|i| i.key).unwrap_or("?");
+        assert_eq!((key("Pencil"), key("Slice"), key("Mute")), ("A", "V", "M"), "Logic Pro keys in Draw mode");
         // Console keeps its classic commands whatever the profile says.
         app.set_design(os_theme::design::Design::Citrus, false);
         app.state.studio = false;
@@ -55034,6 +55043,45 @@ mod picker_preview_checks {
         app.state.piano.scroll_y = 0.0;
         crate::piano::center_keys(&mut app.state, height);
         assert_eq!(actual, app.state.piano.scroll_y, "the notes are centred in the docked pane's real grid height");
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_logic_k_and_count_in_win_in_the_piano_roll_over_channel_cycling() {
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        let note = os_model::Note { key: 72, length: 48, channel: 4, velocity: 100, ..os_model::Note::step(4, 0) };
+        app.state.session.project.patterns[0].notes = vec![note];
+        app.state.session.project.channels[1].name = Some("Clip 2".into());
+        app.state.set_pattern(1);
+        app.state.selected_channel = 4;
+        app.state.z = vec![Win::Playlist, Win::PianoRoll];
+        // K and Shift+K are Logic Pro's metronome and count-in in the Piano Roll too, not AQUILA's channel cycling.
+        let metronome = crate::metronome::on();
+        let precount = crate::record::Opt::Precount.on();
+        studio_logic_press(&mut app, "k");
+        assert_ne!(crate::metronome::on(), metronome, "K toggles the metronome with the Piano Roll focused");
+        assert_eq!(app.state.selected_channel, 4, "K does not cycle the channel in the Logic Pro profile");
+        studio_logic_press(&mut app, "k");
+        assert_eq!(crate::metronome::on(), metronome);
+        app.shift = true;
+        app.key(&winit::keyboard::Key::Character("k".into()), false, false);
+        app.shift = false;
+        assert_ne!(crate::record::Opt::Precount.on(), precount, "Shift+K toggles Count-in with the Piano Roll focused");
+        assert_eq!(app.state.selected_channel, 4, "Shift+K does not cycle the channel in the Logic Pro profile");
+        app.shift = true;
+        app.key(&winit::keyboard::Key::Character("k".into()), false, false);
+        app.shift = false;
+        assert_eq!(crate::record::Opt::Precount.on(), precount);
+        // G, H, J and Ctrl+K remain available for channel cycling in the Logic Pro profile.
+        studio_logic_press(&mut app, "g");
+        assert_ne!(app.state.selected_channel, 4, "G still cycles to the previous channel");
+        app.state.shortcut_profile = crate::shortcuts::Profile::Fl;
+        app.state.selected_channel = 4;
+        let metronome = crate::metronome::on();
+        studio_logic_press(&mut app, "k");
+        assert_eq!(crate::metronome::on(), metronome, "the FL Studio profile keeps K as channel cycling");
+        assert_ne!(app.state.selected_channel, 4, "K cycles the channel in the FL Studio profile");
         app.set_design(previous, false);
     }
 

@@ -4964,7 +4964,11 @@ pub(crate) mod tests {
         let (e,_) = looping_engine();let (mut r,ctl,_) = renderer(e);
         let mut f=r.inline.take().unwrap();f.queue.block.store(1024,Ordering::Relaxed);
         assert!(f.needs_refill());f.fill(0);assert!(!f.needs_refill());
-        r.render(&mut [0.;2048]);assert!(f.needs_refill());
+        r.render(&mut [0.;2048]);
+        // Other tests in this binary share the input monitor, whose state raises the feeder's target (and the queue
+        // kept ahead) while they run. Drain until the consumption is below the wake threshold that was just published.
+        for _ in 0..8 { if f.needs_refill() { break; } r.render(&mut [0.;2048]); }
+        assert!(f.needs_refill());
         ctl.paused.store(true,Ordering::Relaxed);assert!(!f.needs_refill());
         ctl.paused.store(false,Ordering::Relaxed);f.queue.ended.store(true,Ordering::Release);
         assert!(!f.needs_refill());f.queue.ended.store(false,Ordering::Release);

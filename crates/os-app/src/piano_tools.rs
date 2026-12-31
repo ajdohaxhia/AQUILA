@@ -239,7 +239,7 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
         item("Note color...",NCmd::NoteColorMenu),
         item("Slide / glide notes",NCmd::DrawSlide).mark(Mark::Check(s.piano.draw_slide)),
         item("Portamento notes",NCmd::DrawPorta).mark(Mark::Check(s.piano.draw_porta)),
-        PItem::sub("Draw mode",[(piano::Tool::Draw,"Pencil","P"),(piano::Tool::Paint,"Brush","B"),(piano::Tool::Slice,"Slice","C"),(piano::Tool::Select,"Select","E"),(piano::Tool::Stretch,"Stretch",""),(piano::Tool::Delete,"Delete",if view_on("piano_d_duplicate",true){""}else{"D"}),(piano::Tool::Mute,"Mute","T"),(piano::Tool::Zoom,"Zoom","Z"),(piano::Tool::Playback,"Playback","Y")].into_iter().map(|(tool,label,key)|item(label,NCmd::Tool(tool)).key(match (s.studio, tool) { (true, piano::Tool::Draw) => "A", (true, piano::Tool::Paint) => "F", (true, piano::Tool::Slice) => "V", (true, piano::Tool::Mute) => "M", _ => key }).mark(if tool==piano::Tool::Stretch {Mark::Check(s.piano.stretch)}else{Mark::Radio(s.piano.tool==tool)})).collect()),
+        PItem::sub("Draw mode",[(piano::Tool::Draw,"Pencil","P"),(piano::Tool::Paint,"Brush","B"),(piano::Tool::Slice,"Slice","C"),(piano::Tool::Select,"Select","E"),(piano::Tool::Stretch,"Stretch",""),(piano::Tool::Delete,"Delete",if view_on("piano_d_duplicate",true){""}else{"D"}),(piano::Tool::Mute,"Mute","T"),(piano::Tool::Zoom,"Zoom","Z"),(piano::Tool::Playback,"Playback","Y")].into_iter().map(|(tool,label,key)|item(label,NCmd::Tool(tool)).key(match (s.logic_keys(), tool) { (true, piano::Tool::Draw) => "A", (true, piano::Tool::Paint) => "F", (true, piano::Tool::Slice) => "V", (true, piano::Tool::Mute) => "M", _ => key }).mark(if tool==piano::Tool::Stretch {Mark::Check(s.piano.stretch)}else{Mark::Radio(s.piano.tool==tool)})).collect()),
         PItem::sub("View", view),
         PItem::sub("Helpers",helpers),
         PItem::sub("Time markers", time_markers),
@@ -558,11 +558,14 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         }
         // Channel cycling (§11): Ctrl+K and (typing keyboard off) G / K = previous / next channel, H / J = previous / next
         // channel with notes in the pattern; Shift+K / Shift+H = next channel / next with notes, also with the typing
-        // keyboard on (spec: ui/piano-keys.md §4 rule 13).
+        // keyboard on (spec: ui/piano-keys.md §4 rule 13). With the Logic Pro keyboard profile K and Shift+K belong to
+        // the global metronome and count-in (Logic Pro's defaults), so channel cycling keeps G/H/J and Ctrl+K there.
         Key::Character(c) if ctrl && !alt && !shift && is(c, "k") => return cycle_channel(app, 1, false),
-        Key::Character(c) if shift && !ctrl && !alt && is(c, "k") => return cycle_channel(app, 1, false),
+        Key::Character(c) if shift && !ctrl && !alt && is(c, "k") && !app.logic_keys() => return cycle_channel(app, 1, false),
         Key::Character(c) if shift && !ctrl && !alt && is(c, "h") => return cycle_channel(app, 1, true),
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") => {
+        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on()
+            && !(app.logic_keys() && is(c, "k"))
+            && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") => {
             let l = c.to_ascii_lowercase();
             let dir = if l == "g" || l == "h" { -1 } else { 1 };
             return cycle_channel(app, dir, l == "h" || l == "j");
