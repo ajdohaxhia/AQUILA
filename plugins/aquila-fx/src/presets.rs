@@ -119,6 +119,41 @@ const ROTOR: Presets = &[
     ("Voice/From an old cabinet", &[("speed", "Fast"), ("drive", "14"), ("depth", "60"), ("balance", "30")]),
 ];
 
+const VOCAL_RIDER: Presets = &[
+    ("Default", &[]),
+    ("Vocals/Lead gentle", &[("target", "-18"), ("max_boost", "4"), ("max_cut", "-4"), ("speed", "Slow"), ("mode", "Smooth")]),
+    ("Vocals/Pop locked", &[("target", "-16"), ("max_boost", "6"), ("max_cut", "-7"), ("speed", "Fast"), ("mode", "Lead")]),
+    ("Vocals/Rap tight", &[("target", "-15"), ("max_boost", "6"), ("max_cut", "-8"), ("floor", "-44"), ("speed", "Fast")]),
+    ("Vocals/Whisper lift", &[("target", "-22"), ("max_boost", "10"), ("max_cut", "-4"), ("floor", "-56"), ("speed", "Med"), ("mode", "Smooth")]),
+    ("Speech/Podcast even", &[("target", "-18"), ("max_boost", "7"), ("max_cut", "-6"), ("floor", "-50"), ("speed", "Med"), ("mode", "Smooth")]),
+];
+
+const AIR: Presets = &[
+    ("Default", &[]),
+    ("Vocals/Silky pop", &[("band", "16 kHz"), ("air", "42"), ("presence", "25"), ("warmth", "10"), ("smooth", "40")]),
+    ("Vocals/Open breathy", &[("band", "40 kHz"), ("air", "55"), ("presence", "15"), ("warmth", "15"), ("smooth", "30")]),
+    ("Vocals/Crisp rap", &[("band", "10 kHz"), ("air", "35"), ("presence", "40"), ("warmth", "0"), ("smooth", "50")]),
+    ("Vocals/Warm R&B", &[("band", "20 kHz"), ("air", "38"), ("presence", "10"), ("warmth", "30"), ("smooth", "35")]),
+    ("Master/Subtle polish", &[("band", "40 kHz"), ("air", "20"), ("presence", "5"), ("warmth", "8"), ("smooth", "20")]),
+];
+
+const BREATH: Presets = &[
+    ("Default", &[]),
+    ("Vocals/Transparent", &[("threshold", "-32"), ("reduction", "8"), ("sensitivity", "50"), ("mode", "Gentle")]),
+    ("Vocals/Pop clean", &[("threshold", "-28"), ("reduction", "12"), ("sensitivity", "60"), ("attack", "4 ms"), ("release", "90 ms")]),
+    ("Vocals/Close whisper", &[("threshold", "-34"), ("reduction", "9"), ("sensitivity", "55"), ("mode", "Gentle"), ("floor", "-64")]),
+    ("Speech/Podcast clean", &[("threshold", "-28"), ("reduction", "14"), ("sensitivity", "62"), ("attack", "3 ms"), ("release", "110 ms")]),
+];
+
+const DOUBLER: Presets = &[
+    ("Default", &[]),
+    ("Vocals/Subtle glue", &[("voices", "2 voices"), ("delay", "14 ms"), ("detune", "6"), ("width", "100"), ("mix", "22")]),
+    ("Vocals/Wide pop hook", &[("voices", "4 voices"), ("delay", "18 ms"), ("detune", "10"), ("width", "130"), ("low_cut", "220 Hz"), ("high_cut", "8 kHz"), ("mix", "38")]),
+    ("Vocals/Trap stereo aura", &[("voices", "4 voices"), ("delay", "22 ms"), ("detune", "12"), ("width", "140"), ("low_cut", "250 Hz"), ("high_cut", "7 kHz"), ("mix", "35")]),
+    ("Vocals/Tight R&B", &[("voices", "2 voices"), ("delay", "11 ms"), ("detune", "7"), ("width", "90"), ("low_cut", "180 Hz"), ("high_cut", "10 kHz"), ("mix", "24")]),
+    ("Send/Wet only wide", &[("voices", "4 voices"), ("delay", "24 ms"), ("detune", "11"), ("width", "135"), ("dry", "Off"), ("mix", "100")]),
+];
+
 /// The files of one effect's presets: a parameter list, which leaves what it does not name as in a new instance.
 fn files<E: Effect>(presets: Presets) -> BTreeMap<String, String> {
     let spec = E::SPEC;
@@ -145,6 +180,10 @@ fn the_factory_presets_are_the_ones_written_here() {
         (low_end::SPEC.name, files::<low_end::LowEnd>(LOW_END)),
         (width::SPEC.name, files::<width::Width>(WIDTH)),
         (rotor::SPEC.name, files::<rotor::Rotor>(ROTOR)),
+        (vocal_rider::SPEC.name, files::<vocal_rider::VocalRider>(VOCAL_RIDER)),
+        (air::SPEC.name, files::<air::Air>(AIR)),
+        (breath::SPEC.name, files::<breath::Breath>(BREATH)),
+        (doubler::SPEC.name, files::<doubler::Doubler>(DOUBLER)),
     ];
     for (plugin, files) in all {
         for (name, text) in &files {

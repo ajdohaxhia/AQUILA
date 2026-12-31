@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=ML Air	id=clap:com.aquila.studio.ml-air	format=clap	body=params
+Air band = 2
+Air = 38
+Presence = 10
+Warmth = 30
+Smooth = 35

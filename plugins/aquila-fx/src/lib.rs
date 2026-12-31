@@ -6,8 +6,11 @@
 //! here: the plug-in around them ([`Fx`]), the meaning of a setting's steps ([`control`]), the filters ([`filter`]) and
 //! the parts of the windows ([`panel`]). The crates `plugins/ml-gate` and the others export one each.
 
+pub mod air;
+pub mod breath;
 pub mod bus_comp;
 pub mod control;
+pub mod doubler;
 pub mod filter;
 pub mod denoise;
 pub mod gate;
@@ -18,6 +21,7 @@ pub mod pedals;
 pub mod rotor;
 pub mod saturator;
 pub mod shape;
+pub mod vocal_rider;
 pub mod width;
 
 use std::num::NonZeroU32;
@@ -164,6 +168,10 @@ pub type MlSaturator = Fx<saturator::Saturator>;
 pub type MlLowEnd = Fx<low_end::LowEnd>;
 pub type MlWidth = Fx<width::Width>;
 pub type MlRotor = Fx<rotor::Rotor>;
+pub type MlVocalRider = Fx<vocal_rider::VocalRider>;
+pub type MlAir = Fx<air::Air>;
+pub type MlBreath = Fx<breath::Breath>;
+pub type MlDoubler = Fx<doubler::Doubler>;
 
 #[cfg(test)]
 mod presets;

@@ -35,6 +35,10 @@ pub const fn percent(id: &'static str, name: &'static str, min: i32, max: i32, s
     Param { id, name, scale: Scale::Even { min: min as f32, max: max as f32, steps: max - min, digits: 0, unit: "%", low: "" }, start: start - min }
 }
 
+pub const fn cents(id: &'static str, name: &'static str, min: i32, max: i32, start: i32) -> Param {
+    Param { id, name, scale: Scale::Even { min: min as f32, max: max as f32, steps: (max - min) * 10, digits: 1, unit: " ct", low: "" }, start: (start - min) * 10 }
+}
+
 /// `start`: the step, as the ratio's steps are no round values.
 pub const fn time(id: &'static str, name: &'static str, min: f32, max: f32, start: i32) -> Param {
     Param { id, name, scale: Scale::Ratio { min, max, time: true, low: "", high: "" }, start }

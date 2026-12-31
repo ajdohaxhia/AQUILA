@@ -104,6 +104,10 @@ pub(super) fn accent(name: &str, p: &Palette) -> Color {
         "ML Pluck" => 0xc7a35a,
         "ML Mallet" => 0x7aa7e8,
         "ML Drum Synth" => 0xe2564f,
+        "ML Vocal Rider" => 0x46c8f5,
+        "ML Air" => 0x7ad7ff,
+        "ML Breath" => 0xf27d8b,
+        "ML Doubler" => 0xa78bfa,
         _ => 0x89c4eb,
     };
     p.brand_lit(Color::rgb(rgb))

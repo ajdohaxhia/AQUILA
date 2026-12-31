@@ -1,0 +1,2 @@
+OSPRESET 1
+plugin=ML Doubler	id=clap:com.aquila.studio.ml-doubler	format=clap	body=params

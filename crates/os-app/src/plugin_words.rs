@@ -17,6 +17,8 @@ const WORDS: &[(&str, &str)] = &[
     ("ML Pedals", "guitar amp amplifier cabinet cab pedalboard stompbox overdrive distortion fuzz tuner bass rig chitarra amplificatore cassa pedaliera pedali distorsore accordatore basso guitare ampli pédalier gitarre verstärker pedal guitarra amplificador"),
     ("ML Denoise", "noise suppressor reduction suppression denoiser remover hiss room fan air conditioner background hum clean ns1 togliere rumore soppressore fruscio ventola stanza sfondo pulire bruit souffle débruiteur rauschen entrauscher ruido supresor ruído supressor"),
     ("ML Gate", "noise gate expander ducker side chain sidechain porta rumore sibilo seuil bruit rauschen ruido puerta ruído"),
+    ("ML Vocal Rider", "vocal rider gain rider leveler auto level leveling ride dynamics voce livello volume automatico nivelador"),
+    ("ML Breath", "debreath de-breath breath remover inhalation mouth noise tamer respiro respiri souffle atem respiración"),
     ("ML Bus Comp", "glue vca mix bus drum bus master stereo side chain sidechain"),
     ("ML 11766", "fet limiting amplifier vocal"),
     ("ML LA2AA", "opto optical leveling vocal ottico"),
@@ -29,6 +31,7 @@ const WORDS: &[(&str, &str)] = &[
     ("Spectral Duck", "ducker ducking side chain sidechain"),
     // Equalizers and filters
     ("ML EQ", "equalizer equaliser parametric dynamic equalizzatore parametrico égaliseur paramétrique entzerrer ecualizador equalizador"),
+    ("ML Air", "air sheen exciter sparkle high shelf presence fresh maag brilliance warmth smooth aria brillantezza eccitatore brillance glanz brillo brilho"),
     ("ML Spacer", "side chain sidechain ducking masking spazio unmask"),
     ("ML Filter", "wah auto-wah autowah lowpass highpass filtro passa basso alto filtre"),
     ("Lemon Filter", "lowpass highpass filtro filtre"),
@@ -44,6 +47,7 @@ const WORDS: &[(&str, &str)] = &[
     ("ML Width", "stereo widener width imager mono compatible larghezza allargare breite largeur ancho largura"),
     // Modulation
     ("ML Chorus", "doubler ensemble coro raddoppio doublage"),
+    ("ML Doubler", "vocal doubler adt microshift micro pitch spread wide stereo double raddoppio doppia voce doubleur doppler doblador dobrador"),
     ("Lemon Flanger", "flanging"),
     ("Lemon Phaser", "phasing"),
     ("ML Rotor", "rotary speaker rotating organ horn tremolo vibrato altoparlante rotante organo haut-parleur tournant orgue drehlautsprecher orgel altavoz giratorio"),
@@ -103,7 +107,7 @@ const WORDS: &[(&str, &str)] = &[
 
 /// The families that whole groups of them belong to.
 const FAMILIES: &[(&str, &[&str])] = &[
-    (COMPRESSOR, &["ML Bus Comp", "ML 11766", "ML LA2AA", "ML Limiter", "ML Press", "ML OTT", "ML Vocals", "ML Guitars", "ML Drum Mix"]),
+    (COMPRESSOR, &["ML Bus Comp", "ML 11766", "ML LA2AA", "ML Limiter", "ML Press", "ML OTT", "ML Vocal Rider", "ML Vocals", "ML Guitars", "ML Drum Mix"]),
     (REVERB, &["ML Reverb", "ML Hall", "ML Space", "ML Time Shaper"]),
     (DELAY, &["ML Delay", "ML Multiband Delay", "ML Time Shaper"]),
     (DISTORTION, &["ML Saturator", "ML Fast Distortion", "ML Waveshaper", "ML Tape", "ML Amp", "ML 12 Bit FX", "ML Soft Clipper"]),

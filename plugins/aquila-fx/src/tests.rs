@@ -9,13 +9,17 @@ use lemon_small_fx::view::{Model, ViewState};
 use os_ui::Canvas;
 
 use crate::*;
+use air::Air;
+use breath::Breath;
 use bus_comp::BusComp;
 use denoise::Denoise;
+use doubler::Doubler;
 use gate::Gate;
 use low_end::LowEnd;
 use pedals::Pedals;
 use rotor::Rotor;
 use saturator::Saturator;
+use vocal_rider::VocalRider;
 use width::Width;
 
 const RATE: f32 = 48_000.0;
@@ -177,13 +181,21 @@ fn the_low_end_holds() { holds::<LowEnd>(&[], &[("range", "60"), ("sub", "0")]);
 fn the_width_holds() { holds::<Width>(&[], &[("size", "Wide"), ("width", "150")]); }
 #[test]
 fn the_rotor_holds() { holds::<Rotor>(&[], &[("speed", "Fast"), ("spread", "20")]); }
+#[test]
+fn the_vocal_rider_holds() { holds::<VocalRider>(&[], &[("speed", "Fast"), ("mode", "Smooth"), ("max_boost", "10")]); }
+#[test]
+fn the_air_holds() { holds::<Air>(&[], &[("band", "40 kHz"), ("air", "80"), ("warmth", "40"), ("smooth", "70")]); }
+#[test]
+fn the_breath_holds() { holds::<Breath>(&[], &[("mode", "Gentle"), ("listen", "On"), ("reduction", "18")]); }
+#[test]
+fn the_doubler_holds() { holds::<Doubler>(&[], &[("voices", "4 voices"), ("dry", "Off"), ("mix", "65")]); }
 
 #[test]
 fn the_ids_are_their_own() {
-    let ids = [Gate::VST3_ID, BusComp::VST3_ID, Saturator::VST3_ID, LowEnd::VST3_ID, Width::VST3_ID, Rotor::VST3_ID];
-    assert_eq!(ids.into_iter().collect::<BTreeSet<_>>().len(), 6);
-    let ids = [Gate::CLAP_ID, BusComp::CLAP_ID, Saturator::CLAP_ID, LowEnd::CLAP_ID, Width::CLAP_ID, Rotor::CLAP_ID];
-    assert_eq!(ids.into_iter().collect::<BTreeSet<_>>().len(), 6);
+    let ids = [Gate::VST3_ID, BusComp::VST3_ID, Saturator::VST3_ID, LowEnd::VST3_ID, Width::VST3_ID, Rotor::VST3_ID, VocalRider::VST3_ID, Air::VST3_ID, Breath::VST3_ID, Doubler::VST3_ID];
+    assert_eq!(ids.into_iter().collect::<BTreeSet<_>>().len(), 10);
+    let ids = [Gate::CLAP_ID, BusComp::CLAP_ID, Saturator::CLAP_ID, LowEnd::CLAP_ID, Width::CLAP_ID, Rotor::CLAP_ID, VocalRider::CLAP_ID, Air::CLAP_ID, Breath::CLAP_ID, Doubler::CLAP_ID];
+    assert_eq!(ids.into_iter().collect::<BTreeSet<_>>().len(), 10);
 }
 
 // ---- The gate --------------------------------------------------------------------------------------------------------
@@ -1025,4 +1037,110 @@ fn load() {
     of::<LowEnd>(&[]);
     of::<Width>(&[]);
     of::<Rotor>(&[("speed", "Fast")]);
+    of::<VocalRider>(&[]);
+    of::<Air>(&[]);
+    of::<Breath>(&[]);
+    of::<Doubler>(&[("voices", "4 voices")]);
+}
+
+// ---- Vocal chain studio plugins --------------------------------------------------------------------------------------
+
+#[test]
+fn vocal_rider_levels_quiet_and_loud_phrases_and_ignores_floor() {
+    let mut rider = made::<VocalRider>(RATE, &[("target", "-18"), ("max_boost", "8"), ("max_cut", "-8"), ("floor", "-48"), ("speed", "Fast")]);
+    let mut input = tone(440.0, 0.0562, 48_000); // ~ -28 dBFS RMS
+    let quiet_len = input.len();
+    input.extend(tone(440.0, 0.447, 48_000)); // ~ -10 dBFS RMS
+    let loud_end = input.len();
+    input.extend(tone(440.0, 0.0014, 48_000)); // ~ -60 dBFS RMS (below floor)
+    let (out, _) = play(&mut rider, &both(input.clone()), None, 512);
+    let quiet_gain = db(rms(&out[quiet_len / 2..quiet_len]) / rms(&input[quiet_len / 2..quiet_len]));
+    let loud_gain = db(rms(&out[quiet_len + 24_000..loud_end]) / rms(&input[quiet_len + 24_000..loud_end]));
+    let floor_gain = db(rms(&out[loud_end + 36_000..]) / rms(&input[loud_end + 36_000..]));
+    assert!(quiet_gain > 5.0 && quiet_gain <= 8.2, "quiet phrase gain: {quiet_gain:+.2} dB");
+    assert!(loud_gain < -5.0 && loud_gain >= -8.2, "loud phrase gain: {loud_gain:+.2} dB");
+    assert!(floor_gain.abs() < 1.0, "noise floor should not be boosted: {floor_gain:+.2} dB");
+}
+
+#[test]
+fn air_adds_silky_highs_smooths_harshness_and_bypasses_cleanly() {
+    let dry = noise(42, 0.25, 24_000);
+    let mut flat = made::<Air>(RATE, &[("air", "0"), ("presence", "0"), ("warmth", "0"), ("smooth", "0"), ("output", "0")]);
+    let late = flat.latency() as usize;
+    let (out, _) = play(&mut flat, &both(dry.clone()), None, 512);
+    assert!(out[late..].iter().zip(&dry).all(|(y, x)| (y - x).abs() < 1e-5), "zero state must align with delayed input");
+
+    let bright = tone(16_000.0, 0.1, 48_000);
+    let mut air = made::<Air>(RATE, &[("band", "16 kHz"), ("air", "100"), ("presence", "0"), ("warmth", "0"), ("smooth", "0")]);
+    let (hi_out, _) = play(&mut air, &both(bright), None, 512);
+    let lift = db(level(&hi_out[16_000..], 16_000.0) / 0.1);
+    assert!(lift > 3.5 && lift < 11.0, "air 16 kHz lift: {lift:+.2} dB");
+
+    let harsh = tone(5600.0, 0.45, 48_000);
+    let (no_sm, _) = play(&mut made::<Air>(RATE, &[("air", "0"), ("presence", "0"), ("smooth", "0")]), &both(harsh.clone()), None, 512);
+    let (sm, _) = play(&mut made::<Air>(RATE, &[("air", "0"), ("presence", "0"), ("smooth", "100")]), &both(harsh), None, 512);
+    let tamed = db(rms(&sm[24_000..]) / rms(&no_sm[24_000..]));
+    assert!(tamed < -2.0, "smooth should tame harsh 5.6 kHz tone: {tamed:+.2} dB");
+}
+
+#[test]
+fn breath_reduces_inhalations_keeps_vowels_and_auditions_removed() {
+    let sung = as_loud(&voice(220.0, 1.0, true), 0.12);
+    let raw_noise = noise(99, 0.16, 48_000);
+    let mut hp_prev = 0.0f32;
+    let mut x_prev = 0.0f32;
+    let breath_sound: Vec<f32> = raw_noise.into_iter().map(|x| {
+        let y = 0.85 * (hp_prev + x - x_prev);
+        x_prev = x;
+        hp_prev = y;
+        y
+    }).collect();
+    let breath_norm = as_loud(&breath_sound, 0.04); // ~ -28 dBFS RMS breathy hiss
+
+    let mut b_vowel = made::<Breath>(RATE, &[("threshold", "-26"), ("reduction", "14"), ("sensitivity", "60")]);
+    let (v_out, _) = play(&mut b_vowel, &both(sung.clone()), None, 512);
+    let v_change = db(rms(&v_out[16_000..]) / rms(&sung[16_000..]));
+    assert!(v_change.abs() < 0.8, "sung vowel must remain intact: {v_change:+.2} dB");
+
+    let mut b_inhale = made::<Breath>(RATE, &[("threshold", "-26"), ("reduction", "14"), ("sensitivity", "60")]);
+    let (br_out, _) = play(&mut b_inhale, &both(breath_norm.clone()), None, 512);
+    let br_cut = db(rms(&br_out[20_000..]) / rms(&breath_norm[20_000..]));
+    assert!(br_cut < -6.0, "breath inhalation should be attenuated: {br_cut:+.2} dB");
+
+    // Listen outputs delayed dry - wet, and respects export suppression (listen = false).
+    let late = b_inhale.latency() as usize;
+    let mut b_listen = made::<Breath>(RATE, &[("threshold", "-26"), ("reduction", "14"), ("sensitivity", "60"), ("listen", "On")]);
+    let (removed, _) = play(&mut b_listen, &both(breath_norm.clone()), None, 512);
+    assert!(br_out[late..].iter().zip(&removed[late..]).zip(&breath_norm).all(|((k, g), d)| (k + g - d).abs() < 1e-5));
+    let mut b_export = Breath::new(RATE);
+    b_export.set(&with::<Breath>(&[("threshold", "-26"), ("reduction", "14"), ("sensitivity", "60"), ("listen", "On")]), false);
+    b_export.reset();
+    let (exp_out, _) = play(&mut b_export, &both(breath_norm), None, 512);
+    assert!(exp_out.iter().zip(&br_out).all(|(a, b)| (a - b).abs() < 1e-5));
+}
+
+#[test]
+fn doubler_spreads_mono_voice_cleanly_without_clicks_or_loss() {
+    let mono = as_loud(&voice(261.63, 1.0, true), 0.15);
+    let mut dry_only = made::<Doubler>(RATE, &[("mix", "0")]);
+    let (d_l, d_r) = play(&mut dry_only, &both(mono.clone()), None, 512);
+    assert!(d_l.iter().zip(&mono).all(|(y, x)| (y - x).abs() < 1e-6) && d_r == d_l);
+
+    let mut d = made::<Doubler>(RATE, &[("voices", "4 voices"), ("mix", "45"), ("width", "120"), ("detune", "10")]);
+    let (l, r) = play(&mut d, &both(mono.clone()), None, 512);
+    let side_rms = rms(&l[16_000..].iter().zip(&r[16_000..]).map(|(a, b)| 0.5 * (a - b)).collect::<Vec<_>>());
+    let mid_rms = rms(&l[16_000..].iter().zip(&r[16_000..]).map(|(a, b)| 0.5 * (a + b)).collect::<Vec<_>>());
+    assert!(db(side_rms / mid_rms) > -16.0, "doubler must produce real stereo width: side/mid = {:+.1} dB", db(side_rms / mid_rms));
+    let total_delta = db(rms(&l[16_000..]) / rms(&mono[16_000..]));
+    assert!(total_delta.abs() < 3.5, "doubler loudness stays balanced: {total_delta:+.2} dB");
+
+    // Switching 2 -> 4 voices stays click-free.
+    let mut sw = made::<Doubler>(RATE, &[("voices", "2 voices"), ("mix", "60")]);
+    let sig = tone(330.0, 0.3, 48_000);
+    let first = play(&mut sw, &both(sig[..24_000].to_vec()), None, 512).0;
+    sw.set(&with::<Doubler>(&[("voices", "4 voices"), ("mix", "60")]), true);
+    let next = play(&mut sw, &both(sig[24_000..].to_vec()), None, 512).0;
+    let steep = |v: &[f32]| v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0f32, f32::max);
+    let seam: Vec<f32> = first[12_000..].iter().chain(&next[..6000]).copied().collect();
+    assert!(steep(&seam) / steep(&first[12_000..]).max(1e-6) < 1.35, "switching 2->4 voices clicked");
 }

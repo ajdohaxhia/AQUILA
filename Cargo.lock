@@ -3056,6 +3056,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-air"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
 name = "ml-ambient"
 version = "0.0.1"
 dependencies = [
@@ -3096,6 +3105,15 @@ dependencies = [
  "os-vst3",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ml-breath"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
 ]
 
 [[package]]
@@ -3142,6 +3160,15 @@ dependencies = [
 
 [[package]]
 name = "ml-denoise"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
+name = "ml-doubler"
 version = "0.0.1"
 dependencies = [
  "aquila-fx",
@@ -3562,6 +3589,15 @@ dependencies = [
  "os-plugkit",
  "os-theme",
  "serde",
+]
+
+[[package]]
+name = "ml-vocal-rider"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
 ]
 
 [[package]]
@@ -4663,15 +4699,18 @@ dependencies = [
  "libc",
  "libloading 0.8.9",
  "midir",
+ "ml-air",
  "ml-ambient",
  "ml-amp",
  "ml-analog",
  "ml-arcade",
+ "ml-breath",
  "ml-bus-comp",
  "ml-channel-mix",
  "ml-convolver",
  "ml-de-esser",
  "ml-denoise",
+ "ml-doubler",
  "ml-drum-synth",
  "ml-drums",
  "ml-frequency-shift",
@@ -4700,6 +4739,7 @@ dependencies = [
  "ml-tuner",
  "ml-utility-core",
  "ml-video-player",
+ "ml-vocal-rider",
  "ml-vocal-tune",
  "ml-vocoder",
  "ml-waveshaper",

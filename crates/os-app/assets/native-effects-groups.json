@@ -7,6 +7,8 @@
   "Dynamics": [
     "ML Denoise",
     "ML Gate",
+    "ML Vocal Rider",
+    "ML Breath",
     "ML Bus Comp",
     "ML 11766",
     "ML LA2AA",
@@ -24,6 +26,7 @@
   ],
   "EQ and Filters": [
     "ML EQ",
+    "ML Air",
     "ML Spacer",
     "ML Filter",
     "ML Split",
@@ -43,6 +46,7 @@
   ],
   "Modulation": [
     "ML Riser",
+    "ML Doubler",
     "ML Chorus",
     "ML Rotor",
     "ML Time Shaper",

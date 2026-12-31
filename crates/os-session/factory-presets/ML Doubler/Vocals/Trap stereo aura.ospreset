@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=ML Doubler	id=clap:com.aquila.studio.ml-doubler	format=clap	body=params
+Voices = 1
+Delay = 428
+Detune = 120
+Width = 140
+Low cut = 372
+High cut = 342
+Mix = 35

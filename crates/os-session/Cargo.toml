@@ -89,6 +89,10 @@ ml-saturator = { path = "../../plugins/ml-saturator", features = ["linked"] }
 ml-low-end = { path = "../../plugins/ml-low-end", features = ["linked"] }
 ml-width = { path = "../../plugins/ml-width", features = ["linked"] }
 ml-rotor = { path = "../../plugins/ml-rotor", features = ["linked"] }
+ml-vocal-rider = { path = "../../plugins/ml-vocal-rider", features = ["linked"] }
+ml-air = { path = "../../plugins/ml-air", features = ["linked"] }
+ml-breath = { path = "../../plugins/ml-breath", features = ["linked"] }
+ml-doubler = { path = "../../plugins/ml-doubler", features = ["linked"] }
 ml-analog = { path = "../../plugins/ml-analog", features = ["linked"] }
 ml-keys = { path = "../../plugins/ml-keys", features = ["linked"] }
 ml-organ = { path = "../../plugins/ml-organ", features = ["linked"] }

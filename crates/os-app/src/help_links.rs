@@ -62,7 +62,7 @@ const PLUGIN_PAGES: [(&str, &str); 29] = [
 /// Topics shipped in AQUILA's bundled guide for its own effects.
 pub(crate) fn plugin_topic(name: &str) -> Option<&'static str> {
     // These have a page under their own name.
-    const OWN: [&str; 9] = ["ML Denoise", "ML Pedals", "ML Gate", "ML Bus Comp", "ML Saturator", "ML Low End", "ML Width", "ML Rotor", "ML Vocoder"];
+    const OWN: [&str; 13] = ["ML Denoise", "ML Pedals", "ML Gate", "ML Bus Comp", "ML Saturator", "ML Low End", "ML Width", "ML Rotor", "ML Vocoder", "ML Vocal Rider", "ML Air", "ML Breath", "ML Doubler"];
     let mut own = OWN.into_iter().chain(crate::plugins::LINKED_INSTRUMENTS);
     if name == ml_spectral_duck::NAME { return Some("Duck a frequency band with Spectral Duck"); }
     own.find(|own| *own == name)

@@ -1,6 +1,6 @@
 [package]
 name = "aquila-fx"
-description = "AQUILA's own effects: the sound and the windows of ML Gate, ML Bus Comp, ML Saturator, ML Low End, ML Width and ML Rotor"
+description = "AQUILA's own effects: ML Gate, ML Bus Comp, ML Saturator, ML Low End, ML Width, ML Rotor, ML Denoise, ML Pedals, ML Vocal Rider, ML Air, ML Breath and ML Doubler"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

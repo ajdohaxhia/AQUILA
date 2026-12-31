@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Vocal Rider	id=clap:com.aquila.studio.ml-vocal-rider	format=clap	body=params
+Target = 140
+Max boost = 100
+Max cut = 80
+Floor = 160
+Speed = 1
+Vocal = 1

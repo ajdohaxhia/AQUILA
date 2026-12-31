@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=ML Breath	id=clap:com.aquila.studio.ml-breath	format=clap	body=params
+Threshold = 260
+Reduction = 90
+Sensitivity = 55
+Mode = 1
+Floor = 80
