@@ -2716,6 +2716,42 @@ Add **ML Rotor** from **Modulation** for the sound of an organ's turning speaker
 
 Related: ML Chorus | ML Time Shaper
 
+### ML Vocal Rider
+Keywords: vocal rider, gain rider, auto level, leveling, vocals, dynamics, pre-compressor, loudness
+
+Add **ML Vocal Rider** from **Dynamics** before your main vocal compressor to keep quiet phrases present and loud lines under control without pumping or pulling up room noise between words. It runs with zero latency.
+
+Set **Target** to the desired vocal RMS level, **Max boost** and **Max cut** to limit how far the gain moves, and **Floor** so quiet room tone drops back to 0 dB instead of being lifted. Choose **Lead** or **Smooth** and **Slow**, **Med** or **Fast** to match the song's phrasing.
+
+Related: ML 11766 and ML LA2AA | ML Breath
+
+### ML Air
+Keywords: air, sheen, exciter, sparkle, high shelf, presence, warmth, smooth, vocals, brilliance
+
+Add **ML Air** from **EQ and Filters** for silky vocal top-end sheen, forward presence, subtle low body, and dynamic harshness control. Its parallel harmonic exciter runs at 4× oversampling to keep added sparkle clean and alias-free, with the main path phase-aligned to the same 32 samples.
+
+Pick an **Air band** (**10 kHz**, **16 kHz**, **20 kHz** or **40 kHz**), raise **Air** for openness, blend **Presence** around 3.8 kHz and **Warmth** around 180 Hz, and use **Smooth** to gently tame sharp peaks between 3.2 and 9.5 kHz only when they become harsh.
+
+Related: Mix with ML EQ | Reduce sibilance with ML De-Esser | ML Saturator
+
+### ML Breath
+Keywords: breath, debreath, de-breath, inhalation, vocal cleanup, mouth noise, listen
+
+Add **ML Breath** from **Dynamics** to reduce distracting inhalations between phrases while keeping sung vowels and crisp consonant attacks intact. A 4 ms look-ahead split-band detector compares voiced energy (100–950 Hz) against breathy high-frequency energy (1.8–9.5 kHz).
+
+Set **Threshold** and **Floor** to frame the breaths, **Reduction** for how far they drop, and **Sensitivity** for how strongly high-frequency balance triggers reduction. **Gentle** focuses on softer inter-phrase breaths. Toggle **Listen** to audition only the removed breath signal (automatically muted during export).
+
+Related: ML Denoise | ML Gate | ML Vocal Rider
+
+### ML Doubler
+Keywords: doubler, adt, microshift, micro pitch, vocal width, stereo spread, double, chorus
+
+Add **ML Doubler** from **Modulation** for steady studio micro-pitch doubling around an anchored mono center lead, with no swooshing chorus LFO. Dual-head Hann-crossfaded delay grains shift two or four voices symmetrically in pitch and place them in asymmetric Haas delays.
+
+Switch between **2 voices** and **4 voices**, adjust **Delay**, **Detune** (in cents) and **Width**, and shape the doubles with **Low cut** and **High cut** so bass mud and harsh sibilance stay out of the stereo field. Turn **Dry** off when using the plug-in on a parallel send bus.
+
+Related: ML Chorus | ML Width | ML Hall
+
 ### ML Vocals, ML Guitars and ML Drum Mix
 Keywords: vocal channel strip guitars reamp di drums mix kick snare cowbell gate polarity delay doubling a b compare
 

@@ -3007,6 +3007,46 @@ Ajoutez **ML Rotor** depuis **Modulation** pour le son du haut-parleur tournant 
 
 Related: ML Chorus | ML Time Shaper
 
+### ML Vocal Rider
+<!-- article-id: ML Vocal Rider -->
+Keywords: vocal rider, gain rider, niveau automatique, voix, dynamique, compresseur
+
+Ajoutez **ML Vocal Rider** depuis **Dynamics** avant le compresseur principal pour équilibrer les phrases douces et fortes sans effet de pompage ni remontée du bruit de pièce. Il fonctionne sans latence.
+
+Réglez **Target** sur le niveau RMS visé, **Max boost** et **Max cut** pour limiter l’amplitude, et **Floor** pour laisser le silence revenir à 0 dB. Choisissez **Lead** ou **Smooth** ainsi que **Slow**, **Med** ou **Fast** selon le phrasé.
+
+Related: ML 11766 and ML LA2AA | ML Breath
+
+### ML Air
+<!-- article-id: ML Air -->
+Keywords: air, brillance, exciter, présence, chaleur, smooth, voix, aigus
+
+Ajoutez **ML Air** depuis **EQ and Filters** pour apporter un haut du spectre soyeux, de la présence, une légère chaleur dans le bas et un lissage dynamique de la dureté. L’exciter harmonique parallèle tourne en suréchantillonnage 4×, avec alignement de phase exact sur 32 échantillons.
+
+Choisissez **Air band** (**10 kHz**, **16 kHz**, **20 kHz** ou **40 kHz**), doser **Air**, **Presence** (3,8 kHz) et **Warmth** (180 Hz), puis ajustez **Smooth** pour calmer les pointes dures entre 3,2 et 9,5 kHz.
+
+Related: Mix with ML EQ | Reduce sibilance with ML De-Esser | ML Saturator
+
+### ML Breath
+<!-- article-id: ML Breath -->
+Keywords: souffle, respiration, debreath, nettoyage vocal, voix, écoute
+
+Ajoutez **ML Breath** depuis **Dynamics** pour atténuer proprement les respirations entre les phrases tout en préservant les voyelles et les attaques de consonnes. Un détecteur multibande à anticipation de 4 ms compare l’énergie voisée (100–950 Hz) au souffle (1,8–9,5 kHz).
+
+Réglez **Threshold**, **Floor**, **Reduction** et **Sensitivity**. Le mode **Gentle** cible les respirations plus douces. Activez **Listen** pour écouter uniquement ce qui est retiré (automatiquement désactivé à l’export).
+
+Related: ML Denoise | ML Gate | ML Vocal Rider
+
+### ML Doubler
+<!-- article-id: ML Doubler -->
+Keywords: doubler, adt, micro-pitch, largeur stéréo, voix, double
+
+Ajoutez **ML Doubler** depuis **Modulation** pour un doublage micro-pitch de studio stable autour d’une voix lead ancrée au centre, sans balayage de chorus. Deux ou quatre voix décalées symétriquement en hauteur sont placées dans des retards de Haas asymétriques.
+
+Choisissez **2 voices** ou **4 voices**, ajustez **Delay**, **Detune** (en cents) et **Width**, puis filtrez les doublages avec **Low cut** et **High cut**. Désactivez **Dry** sur un bus d’envoi parallèle.
+
+Related: ML Chorus | ML Width | ML Hall
+
 ### ML Vocals, guitares ML et mélange de tambour ML
 <!-- article-id: ML Vocals, ML Guitars and ML Drum Mix -->
 Keywords: vocal channel strip guitars reamp di drums mix kick snare cowbell gate polarity delay doubling a b compare
