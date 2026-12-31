@@ -37,7 +37,7 @@ Le build già pronte per ogni piattaforma sono nella [pagina delle release](http
 
 | Piattaforma | File |
 | --- | --- |
-| Windows 10/11, x86-64 | `AQUILA-<version>-windows-x86_64.zip` |
+| Windows 10/11, x86-64 | `AQUILA-<version>-windows-x86_64-setup.exe` per installarlo, oppure il `.zip` senza installazione |
 | macOS, Apple silicon | `AQUILA-<version>-macos-arm64.zip` |
 | macOS, Intel | `AQUILA-<version>-macos-x86_64.zip` |
 | Linux, x86-64 | `AQUILA-<version>-linux-x86_64.tar.gz` |
@@ -60,13 +60,15 @@ Le donazioni pagano gli strumenti con cui AQUILA viene sviluppata. Vanno allo sv
 
 ## Novità di questa versione
 
-- **Karaoke con autotune.** Trascina un brano: AQUILA toglie il cantante, mostra le parole e le note da cantare e ti restituisce la voce intonata dopo pochi millisecondi. Alla fine hai un punteggio, e un brano normale su cui continuare.
-- **ML Denoise** toglie il rumore della stanza da una voce, con un solo fader e senza ritardo. Ogni catena vocale comincia da qui.
-- **ML Pedals**: collega una chitarra o un basso e suona. Sei amplificatori, quattro casse, un accordatore e i pedali, tutti calcolati, con 24 suoni pronti.
-- **Match.** ML Reference misura il tuo mix rispetto a un brano che ami, poi ne avvicina bilanciamento, larghezza e volume quanto vuoi tu.
-- **I loop seguono il brano** nel tempo e nella tonalità appena li trascini. Il primo loop di un brano vuoto gli dà i suoi.
-- **Dividi brano** nella pagina iniziale: voce, batteria, basso e strumenti su tracce separate, per studiarli più lenti o in un'altra tonalità, e le note di ciascuno come MIDI.
-- **78 plug-in gratuiti di altri autori** arrivano insieme: sintetizzatori, pianoforti calcolati, riverberi, compressori, strumenti per chitarra. Ti aspettano nel selettore, con crediti e licenze.
+Punti salienti di **AQUILA 2027.1.1.5** (note complete in **Aiuto ▸ Registro delle modifiche** o sulla [pagina delle release](https://github.com/ajdohaxhia/AQUILA/releases/tag/aquila-v2027.1.1.5)):
+
+- **Quattro nuovi plug-in vocali** con interfaccia moderna in stile ossidiana: **ML Vocal Rider** (level rider a latenza zero con rilassamento sul rumore di fondo), **ML Air** (shelf sulle alte, exciter armonico 4×, calore e smoothing dinamico), **ML Breath** (riduttore di respiri con look-ahead di 4 ms e modalità Listen silenziata in export) e **ML Doubler** (allargatore ADT micro-pitch a 2 o 4 voci con voce centrale ancorata).
+- **Catene vocali aggiornate (57/57 + 8 nuove di punta):** aggiunte otto catene **Studio Lead** in *Vocals* (*Pop Radio Ready*, *Rap Crisp & Tight*, *R&B Velvet Silk*, *Trap Wide & Airy*, *Intimate Acoustic*, *Rock Forward Grit*, *Podcast Broadcast* e *Huge Wide Hook*), aggiornate tutte le catene vocali esistenti ai nuovi processori e, scegliendo o trascinando un'altra catena preset sullo stesso insert del Mixer, la precedente viene sostituita in un solo Annulla.
+- **Automazione Trim e Mixer Studio:** la modalità **Trim** in *Registra ▸ Registrazione automazione ▸ Modalità automazione* alza o abbassa le curve esistenti senza riscriverne la forma; in modalità Studio la barra del Mixer aggiunge le viste **Single / Tracks / All**, i filtri **Audio / Inst / Bus** e **Sends on Faders** (fader ambra e menu overflow su schermi stretti), mentre Console mantiene il layout classico.
+- **Flusso Studio e Piano roll:** Play parte subito senza count-in, **Profilo scorciatoie** permette di scegliere tasti *Logic Pro* o *FL Studio*, i pattern ripetuti condividono lo stesso colore tra le tracce e il Piano roll centra le note all'apertura, riprende il colore del pattern e mostra `(×N)` per le clip condivise.
+- **Registrazione, Comping e Remote:** Comp continua a far sentire la take precedente di default e aggiunge crossfade configurabili (off/1/3/10/30 ms), *Unpack take lanes to tracks* e *Flatten comp to new track*; Remote collega i controlli vocali ai plug-in reali con arm, monitor, annulla-take e registra-di-nuovo effettivi.
+- **Miglioramenti d'uso e stabilità:** il primo loop trascinato in un brano vuoto rileva tempo e tonalità in background in un solo Annulla; i plug-in lenti mostrano una schermata *Loading…* e il warm-up resta limitato a 2 s; le clip di automazione aggiungono *Move to its own track* e *Attach to clip track*; *New track* aggiunge *Empty track*; *Missing plugins* indica la versione minima di macOS richiesta; blocco keep-awake Linux non bloccante (PR #6).
+- **78 plug-in gratuiti di altri autori** affiancano gli strumenti e gli effetti di AQUILA (sintetizzatori, pianoforti calcolati, riverberi, compressori, strumenti per chitarra), insieme a **Karaoke con autotune**, **ML Pedals**, **ML Reference** e **Dividi brano**.
 
 <p>
   <img src="docs/assets/aquila/karaoke.png" width="49%" alt="Karaoke: le note da cantare, la voce che le raggiunge e le parole">
@@ -92,14 +94,14 @@ Le donazioni pagano gli strumenti con cui AQUILA viene sviluppata. Vanno allo sv
 ### Disponi
 
 - **Arrangiamento** per pattern, clip audio e clip di automazione, con aggancio ai bordi delle clip e ai marker, sezioni del brano, corsie delle take e cartelle di tracce.
-- **Clip di automazione** con curve e LFO, più controller di picco e di formula che pilotano qualsiasi parametro dall'audio o da espressioni.
+- **Clip di automazione** con curve e LFO (più **Move to its own track** / **Attach to clip track**), modalità di registrazione automazione **Trim** accanto a Touch e Latch, e controller di picco e di formula che pilotano qualsiasi parametro dall'audio o da espressioni.
 - **Effetti e stili delle clip** che appartengono a una singola clip audio invece che a tutta la traccia.
 - **Modalità Performance**: lancia dal vivo le clip dell'arrangiamento da una griglia, da MIDI o dalla tastiera del computer.
 - **Freeze e bounce delle tracce** per liberare CPU, con lo scongelamento a un clic di distanza.
 
 ### Registra e modifica l'audio
 
-- **Registrazione dall'ingresso del mixer** nell'arrangiamento, con corsie delle take e **comping** per costruire la take migliore da più passaggi.
+- **Registrazione dall'ingresso del mixer** nell'arrangiamento, con corsie delle take e **comping** (con ascolto della take precedente di default, crossfade configurabili, spacchettamento su tracce e flatten della comp) per costruire la take migliore da più passaggi.
 - **Time stretching e audio warping** per adattare loop e registrazioni al tempo del progetto.
 - **Editor audio Tesla** per modifiche di dettaglio: fade, guadagno, time stretch e pitch shift, e riparazione di clipping, click, rumore e riverbero.
 - **Karaoke**: canta su qualsiasi brano senza il suo cantante, con le parole a tempo (`.lrc` o incollate) e la voce intonata mentre canti.
@@ -110,9 +112,9 @@ Le donazioni pagano gli strumenti con cui AQUILA viene sviluppata. Vanno allo sv
 
 ![Il mixer sotto l'arrangiamento, con channel strip, mandate e misuratori](docs/assets/aquila/mixer.png)
 
-- **Mixer** con bus, mandate, sidechain, routing delle tracce e un rapido aiuto per il sidechain.
+- **Mixer** con bus, mandate, sidechain, routing delle tracce e un rapido aiuto per il sidechain. In modalità Studio la testata aggiunge le viste **Single / Tracks / All**, i filtri **Audio / Inst / Bus** e **Sends on Faders**.
 - **Channel strip** su ogni insert: low cut, gate, drive, EQ, compressore e de-esser.
-- **Catene di effetti**: 157 per voci, batteria, bassi, chitarre, strumenti, mix e master, più le tue. Uno slot può contenere un'intera catena in un contenitore con il proprio wet/dry.
+- **Catene di effetti**: 165 per voci (incluse 8 nuove catene Studio Lead), batteria, bassi, chitarre, strumenti, mix e master, più le tue. Scegliendo un'altra catena preset sullo stesso insert si sostituisce quella precedente in un solo Annulla. Uno slot può contenere un'intera catena in un contenitore con il proprio wet/dry.
 - **Mix immersivo** con un master ADM BWF e una versione per le cuffie.
 - **Mix Assistant** per il gain staging e un primo bilanciamento, e **Master Assistant** per il mastering guidato.
 - **Mix Lens** trova dove due tracce, come cassa e basso, si scontrano nella stessa banda bassa nello stesso momento, ti fa sentire quella banda, confronta prima e dopo alla stessa loudness e applica uno **Spectral Duck** in sidechain con un solo Annulla.
@@ -178,15 +180,19 @@ Ogni installazione di AQUILA include questi, senza download aggiuntivi.
 | Categoria | Plug-in |
 | --- | --- |
 | Channel strip | ML Vocals, ML Guitars, ML Drum Mix |
-| EQ e filtri | ML EQ (con EQ dinamico e analizzatore), ML Filter, Lemon Filter, ML Spacer, ML Low End (ottava e armoniche per i bassi), ML Split (crossover multibanda) |
-| Dinamica | ML Denoise (toglie il rumore), ML Gate (con side chain), ML Bus Comp, ML 11766 (FET), ML LA2AA (ottico), ML Press, ML Limiter, ML OTT, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
+| EQ e filtri | ML EQ (con EQ dinamico e analizzatore), ML Air (shelf, exciter 4×, calore, smoothing), ML Filter, Lemon Filter, ML Spacer, ML Low End (ottava e armoniche per i bassi), ML Split (crossover multibanda) |
+| Dinamica | ML Vocal Rider (level rider a latenza zero), ML Breath (riduttore respiri con look-ahead), ML Denoise (toglie il rumore), ML Gate (con side chain), ML Bus Comp, ML 11766 (FET), ML LA2AA (ottico), ML Press, ML Limiter, ML OTT, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
 | Spazio | ML Reverb, ML Hall, ML Space (risposte a impulsi), ML Delay, ML Multiband Delay, ML Orbit (8D) |
-| Modulazione | ML Chorus, ML Rotor (altoparlante rotante), Lemon Flanger, Lemon Phaser, ML Vocoder, Lemon Vocoder, ML Time Shaper, ML Riser |
+| Modulazione | ML Doubler (allargatore ADT micro-pitch a 2/4 voci), ML Chorus, ML Rotor (altoparlante rotante), Lemon Flanger, Lemon Phaser, ML Vocoder, Lemon Vocoder, ML Time Shaper, ML Riser |
 | Distorsione | ML Pedals (chitarra e basso), ML Tape, ML Saturator, ML Fast Distortion, ML Amp, ML Waveshaper, ML 12 Bit FX |
 | Pitch | ML Vocal Tune, ML Pitch Shift, ML Frequency Shift |
 | Stereo e utilità | ML Patch (effetti uniti liberamente), ML Width (largo, e uguale in mono), ML Stereo Enhancer, ML Stereo Shaper, ML Balance, ML Gain, ML Phase, Lemon Peak Controller, Lemon Formula Controller |
 | Ascolto e modifica | ML Meter, ML Reference (A/B contro un brano di riferimento), Lemon Drop (vista spettro e forma d'onda), ML Tesla (editor audio), ML Video Player |
 | Mastering | Master Assistant |
+
+### Di altri autori
+
+Quando viene compilata con `packaging/plugins/plugins.json`, AQUILA include accanto al programma anche 78 progetti plug-in CLAP e VST3 gratuiti e open-source, 76 sui Mac Intel e 71 su Linux (sintetizzatori, pianoforti, organi, riverberi, delay, compressori, equalizzatori, pedali di distorsione ed effetti spettrali e di utilità). Ognuno resta compresso fino al primo utilizzo, poi viene estratto nel tuo profilo; eventuali copie installate da te hanno la precedenza. Ogni autore, indirizzo sorgente e licenza è elencato in [CREDITS.md](CREDITS.md).
 
 ## Requisiti di sistema
 
@@ -264,7 +270,7 @@ Su macOS, usa ⌘ al posto di Ctrl.
 | Ctrl+L / Ctrl+Shift+L | Clip, tracce o canali selezionati su tracce libere del mixer / in fila da quella selezionata |
 | Ctrl+T | Suona con la tastiera del computer |
 
-Ogni scorciatoia si può cambiare in Opzioni ▸ Controlli.
+Ogni scorciatoia si può cambiare in Opzioni ▸ Controlli. In modalità Studio puoi anche scegliere tra i profili di scorciatoie **Logic Pro** e **FL Studio** in Impostazioni ▸ Generale ▸ Input ▸ Gestisci scorciatoie.
 
 ## Struttura del repository
 
