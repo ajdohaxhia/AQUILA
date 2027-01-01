@@ -2255,3 +2255,13 @@ Ramo `lavoro/01-3` creato da `29e666cd` (`aquila-v2027.1.1.2`, pubblicata il 30/
   8. **Traduzioni e TSV (`starter_pack.rs`, `views/data_folder.rs`, `views/factory_folder.rs`, `views/settings.rs`, `views/rack.rs`, `language_*.tsv`):** tradotti Browser vuoto in Console, `Rename`/`Reset`/`Preferred format`, pagina `Menu`/`Visibilità` e segnaposto `search_field`, colori/condivisione tema e `Global pitch`/`Advanced fill`; corretti 2 mojibake `â€¦` in italiano e rimosse 2 righe duplicate `Setlist` in `language_production.tsv` e `language_russian.tsv`.
 - **Fix anno 2027 (`59001a5b`):** `project_files.rs` e `project_files_ui.rs` usavano `2026-12-31 23:59` fisso; passati a `Local::now() + 10 min`.
 - **Prove:** `os-app` **`3068/3221`, `0` falliti** (106 s); `os-session plugin_db` **`16/16`**. **Non ancora eseguiti:** controllo tipi Windows/Linux su `a973bbb6`. **Spazio SSD:** `/Volumes/SanDisk EXTREME SSD` ha solo `~2,3 GB` liberi.
+
+## 94. Rifinitura Studio in stile Logic Pro (01/01/2027, solo locale)
+
+- **Canzone demo popolata (`shots` 1.5× Retina):** ispezionate `readme-song`, `readme-mixer`, `readme-piano`, `readme-steps`, `readme-chains` e `readme-immersive` prima e dopo la passata.
+- **Miglioramenti (`views/mixer/studio.rs`, `views/browser/studio.rs`, `views/pane.rs`, `views/control_bar.rs`, `views/inspector.rs`, `views/piano/studio.rs`, `plugin_picker_studio.rs`, `immersive.rs`):**
+  1. **Send pill stile Logic Pro:** track incassato, barra di riempimento inline proporzionale al livello (clipped nei bordi arrotondati), padding pulito del testo e anello mini-knob rientrato (`b.right() - 8.5`).
+  2. **Coerenza tema e temi chiari:** `slot()` usa `t.main()` + `ink_on` al posto del blu fisso `brand::MAIN`; ombre ridotte su palette chiare in `slot`, `key`, `pane::face`, `pane::tick` e `control_bar::plate`; pulsante cuffie sul Master coerente e acceso quando `s.headphones.on`; contrasto attivo `FX` e icone Browser adattato alla luminanza; etichette vuote dell'Inspector più leggibili.
+  3. **Plugin Picker (`Catene di effetti`):** icone vettoriali e colori distinti per `Vocal Rider`, `Breath`, `Denoise`, `De-Esser`, `Air`, `Doubler`, `Limiter`, `Gate` e `Clipper`, più separatore sottile sopra `Hidden`/`Nascosti`.
+  4. **Micro-rifiniture:** playhead ruler più snello (`pane::playhead_tab`), padding aggiuntivo su `Velocità` nel Piano roll (`views/piano/studio.rs`), e traduzione + allargamento a `76 px` dello slider `Size`/`Dimensione` e `Height`/`Altezza` in `immersive.rs`.
+- **Verifiche finali:** `os-app` **`3068/3221`, `0` falliti** (`120s`); **Windows `--lib --bins --tests`: `esito 0`**; **Linux `--lib --bins --tests`: `esito 0`**. Spazio SSD risalito a `~97 GB` liberi.
