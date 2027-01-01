@@ -132,7 +132,7 @@ fn line(ui: &mut Ui, r: Rect, kind: &str, name: &str, color: Option<Color>, acti
     ui.c.fill_cell(Rect::new(r.x, r.bottom() - 1.0 / ui.c.scale, r.w, 1.0 / ui.c.scale), t.window_border);
     let font = Font::new(13);
     let y = r.cy() - ui.c.line_height(font) / 2.0;
-    let ink = if live { t.text_dim } else { t.text_faint };
+    let ink = if live { t.text_dim } else { t.text_dim.mix(t.window_title, 0.25) };
     ui.c.text(font, r.x + 10.0, y, ink, kind);
     let mut x = r.x + 10.0 + ui.c.text_width(font, kind) + 8.0;
     if let Some(color) = color {

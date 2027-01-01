@@ -428,10 +428,10 @@ pub(super) fn lane_name(ui: &mut Ui, s: &State, r: Rect) {
         (None, Lane::MidiCc(number)) => format!("CC{number}"),
         (None, lane) => Language::current().text(lane.name()).to_string(),
     };
-    let font = ui.c.fit_font(Font::new(12), &label, key.w - 20.0);
+    let font = ui.c.fit_font(Font::new(12), &label, (key.w - 24.0).max(1.0));
     let y = key.cy() - ui.c.line_height(font) / 2.0;
-    ui.c.text_clip(font, key.x + 6.0, y, key.w - 20.0, t.text, &label);
-    glyphs::draw(ui, &glyphs::UP_DOWN, Rect::new(key.right() - 14.0, key.y, 11.0, key.h), 10.0, t.text_dim);
+    ui.c.text_clip(font, key.x + 7.0, y, (key.w - 24.0).max(0.0), t.text, &label);
+    glyphs::draw(ui, &glyphs::UP_DOWN, Rect::new(key.right() - 15.0, key.y, 11.0, key.h), 10.0, t.text_dim);
 }
 
 // ---- Using them ---------------------------------------------------------------------------------------------------

@@ -102,9 +102,10 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
 /// The face keys share: lit from above, set into the bar.
 fn plate(ui: &mut Ui, r: Rect, radius: f32) {
     let face = ui.t.button;
-    ui.c.fill_rrect(r.outset(0.5), radius + 0.5, BLACK.with_alpha(105));
+    let light = ui.t.toolbar.hsl().2 > 0.5;
+    ui.c.fill_rrect(r.outset(0.5), radius + 0.5, BLACK.with_alpha(if light { 38 } else { 105 }));
     ui.c.fill_rect_gradient(r, face.shade(0.055), face.shade(-0.035), radius);
-    ui.c.fill_rect(Rect::new(r.x + radius, r.y, r.w - 2.0 * radius, 1.0 / ui.c.scale), WHITE.with_alpha(46));
+    ui.c.fill_rect(Rect::new(r.x + radius, r.y, r.w - 2.0 * radius, 1.0 / ui.c.scale), WHITE.with_alpha(if light { 75 } else { 46 }));
 }
 
 /// Key `i` of `n` on the plate `r`: its light when `lit`, the parting line after it. Returns its place, its ink and

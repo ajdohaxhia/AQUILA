@@ -28,9 +28,10 @@ pub(crate) fn bar(ui: &mut Ui, r: Rect) {
 /// The face under a control: lit from above.
 pub(crate) fn face(ui: &mut Ui, r: Rect, color: Color) {
     let px = 1.0 / ui.c.scale;
-    ui.c.fill_rrect(r.outset(px), RADIUS + px, BLACK.with_alpha(80));
+    let light = ui.t.window_title.hsl().2 > 0.5;
+    ui.c.fill_rrect(r.outset(px), RADIUS + px, BLACK.with_alpha(if light { 32 } else { 80 }));
     ui.c.fill_rect_gradient(r, color.shade(0.045), color.shade(-0.03), RADIUS);
-    ui.c.fill_rect(Rect::new(r.x + RADIUS, r.y, r.w - 2.0 * RADIUS, px), WHITE.with_alpha(40));
+    ui.c.fill_rect(Rect::new(r.x + RADIUS, r.y, r.w - 2.0 * RADIUS, px), WHITE.with_alpha(if light { 70 } else { 40 }));
 }
 
 fn words(ui: &mut Ui, font: Font, x: f32, cy: f32, color: Color, text: &str) {
@@ -260,8 +261,9 @@ pub(crate) fn add(ui: &mut Ui, x: f32, cy: f32, label: &str, action: Action) -> 
 /// The box of something that is on or off.
 pub(crate) fn tick(ui: &mut Ui, r: Rect, on: bool, hover: bool) {
     let px = 1.0 / ui.c.scale;
+    let light = ui.t.window_title.hsl().2 > 0.5;
     let color = if on { ui.t.main() } else if hover { ui.t.button_hi } else { ui.t.button };
-    ui.c.fill_rrect(r.outset(px), 3.5 + px, BLACK.with_alpha(90));
+    ui.c.fill_rrect(r.outset(px), 3.5 + px, BLACK.with_alpha(if light { 34 } else { 90 }));
     ui.c.fill_rect_gradient(r, color.shade(0.05), color.shade(-0.03), 3.5);
     if on {
         let ink = os_theme::design::ink_on(color);
@@ -281,11 +283,12 @@ pub(crate) fn check(ui: &mut Ui, x: f32, cy: f32, w: f32, label: &str, action: A
     ui.c.text_clip(font, x + 20.0, y, w - 20.0, ui.t.text, label);
 }
 
-/// The playhead's handle in a ruler: a tab that points down, from `top` to `foot`.
+/// The playhead's handle in a ruler: a slim Logic-style tab pointing down, from `top` to `foot`.
 pub(crate) fn playhead_tab(ui: &mut Ui, x: f32, top: f32, foot: f32) {
     let x = x.round() + 0.5;
-    let shape = |d: f32| [(x - 6.0 - d, top - d), (x + 6.0 + d, top - d), (x + 6.0 + d, top + 8.0), (x, foot + d), (x - 6.0 - d, top + 8.0)];
-    ui.c.fill_polygon(&shape(1.0), BLACK.with_alpha(110));
+    let shoulder = (top + 6.0).min(foot - 2.0);
+    let shape = |d: f32| [(x - 5.0 - d, top - d), (x + 5.0 + d, top - d), (x + 5.0 + d, shoulder), (x, foot + d), (x - 5.0 - d, shoulder)];
+    ui.c.fill_polygon(&shape(1.0), BLACK.with_alpha(95));
     ui.c.fill_polygon(&shape(0.0), Color::rgb(0xe9e9ec));
 }
 

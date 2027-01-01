@@ -268,7 +268,7 @@ struct Parts {
 fn parts(r: Rect) -> Parts {
     let room = Rect::new(r.x + 20., r.y + 44., 324., 324.);
     let height = Rect::new(room.right() + 18., room.y, 20., room.h);
-    let size = Rect::new(room.x + 44., room.bottom() + 16., room.w - 44., 20.);
+    let size = Rect::new(room.x + 76., room.bottom() + 16., room.w - 76., 20.);
     let list = Rect::new(height.right() + 26., room.y, r.right() - 20. - height.right() - 26., ROW * 12.);
     Parts { room, height, size, list }
 }
@@ -449,8 +449,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, view: &View) {
     }
     knob(ui, p.height.cx(), level);
     hit(ui, p.height, Hit::Height, "Height of the selected insert");
-    ui.c.text_center(small, Rect::new(p.height.cx() - 30., p.size.y, 60., p.size.h), dim, "Height");
-    ui.c.text_center(small, Rect::new(p.room.x - 4., p.size.y, 40., p.size.h), dim, "Size");
+    let lang = crate::prefs::language::Language::current();
+    ui.c.text_center(small, Rect::new(p.height.cx() - 30., p.size.y, 60., p.size.h), dim, lang.text("Height"));
+    let size_label = lang.text("Size");
+    let size_font = ui.c.fit_font(small, size_label, 70.);
+    let sy = p.size.cy() - ui.c.line_height(size_font) / 2.;
+    ui.c.text_clip(size_font, p.room.x, sy, 70., dim, size_label);
     ui.c.fill_rrect(Rect::new(p.size.x + 10., p.size.cy() - 2., p.size.w - 20., 4.), 2., panel);
     let along = p.size.x + 10. + place.size * (p.size.w - 20.);
     if chosen.is_some() {

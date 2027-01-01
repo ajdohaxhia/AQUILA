@@ -40,7 +40,8 @@ pub(super) fn head(ui: &mut Ui, s: &State, r: Rect) {
             None => (!known, ui.hit(cell, Action::BrowserMore, language.text("More")), &glyphs::MORE),
         };
         if on { ui.c.fill_rrect(cell.inset(0.5), 5.0, t.button_hi); }
-        glyphs::draw(ui, icon, cell, 15.0, if on { t.main().mix(Color::rgb(0xffffff), 0.35) } else if hot { t.glyph } else { t.text_dim });
+        let active_ink = if t.button_hi.hsl().2 > 0.55 { t.main().shade(-0.22) } else { t.main().mix(Color::rgb(0xffffff), 0.35) };
+        glyphs::draw(ui, icon, cell, 15.0, if on { active_ink } else if hot { t.glyph } else { t.text_dim });
     }
     // The search field, with what it searches named in it and its filter at the end.
     let row = Rect::new(r.x, bar.bottom(), r.w, SEARCH);

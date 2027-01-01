@@ -149,6 +149,8 @@ fn side(ui: &mut Ui, s: &State, r: Rect, panes: &[bool]) {
         y += 27.0;
     }
     // What was put away.
+    let sep = Rect::new(r.x + 12.0, r.bottom() - 44.0, SIDE - 24.0, 1.0 / ui.c.scale);
+    ui.c.fill_cell(sep, ui.t.window_border);
     let row = Rect::new(r.x + 10.0, r.bottom() - 36.0, SIDE - 20.0, 26.0);
     let open = v.filter == 5;
     let hot = hit(ui, row, Hit::Filter(5), "");
@@ -212,6 +214,15 @@ const WAVES: TablerIcon = line("M 3 12 C 4.8 6 7.2 6 9 12 C 10.8 18 13.2 18 15 1
 const DELAY: TablerIcon = line("M 4.5 4.5 L 4.5 19.5 M 9.5 7.5 L 9.5 16.5 M 14.5 9.8 L 14.5 14.2 M 19.5 11.4 L 19.5 12.6");
 const REVERB: TablerIcon = line("M 5 9.5 C 6.2 11 6.2 13 5 14.5 M 9.5 7 C 12.3 9.8 12.3 14.2 9.5 17 M 14 4.5 C 18.4 8.6 18.4 15.4 14 19.5");
 const PITCH: TablerIcon = line("M 4 18 L 9 18 L 9 13 L 14 13 L 14 8 L 19 8 M 16.4 5.2 L 19.4 8 L 16.4 10.8");
+const RIDER: TablerIcon = line("M 6 6 L 6 18 M 12 4 L 12 20 M 18 8 L 18 16 M 4 10 L 8 10 M 10 14 L 14 14 M 16 11 L 20 11");
+const BREATH: TablerIcon = line("M 3 10 C 6 7 9 7 12 10 C 15 13 18 13 21 10 M 4 15 C 7 12 10 12 13 15 C 16 17.5 18.5 17 20 15.5");
+const DENOISE: TablerIcon = line("M 4 16 L 6 10 L 8 18 L 10.5 7 L 13 14 L 16 12 L 20 12");
+const DEESS: TablerIcon = line("M 16.5 7 C 14.5 5.2 9 5.5 8 8.8 C 7.2 11.4 15.8 12.1 15 15.4 C 14.2 18.6 8.8 18.8 6.8 16.6");
+const AIR: TablerIcon = line("M 3 16 L 10 16 C 13.5 16 16 10 21 6.5 M 16.5 6.2 L 21 6.2 L 21 10.7");
+const DOUBLER: TablerIcon = line("M 4 10 C 6 6.5 8 6.5 10 10 C 12 13.5 14 13.5 16 10 M 8 14 C 10 10.5 12 10.5 14 14 C 16 17.5 18 17.5 20 14");
+const LIMITER: TablerIcon = line("M 3.5 7 L 20.5 7 M 4 17.5 L 8.5 10.5 L 11.5 10.5 L 14.5 17.5 L 17.5 11.5 L 20 11.5");
+const GATE: TablerIcon = line("M 3 16 L 8 16 L 8 8 L 14 8 L 14 16 L 21 16");
+const CLIPPER: TablerIcon = line("M 3 16 L 6.5 9 L 11 9 L 13 15 L 17.5 15 L 21 8");
 
 /// In place of a picture of the plug-in's window: what kind it is, in the kind's own colour.
 pub(super) fn symbol(ui: &mut Ui, r: Rect, fx: bool, name: &str, category: &str) {
@@ -222,17 +233,38 @@ pub(super) fn symbol(ui: &mut Ui, r: Rect, fx: bool, name: &str, category: &str)
         let color = Color::rgb([0x5f8fd8, 0x8d6fd0, 0x4fae92, 0xc9865a, 0xb8607f][name.bytes().map(usize::from).sum::<usize>() % 5]);
         return track::tile(ui, tile, Picture::named(name).unwrap_or(Picture::Keys), Some(color), true);
     }
-    let (icon, color) = match category {
-        "EQ" => (&EQ, 0x4a90e2),
-        "Dynamics" => (&DYNAMICS, 0xe0813a),
-        "Filter" => (&FILTER, 0x2fa8a0),
-        "Distortion" => (&DRIVE, 0xd6504a),
-        "Modulation" => (&WAVES, 0x9462d6),
-        "Delay" => (&DELAY, 0x4a78d8),
-        "Reverb" => (&REVERB, 0x3aa06a),
-        "Pitch" => (&PITCH, 0xc9559a),
-        "Analyzer" => (&glyphs::LEVELS, 0x7d8a2e),
-        _ => (&glyphs::MIXER, 0x74747c),
+    let key = name.to_ascii_lowercase();
+    let (icon, color) = if key.contains("vocal rider") {
+        (&RIDER, 0xd8962e)
+    } else if key.contains("breath") {
+        (&BREATH, 0x3b9fb0)
+    } else if key.contains("denoise") {
+        (&DENOISE, 0x5c7296)
+    } else if key.contains("de-esser") || key.contains("deesser") {
+        (&DEESS, 0xc87450)
+    } else if key == "ml air" || key.ends_with(" air") {
+        (&AIR, 0x4ea8de)
+    } else if key.contains("doubler") {
+        (&DOUBLER, 0x7c5fd6)
+    } else if key.contains("limiter") {
+        (&LIMITER, 0xc4584c)
+    } else if key.contains("gate") {
+        (&GATE, 0x628096)
+    } else if key.contains("clipper") {
+        (&CLIPPER, 0xc86442)
+    } else {
+        match category {
+            "EQ" => (&EQ, 0x4a90e2),
+            "Dynamics" => (&DYNAMICS, 0xe0813a),
+            "Filter" => (&FILTER, 0x2fa8a0),
+            "Distortion" => (&DRIVE, 0xd6504a),
+            "Modulation" => (&WAVES, 0x9462d6),
+            "Delay" => (&DELAY, 0x4a78d8),
+            "Reverb" => (&REVERB, 0x3aa06a),
+            "Pitch" => (&PITCH, 0xc9559a),
+            "Analyzer" => (&glyphs::LEVELS, 0x7d8a2e),
+            _ => (&glyphs::MIXER, 0x74747c),
+        }
     };
     let color = Color::rgb(color);
     let radius = side * 0.24;

@@ -282,12 +282,14 @@ fn part_names(ui: &mut Ui, r: Rect, p: &Parts) {
 fn slot(ui: &mut Ui, r: Rect, on: Option<bool>, hover: bool) -> Color {
     let t = ui.t;
     let px = 1.0 / ui.c.scale;
+    let light = t.mixer_strip.hsl().2 > 0.5;
     match on {
         Some(true) => {
-            let face = brand::MAIN.mix(BLACK, if hover { 0.12 } else { 0.24 });
-            ui.c.fill_rrect(r.outset(px), 3.5 + px, BLACK.with_alpha(90));
+            let base = t.main().mix(BLACK, if light { 0.08 } else { 0.22 });
+            let face = if hover { base.shade(0.08) } else { base };
+            ui.c.fill_rrect(r.outset(px), 3.5 + px, BLACK.with_alpha(if light { 34 } else { 90 }));
             ui.c.fill_rect_gradient(r, face.shade(0.05), face.shade(-0.03), 3.5);
-            WHITE
+            os_theme::design::ink_on(face)
         }
         Some(false) => {
             let face = if hover { t.button_hi } else { t.button };
@@ -296,7 +298,7 @@ fn slot(ui: &mut Ui, r: Rect, on: Option<bool>, hover: bool) -> Color {
         }
         None => {
             ui.c.fill_rrect(r, 3.5, if hover { t.slot.shade(0.05) } else { t.slot });
-            ui.c.fill_rect(Rect::new(r.x + 3.0, r.y, r.w - 6.0, px), BLACK.with_alpha(90));
+            ui.c.fill_rect(Rect::new(r.x + 3.0, r.y, r.w - 6.0, px), BLACK.with_alpha(if light { 28 } else { 90 }));
             t.slot_text
         }
     }
@@ -314,8 +316,9 @@ fn key(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, lit: Optio
     let hover = ui.hit(r, action, hint.to_owned());
     let t = ui.t;
     let px = 1.0 / ui.c.scale;
+    let light = t.mixer_strip.hsl().2 > 0.5;
     let face = match lit { Some(color) if hover => color.shade(0.05), Some(color) => color, None if hover => t.button_hi, None => t.button };
-    ui.c.fill_rrect(r.outset(px), 4.0 + px, BLACK.with_alpha(80));
+    ui.c.fill_rrect(r.outset(px), 4.0 + px, BLACK.with_alpha(if light { 32 } else { 80 }));
     ui.c.fill_rect_gradient(r, face.shade(0.045), face.shade(-0.035), 4.0);
     ui.c.text_center(Font::new(11).bold(), r, lit.map_or(rest, os_theme::design::ink_on), label);
 }
@@ -406,16 +409,25 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
     let pair = |y: f32, i: f32| Rect::new(body.x + SIDE + i * (half + 4.0), body.y + y, half, 17.0);
     if let Some(y) = p.arm {
         let fx_on = m.is_none_or(|m| m.slots_enabled) && !s.mixer.all_fx_bypassed;
+        let light = t.button.hsl().2 > 0.5;
+        let fx_ink = if fx_on {
+            if light { t.main().shade(-0.24) } else { t.main().mix(WHITE, 0.35) }
+        } else {
+            t.text_faint
+        };
         if n == 0 {
-            key(ui, pair(y, 0.0), "FX", Action::Mix(MHit::AllEffects), "All effects of the mixer on or off", (!s.mixer.all_fx_bypassed).then_some(t.button_hi), t.text_dim);
+            key(ui, pair(y, 0.0), "FX", Action::Mix(MHit::AllEffects), "All effects of the mixer on or off", None, fx_ink);
             let phones = pair(y, 1.0);
+            let hp_on = s.headphones.on;
             let hot = ui.hit(phones, Action::Mix(MHit::Headphones), "Headphone correction");
-            ui.c.fill_rrect(phones, 4.0, if hot { t.button_hi } else { t.button });
-            headphones(ui, phones, t.text_dim);
+            let face = if hp_on { t.main() } else if hot { t.button_hi } else { t.button };
+            ui.c.fill_rrect(phones.outset(px), 4.0 + px, BLACK.with_alpha(if light { 32 } else { 80 }));
+            ui.c.fill_rect_gradient(phones, face.shade(0.045), face.shade(-0.035), 4.0);
+            headphones(ui, phones, if hp_on { os_theme::design::ink_on(face) } else { t.text_dim });
         } else {
             let armed = s.mixer.recording.armed.contains(&n);
-            key(ui, pair(y, 0.0), "R", Action::Mix(MHit::Disk(n)), "Arm channel for recording", armed.then_some(brand::RECORD), brand::RECORD.mix(WHITE, 0.2));
-            key(ui, pair(y, 1.0), "FX", Action::Mix(MHit::Effects(n)), "Toggle channel effects", None, if fx_on { t.main().mix(WHITE, 0.35) } else { t.text_faint });
+            key(ui, pair(y, 0.0), "R", Action::Mix(MHit::Disk(n)), "Arm channel for recording", armed.then_some(brand::RECORD), brand::RECORD.mix(if light { BLACK } else { WHITE }, 0.18));
+            key(ui, pair(y, 1.0), "FX", Action::Mix(MHit::Effects(n)), "Toggle channel effects", None, fx_ink);
         }
     }
     let muted = !mx::audible(s, n);
@@ -521,22 +533,42 @@ fn effects(ui: &mut Ui, s: &State, n: u16, r: Rect, rows: usize) {
 }
 
 fn sends_rows(ui: &mut Ui, s: &State, n: u16, r: Rect, rows: usize, sends: &[u16]) {
+    let t = ui.t;
+    let px = 1.0 / ui.c.scale;
+    let light = t.mixer_strip.hsl().2 > 0.5;
     let row = |i: usize| Rect::new(r.x, r.y + i as f32 * ROW, r.w, ROW - 1.5);
     let shown = if sends.len() > rows { rows - 1 } else { sends.len() };
     for (i, &to) in sends.iter().take(shown).enumerate() {
         let b = row(i);
         let name = mx::name(s, to);
         let hot = ui.hit(b, Action::Mix(MHit::TrackSends(n)), format!("Send to {name}"));
-        let ink = slot(ui, b, Some(true), hot);
+        let id = KnobId::Send(n, to);
+        let knob = Rect::new(b.right() - 16.0, b.y, 14.0, b.h);
+        let knob_hot = ui.hit(knob, Action::Knob(id), s.knob_hint(id));
+        let pre = mx::pre_send(s, n, to);
+        let amount = s.knob(id).clamp(0.0, 1.0);
+        let accent = if pre { super::PRE } else { t.main() };
+        let track = if hot { t.button_hi } else { t.button };
+        ui.c.fill_rrect(b.outset(px), 3.5 + px, BLACK.with_alpha(if light { 28 } else { 85 }));
+        ui.c.fill_rect_gradient(b, track.shade(0.02), track.shade(-0.03), 3.5);
+        // Inline level fill bar (Logic-style) clipped neatly inside the pill's rounded bounds.
+        if amount > 0.005 {
+            let fill_w = ((b.w - 17.0) * amount).max(3.0);
+            let fill = accent.mix(if light { WHITE } else { BLACK }, if hot { 0.14 } else { 0.24 });
+            ui.c.push_clip(Rect::new(b.x, b.y, fill_w, b.h));
+            ui.c.fill_rrect(b, 3.5, fill.with_alpha(if light { 170 } else { 205 }));
+            ui.c.pop_clip();
+        }
         let font = Font::new(11);
         let y = b.cy() - ui.c.line_height(font) / 2.0;
-        ui.c.text_clip(font, b.x + 5.0, y, b.w - 22.0, ink, &name);
-        let id = KnobId::Send(n, to);
-        let knob = Rect::new(b.right() - 16.0, b.y, 15.0, b.h);
-        let hot = ui.hit(knob, Action::Knob(id), s.knob_hint(id));
-        ui.c.fill_circle(knob.cx(), knob.cy(), 6.0, BLACK.with_alpha(120));
+        let text_ink = if amount > 0.45 && !light { WHITE } else { t.text };
+        ui.c.text_clip(font, b.x + 5.0, y, (b.w - 24.0).max(0.0), text_ink, &name);
+        // Inset mini-knob ring so it sits comfortably inside the rounded right edge.
+        let (cx, cy) = (b.right() - 8.5, b.cy());
+        ui.c.fill_circle(cx, cy, 5.0, BLACK.with_alpha(if light { 60 } else { 120 }));
         let (from, sweep) = (0.75 * std::f32::consts::PI, 1.5 * std::f32::consts::PI);
-        ui.c.arc(knob.cx(), knob.cy(), 5.0, from, sweep * s.knob(id).clamp(0.0, 1.0), 1.6, if hot { WHITE } else if mx::pre_send(s, n, to) { super::PRE } else { Color::rgb(0x9cc8ff) });
+        let ring = if knob_hot { WHITE } else if pre { super::PRE } else { accent.mix(WHITE, 0.35) };
+        ui.c.arc(cx, cy, 4.2, from, sweep * amount, 1.5, ring);
     }
     if shown < rows {
         let b = row(shown);
