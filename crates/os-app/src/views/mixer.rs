@@ -1977,6 +1977,12 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     } else {meter};
     // The Studio skin's strip: the equaliser's curve on top, then the inserts or, when asked for, the VU meter.
     let curve = Rect::new(left+5., if logic_compact { logic_curve_y } else { ly.y(HEAD_Y0)+39. }, width-10., 30.);
+    let logic_master_bottom = low(LED_Y) - 6.;
+    let logic_master_min_controls = if crate::master_assistant::AVAILABLE { 80. } else { 30. };
+    let logic_master_inserts_room = logic_master_bottom - (curve.bottom() + 4.) - 10. - logic_master_min_controls;
+    // On a short Studio Master strip, reserve the space below the icon for headphone/Master Assistant
+    // controls rather than painting empty curve/insert boxes underneath them.
+    let logic_master_has_inserts = !(logic && n == 0 && !logic_compact) || logic_master_inserts_room >= 69.;
     let boxed_h = if logic_compact {
         logic_inserts_h
     } else if standard {
@@ -1984,7 +1990,13 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     } else if logic {
         let room = (low(LED_Y) - 6. - (curve.bottom() + 4. + 8.)).max(0.);
         // The channel's knobs, or the room they would have taken for its effects when they would be too small to turn.
-        if n == 0 || room - 69.0 >= KNOB_ROW * if track.is_some_and(|m| m.is_vocal()) { 8.0 } else { 6.0 } { (room - 6.0 * 54.0).clamp(69.0, 155.0) } else { room }
+        if n == 0 {
+            if logic_master_has_inserts {
+                (room - 6.0 * 54.0).clamp(69.0, 155.0).min(logic_master_inserts_room)
+            } else {
+                0.
+            }
+        } else if room - 69.0 >= KNOB_ROW * if track.is_some_and(|m| m.is_vocal()) { 8.0 } else { 6.0 } { (room - 6.0 * 54.0).clamp(69.0, 155.0) } else { room }
     } else {
         (ly.y(METER_Y1)-ly.y(METER_Y0)-26.).clamp(35.,69.)
     };
@@ -1999,13 +2011,13 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         meter.x += CONSOLE_LAMP_GUTTER;
         meter.w -= CONSOLE_LAMP_GUTTER;
     }
-    if logic && logic_show_curve {strip_curve(ui, s, n, curve);}
+    if logic && logic_show_curve && logic_master_has_inserts {strip_curve(ui, s, n, curve);}
     if logic && !(show_meters && s.mixer.peak_view.contains(&n)) {
-        if !logic_compact || logic_inserts_h >= 18. {
+        if logic_master_has_inserts && (!logic_compact || logic_inserts_h >= 18.) {
             strip_inserts(ui, s, n, meter);
             if let Some(track) = console_lamp { console_slit(ui, s, track, meter); }
         }
-    } else if show_meters && (!logic_compact || logic_inserts_h >= 18.) {
+    } else if show_meters && logic_master_has_inserts && (!logic_compact || logic_inserts_h >= 18.) {
         // Leave the control bank and balance geometry anchored to the original
         // bottom edge. Only the displayed meter trades places with the name.
         let meter = if aero_meter && !standard && ly.height>=620. {Rect {y:meter.y+20.,..meter}} else {meter};
@@ -2099,11 +2111,26 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     }
     }
     if n==0 && !logic_compact {
-        let y=(meter.bottom()+if logic {10.}else{28.}).min(low(LED_Y)-95.);
-        let short=low(LED_Y)-y<145.;
-        headphones_controls(ui,s,Rect::new(left+8.,y,width-16.,80.),short);
-        let below=y+if short {46.}else{90.};
-        if crate::master_assistant::AVAILABLE {master_assistant_controls(ui,s,Rect::new(left+7.,below,width-14.,42.),false);}
+        let show_ma = crate::master_assistant::AVAILABLE;
+        let (y, short) = if logic {
+            let top = if logic_master_has_inserts { meter.bottom() + 10. } else { curve.y };
+            let avail = (logic_master_bottom - top).max(0.);
+            let short = avail < 145.;
+            let need = if short && show_ma { 71. } else if short { 24. } else { 127. };
+            if logic_master_has_inserts {
+                (top.min((logic_master_bottom - need).max(meter.bottom() + 6.)), short)
+            } else {
+                (top + ((avail - need) * 0.5).max(0.).round(), short)
+            }
+        } else {
+            let y = (meter.bottom() + 28.).min(low(LED_Y) - 95.);
+            (y, low(LED_Y) - y < 145.)
+        };
+        headphones_controls(ui, s, Rect::new(left + 8., y, width - 16., 80.), short);
+        let below = y + if short { 34. } else { 90. };
+        if show_ma && (!logic || below + 37. <= logic_master_bottom) {
+            master_assistant_controls(ui, s, Rect::new(left + 7., below, width - 14., 42.), false);
+        }
     }
     let controls_top = meter.bottom() + if attached || logic { 8. } else { 36. };
     let controls_bottom = if logic { low(LED_Y) - 6. } else { low(LED_Y) - 16. };
@@ -3086,7 +3113,7 @@ fn short_studio_mixer_has_no_overlapping_controls() {
             app.paint(&mut canvas, None);
         }
         assert!(crate::dock::active(&app.state), "Mixer must be docked at the bottom");
-        for height in [240.0f32, 283.0, 340.0, 420.0, 560.0] {
+        for height in [240.0f32, 283.0, 340.0, 380.0, 400.0, 420.0, 460.0, 500.0, 560.0] {
             crate::dock::drag(&mut app.state, total_h - height);
             app.paint(&mut canvas, None);
             if let Some(dir) = &shot_dir {
@@ -3097,10 +3124,13 @@ fn short_studio_mixer_has_no_overlapping_controls() {
                 let controls: Vec<_> = app.hits.iter().filter(|h| matches!(
                     h.action,
                     Action::Knob(KnobId::MixPan(n) | KnobId::MixSep(n))
-                        | Action::Mix(MHit::Polarity(n) | MHit::Swap(n) | MHit::Effects(n) | MHit::Disk(n) | MHit::Led(n) | MHit::Solo(n) | MHit::StripBypass(n))
+                        | Action::Mix(MHit::Polarity(n) | MHit::Swap(n) | MHit::Effects(n) | MHit::Disk(n) | MHit::Led(n) | MHit::Solo(n) | MHit::StripBypass(n) | MHit::TrackSlot(n, _))
                         | Action::Fader(n)
                         if n == track
-                ) || (track == 0 && matches!(h.action, Action::Mix(MHit::AllEffects)))).map(|h| (h.action.clone(), h.rect)).collect();
+                ) || (track == 0 && matches!(
+                    h.action,
+                    Action::Mix(MHit::AllEffects | MHit::Headphones | MHit::HeadphonesToggle | MHit::MasterAssistant | MHit::MasterAssistantToggle)
+                ))).map(|h| (h.action.clone(), h.rect)).collect();
                 let name_rect = app.live_rect(Live::MixerName(track));
                 for i in 0..controls.len() {
                     for j in i + 1..controls.len() {
