@@ -3,6 +3,18 @@
   "intro": "What changed in AQUILA, and the recorded history of the Michael Lane edition it builds on, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
     {
+      "date": "2027-01-01",
+      "title": "AQUILA · 2027.1.1.6 — Studio UI polish, Master strip layout fix, light-theme contrast & translations",
+      "changes": [
+        "Fixed the docked Studio Mixer Master strip at shorter heights so the headphone button and Master Assistant controls no longer overlap empty curve or insert boxes.",
+        "Refined Studio mode to feel more cohesive: Send pills now show an inline level bar and inset mini-knob ring, active insert slots and Master headphone buttons follow the theme accent colour, shadows soften on light themes, the ruler playhead handle is slimmer, and Piano Roll event-lane pills have extra padding.",
+        "Plugin Picker now displays distinct color-coded vector icons for vocal and dynamics effects (Vocal Rider, Breath, Denoise, De-Esser, Air, Doubler, Limiter, Gate, and Clipper) and a divider above Hidden.",
+        "Improved narrow and light-theme legibility across Studio and Console: Console non-English menus scale naturally, the narrow Studio LCD clock shrinks cleanly without overlapping captions, the empty-project welcome cards stay readable in narrow layouts, and Console enamel strips use light ink on light themes like Moss Light.",
+        "Polished Settings, Help, and translations: widened Show/Size/Height labels (including Italian Dimensione/Altezza in Immersive mix), highlighted the active segmented option in Studio Settings, removed the duplicate Check for updates button on About, clarified the plugin status line when no external folders are scanned, renamed Help Home to Overview outside English, fixed Italian ellipses, and completed missing Italian translations.",
+        "Fixed two backup revert unit tests that had a hardcoded 2026-12-31 date."
+      ]
+    },
+    {
       "date": "2026-12-31",
       "title": "AQUILA · 2027.1.1.5 — Pro vocal plug-ins & chains, Trim automation, Studio mode & Mixer views, Remote & Comping",
       "changes": [
