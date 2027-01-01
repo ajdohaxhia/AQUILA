@@ -2148,12 +2148,19 @@ fn menu_bar(ui: &mut Ui, c: &Ctx) {
         if language.english() && s.vintage_2005 && crate::vintage_skin::available() {
             crate::vintage_skin::lettering(ui.c,title,a.x(x0).round(),a.y(49.));
         } else {
-        let font = if s.vintage_2005 && language.english() {
-                Font::vintage(width as u16)
-            } else {
-                Font::condensed(if s.vintage_2005 { 13 } else { menus::BAR_FONT.size }, width as u16)
-            };
-            ui.c.text(font, if s.vintage_2005 {a.x(x0).round()}else{a.x(x0)}, a.y(if s.vintage_2005 {53.0}else{51.0}), t.menu_text, title);
+        let font = if !language.english() {
+            if width >= 9.0 { Font::new(width as u16) } else { Font::condensed(10, 4) }
+        } else if s.vintage_2005 {
+            Font::vintage(width as u16)
+        } else {
+            Font::condensed(menus::BAR_FONT.size, width as u16)
+        };
+        let ty = if !language.english() {
+            r.y + (r.h - ui.c.line_height(font)) * 0.5
+        } else {
+            a.y(if s.vintage_2005 { 53.0 } else { 51.0 })
+        };
+        ui.c.text(font, if s.vintage_2005 { a.x(x0).round() } else { a.x(x0) }, ty, t.menu_text, title);
         }
     }
 }

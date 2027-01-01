@@ -31,7 +31,7 @@ pub fn paint_row(ui: &mut Ui, g: Rect, x0: f32, y: f32, h: f32) {
         false
     };
     super::data_folder::button_face(ui, b, hov);
-    ui.c.text_center(f, b, if hov { t.glyph } else { t.text }, RESET_LABEL);
+    ui.c.text_center(f, b, if hov { t.glyph } else { t.text }, crate::prefs::language::Language::current().text(RESET_LABEL));
     if !on {
         grey(ui, b);
     }

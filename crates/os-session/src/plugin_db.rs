@@ -1125,6 +1125,10 @@ impl<F: AsRef<str>> Db<F> {
         let files = self.cache.files.len();
         let plugins = self.cache.uids().len();
         let errors = self.cache.errors();
+        let listed = self.all_rows.len();
+        if files == 0 && plugins == 0 && listed > 0 {
+            return format!("{listed} listed · no external folders scanned yet");
+        }
         let mut s = format!("{plugins} plugin{} in {files} file{}", if plugins == 1 { "" } else { "s" }, if files == 1 { "" } else { "s" });
         if errors > 0 {
             s.push_str(&format!(", {errors} with errors"));

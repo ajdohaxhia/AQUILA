@@ -61,7 +61,7 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
                 false
             };
             button_face(ui, b, hov);
-            ui.c.text_center(f, b, if hov { t.glyph } else { t.text }, RENAME);
+            ui.c.text_center(f, b, if hov { t.glyph } else { t.text }, crate::prefs::language::Language::current().text(RENAME));
             if !on {
                 grey(ui, b);
             }

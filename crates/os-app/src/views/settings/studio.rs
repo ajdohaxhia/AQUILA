@@ -95,8 +95,17 @@ pub(in crate::views) fn segments(ui: &mut Ui, right: f32, cy: f32, choices: &[(&
     for ((label, open, action), w) in choices.iter().zip(widths) {
         let place = Rect::new(x, whole.y, w, whole.h);
         let hot = !open && ui.hit(place, Action::Settings(action.clone()), language.text(label));
-        if *open { pane::face(ui, place.inset(1.5), ui.t.button_hi); }
-        ui.c.text_center(font, place, if *open || hot { ui.t.glyph } else { ui.t.text_dim }, language.text(label));
+        if *open {
+            pane::face(ui, place.inset(1.5), ui.t.main());
+        }
+        let ink = if *open {
+            os_theme::design::ink_on(ui.t.main())
+        } else if hot {
+            ui.t.glyph
+        } else {
+            ui.t.text_dim
+        };
+        ui.c.text_center(font, place, ink, language.text(label));
         x += w;
     }
 }

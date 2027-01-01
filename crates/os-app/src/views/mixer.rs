@@ -2039,8 +2039,17 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         }
     }
     let name = track.and_then(|m| m.name.clone()).unwrap_or_else(|| if n == 0 { language.text("Master").to_owned() } else { language.text("Bus {n}").replace("{n}", &n.to_string()) });
-    let name_c = if ui.c.graphite { t.text } else { channel_name_ink(t, track.and_then(|m| m.color).map(|c| mix(super::rgb(c), t.tx(0xe1e7eb), 0.22))
-        .unwrap_or(if selected || also { t.text } else { t.tx(0xaab2b7) })) };
+    let enamel = console && ui.mixer_finish == console_skin::Finish::Original;
+    let name_c = if ui.c.graphite {
+        t.text
+    } else if enamel {
+        track.and_then(|m| m.color)
+            .map(|c| mix(super::rgb(c), Color::rgb(0xe1ddd1), 0.35))
+            .unwrap_or(if selected || also { Color::rgb(0xf0ece0) } else { Color::rgb(0xc8c5ba) })
+    } else {
+        channel_name_ink(t, track.and_then(|m| m.color).map(|c| mix(super::rgb(c), t.tx(0xe1e7eb), 0.22))
+            .unwrap_or(if selected || also { t.text } else { t.tx(0xaab2b7) }))
+    };
     if bus && !standard && !logic && (!ui.c.graphite || full) {
         let badge = Rect::new(left + 23.0, meter.bottom() + if aero_meter {25.}else{23.}, width - 46.0, 9.0);
         let accent = tint.unwrap_or(ui.t.tx(0xa6bbc5));
@@ -2050,7 +2059,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             ui.c.fill_rrect(badge, 3.0, mix(ui.t.s(0x252b2f), accent, 0.25));
             ui.c.stroke_rrect(badge, 3.0, 1.0, mix(ui.t.s(0x62676b), accent, 0.45));
         }
-        let badge_ink = if ui.c.graphite { ui.t.text.mix(accent, 0.35) } else { ui.t.tx(0xe1e7eb) };
+        let badge_ink = if ui.c.graphite { ui.t.text.mix(accent, 0.35) } else if enamel { Color::rgb(0xe1e7eb) } else { ui.t.tx(0xe1e7eb) };
         ui.c.text_center(console_font(ui,s,7), badge, badge_ink, language.text("MIX BUS"));
         ui.c.fill_rect(Rect::new(left + 4.0, ly.y(PANEL_Y1) + 2.0, width - 8.0, 3.0), accent);
     }
@@ -2493,7 +2502,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             ui.c.fill_rrect(b, 2.0, if hover { ui.t.button_hi } else { ui.t.s(0x252d32) });
             ui.c.stroke_rrect(b, 2.0, 1.0, if hover { ui.t.accent } else { ui.t.s(0x3b474d) });
         }
-        let ink = if hardware && *available { Color::rgb(0xe4dfd1) } else if logic && *available { t.text } else if *available { t.tx(0xb9c8d0) } else { t.text_dim };
+        let ink = if hardware && *available { Color::rgb(0xe4dfd1) } else if hardware { Color::rgb(0x888c84) } else if logic && *available { t.text } else if *available { t.tx(0xb9c8d0) } else { t.text_dim };
         if hardware { original::key_label(ui.c, b, shortcut_font, ink, language.text(section.label())); }
         else { fitted_center(ui.c, shortcut_font, b.inset(1.), ink, language.text(section.label())); }
     }
@@ -2868,14 +2877,15 @@ fn paint_slot_label(
     ui: &mut Ui, text: Rect, plugin: Option<&str>, number: usize, size: u16, classic_inset: f32, on_face: Option<Color>,
 ) {
     let font = Font::light(if (7..=10).contains(&size) { size + 1 } else { size }, 0).natural();
+    let enamel_fx = ui.mixer_finish == console_skin::Finish::Original && !super::lemon(ui);
     let (font, ink) = if ui.c.fl_aero && plugin.is_some() {
-        (Font::new(size).bold(),ui.t.text)
+        (Font::new(size).bold(), ui.t.text)
     } else if plugin.is_none() && ui.t.style.graphite {
         (font, ui.t.slot_text)
     } else if plugin.is_some() {
-        (font, ui.t.slot_text_used)
+        (font, if enamel_fx { Color::rgb(0xe1ddd1) } else { ui.t.slot_text_used })
     } else {
-        (if super::lemon(ui) { font } else { font.italic() }, ui.t.slot_text)
+        (if super::lemon(ui) { font } else { font.italic() }, if enamel_fx { Color::rgb(0xa8aba2) } else { ui.t.slot_text })
     };
     let ink = on_face.unwrap_or(ink);
     let placeholder;
@@ -4533,7 +4543,9 @@ fn headphones_controls(ui:&mut Ui,s:&State,r:Rect,compact:bool){
  ui.c.fill_rrect(icon,4.,if hover{ui.t.button_hi}else{ui.t.s(0x263237)});
     }
     if mx::view(s)==mx::WIDE {console_skin::button(ui,icon,on,hover,Color::rgb(0x9fb986));}
- let cx=icon.cx();let cy=icon.cy()-1.;let k=if compact{0.65}else{1.};let c=if on{ui.t.accent}else{ui.t.text};
+ let enamel = mx::view(s)==mx::WIDE && ui.mixer_finish == console_skin::Finish::Original;
+ let (ink_main, ink_dim) = if enamel { (Color::rgb(0xe1ddd1), Color::rgb(0xa8aba2)) } else { (ui.t.text, ui.t.text_dim) };
+ let cx=icon.cx();let cy=icon.cy()-1.;let k=if compact{0.65}else{1.};let c=if on{ui.t.accent}else{ink_main};
  // Draw a familiar headband with two ear cups using vector primitives.
  let pts:Vec<_>=(0..=16).map(|i|{let a=std::f32::consts::PI+i as f32*std::f32::consts::PI/16.;(cx+a.cos()*10.*k,cy+a.sin()*10.*k)}).collect();
  for p in pts.windows(2){ui.c.line(p[0].0,p[0].1,p[1].0,p[1].1,2.*k,c);}
@@ -4549,24 +4561,26 @@ fn headphones_controls(ui:&mut Ui,s:&State,r:Rect,compact:bool){
     }
     if mx::view(s)==mx::WIDE {console_skin::rocker(ui,sw,on,hover);}
  if !compact {
-  ui.c.text_center(console_font(ui,s,8).bold(),Rect::new(r.x,r.y+39.,r.w,12.),ui.t.text,language.text(if on{"PHONES ON"}else{"PHONES OFF"}));
+  ui.c.text_center(console_font(ui,s,8).bold(),Rect::new(r.x,r.y+39.,r.w,12.),ink_main,language.text(if on{"PHONES ON"}else{"PHONES OFF"}));
   if !s.studio {
       let monitor=language.text("Monitor only");
       let monitor=if ui.c.graphite { monitor.to_owned() } else { monitor.to_uppercase() };
-      ui.c.text_center(console_font(ui,s,8),Rect::new(r.x,r.y+54.,r.w,12.),ui.t.text_dim,&monitor);
+      ui.c.text_center(console_font(ui,s,8),Rect::new(r.x,r.y+54.,r.w,12.),ink_dim,&monitor);
   }
  }
 }
 
 fn master_assistant_controls(ui:&mut Ui,s:&State,r:Rect,compact:bool) {
     let language=crate::prefs::language::Language::current();
+    let enamel = mx::view(s)==mx::WIDE && ui.mixer_finish == console_skin::Finish::Original;
+    let (ink_main, ink_dim) = if enamel { (Color::rgb(0xe1ddd1), Color::rgb(0xa8aba2)) } else { (ui.t.text, ui.t.text_dim) };
     let on=crate::master_assistant::enabled(s);
     let font = console_font(ui, s, if compact { 7 } else { 8 }).bold();
     let full = language.text("MASTER ASSIST").to_owned();
     let title = if (compact || ui.c.text_width(font, &full) > r.w - 2.0) && !ui.c.graphite {
         language.text("Master").to_uppercase()
     } else { full };
-    ui.c.text_center(font, Rect::new(r.x, r.y, r.w, 11.), ui.t.text, &title);
+    ui.c.text_center(font, Rect::new(r.x, r.y, r.w, 11.), ink_main, &title);
     let clean = ui.c.graphite && !compact;
     let power = Rect::new(r.x, r.y+14., if clean { (r.w-3.)/2. } else if compact {14.} else {23.}, if clean {18.} else {23.});
     let open=Rect::new(power.right()+3.,power.y,r.right()-power.right()-3.,power.h);
@@ -4575,14 +4589,14 @@ fn master_assistant_controls(ui:&mut Ui,s:&State,r:Rect,compact:bool) {
     ui.c.fill_rrect(power,3.,if hover {ui.t.button_hi}else if on {ui.t.a(0x50694a)}else{ui.t.s(0x303b33)});
     }
     if mx::view(s)==mx::WIDE {console_skin::button(ui,power,on,hover,Color::rgb(0x9fb986));}
-    ui.c.text_center(console_font(ui,s,if compact {7}else{8}).bold(),power,if on {ui.t.accent}else{ui.t.text_dim},if compact {if on {"I"}else{"O"}}else{language.text(if on {"ON"}else{"OFF"})});
+    ui.c.text_center(console_font(ui,s,if compact {7}else{8}).bold(),power,if on {ui.t.accent}else{ink_dim},if compact {if on {"I"}else{"O"}}else{language.text(if on {"ON"}else{"OFF"})});
     let hover=ui.hit(open,Action::Mix(MHit::MasterAssistant),"Open Master Assistant controls — oXygen engine; normal song exports include it when enabled");
     if !(mx::view(s)==mx::WIDE) {
     ui.c.fill_rrect(open,3.,if hover {ui.t.button_hi}else{ui.t.s(0x34443a)});
     ui.c.stroke_rrect(open,3.,1.,ui.t.s(0x65765d));
     }
     if mx::view(s)==mx::WIDE {console_skin::button(ui,open,false,hover,Color::rgb(0x9fb986));}
-    ui.c.text_center(console_font(ui,s,if compact {7}else{9}).bold(),open,ui.t.text,if compact {"..."}else{language.text("OPEN")});
+    ui.c.text_center(console_font(ui,s,if compact {7}else{9}).bold(),open,ink_main,if compact {"..."}else{language.text("OPEN")});
 }
 
 fn vertical_rect(left:f32,width:f32,ly:&Ly)->Rect {

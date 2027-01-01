@@ -344,7 +344,7 @@ fn navigation(ui: &mut Ui, view: &View, rail: Rect, look: Look) {
     nav_row(
         ui,
         row,
-        tr("Home"),
+        if crate::prefs::language::Language::current().english() { "Home" } else { tr("Overview") },
         Hit::Home,
         view.page == Page::Home && !view.searching(),
         look,

@@ -45,7 +45,9 @@ pub fn paint(ui:&mut Ui,s:&State,f:&FrameInfo) {
         if language.english() {
             skin::lettering(ui.c,title,x0,29.);
         } else {
-            ui.c.text(Font::condensed(13, width as u16), x0, 32., ui.t.menu_text, title);
+            let font = if width >= 9.0 { Font::new(width as u16) } else { Font::condensed(10, 4) };
+            let lh = ui.c.line_height(font);
+            ui.c.text(font, x0, 28.0 + (21.0 - lh) * 0.5, ui.t.menu_text, title);
         }
         if hot || s.menu_open==Some(i) {ui.c.fill_rect(Rect::new(r.x+2.,47.,r.w-4.,1.),Color::rgb(0xd7e4df));}
     }

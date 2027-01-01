@@ -192,24 +192,25 @@ fn wrapped(ui:&mut Ui,text:&str,r:Rect) {
 /// The Studio skin's empty library: one thing to do first, one alternative.
 fn paint_empty_studio(ui:&mut Ui,r:Rect) {
     use os_ui::kit::lemon as lk;
+    let language=crate::prefs::language::Language::current();
     let x=r.x-3.;let w=(r.w-7.).max(0.);let y=r.y+18.;
     let s=status().lock().unwrap().clone();
-    ui.c.text_center(Font::new(14).bold(),Rect::new(x,y,w,18.),ui.t.text,crate::prefs::language::Language::current().text("Your sample library"));
+    ui.c.text_center(Font::new(14).bold(),Rect::new(x,y,w,18.),ui.t.text,language.text("Your sample library"));
     let add=Rect::new(x,y+32.,w,32.);
     let hov=ui.hit(add,Action::StarterPack(0),"Add my sample folder");
     let main=ui.t.main();
     lk::raised_face(ui.c,add,7.,if hov {main.shade(0.12)}else{main});
-    ui.c.text_center(Font::new(13),add,ui.t.on_main(),crate::prefs::language::Language::current().text("Add my sample folder"));
+    ui.c.text_center(Font::new(13),add,ui.t.on_main(),language.text("Add my sample folder"));
     let get=Rect::new(x,y+72.,w,if s.busy {32.}else{46.});
     let hov=ui.hit(get,Action::StarterPack(if s.busy {2}else{1}),if s.busy {"Cancel download"}else{"Download AQUILA Starter Pack"});
     lk::raised_face(ui.c,get,7.,if hov {ui.t.button_hi}else{ui.t.button});
-    if s.busy {ui.c.text_center(Font::new(13),get,ui.t.text,"Cancel download");}
+    if s.busy {ui.c.text_center(Font::new(13),get,ui.t.text,language.text("Cancel download"));}
     else {
-        ui.c.text_center(Font::new(13),Rect::new(get.x,get.y+6.,get.w,17.),ui.t.text,crate::prefs::language::Language::current().text("Download Starter Pack"));
-        let detail=format!("{} {}, {:.0} MB, CC0",catalog().len(),crate::prefs::language::Language::current().text("sounds"),total() as f64/1048576.);
+        ui.c.text_center(Font::new(13),Rect::new(get.x,get.y+6.,get.w,17.),ui.t.text,language.text("Download Starter Pack"));
+        let detail=format!("{} {}, {:.0} MB, CC0",catalog().len(),language.text("sounds"),total() as f64/1048576.);
         ui.c.text_center(Font::new(11),Rect::new(get.x,get.y+24.,get.w,15.),ui.t.text_dim,&detail);
     }
-    ui.c.text_center(Font::new(12),Rect::new(x,get.bottom()+12.,w,16.),ui.t.text_faint,crate::prefs::language::Language::current().text("or drag samples here"));
+    ui.c.text_center(Font::new(12),Rect::new(x,get.bottom()+12.,w,16.),ui.t.text_faint,language.text("or drag samples here"));
     if !s.message.is_empty() {
         let top=get.bottom()+44.;
         if s.busy {
@@ -223,17 +224,19 @@ fn paint_empty_studio(ui:&mut Ui,r:Rect) {
 }
 pub fn paint_empty(ui:&mut Ui,r:Rect) {
     if crate::views::lemon(ui) {return paint_empty_studio(ui,r);}
+    let language=crate::prefs::language::Language::current();
     let x=r.x+8.;let w=(r.w-16.).max(0.);let y=r.y+16.;
-    ui.c.text_clip(Font::new(15),x,y,w,ui.t.text,crate::prefs::language::Language::current().text("Your sample library"));
-    button(ui,Rect::new(x,y+32.,w,36.),"Add my sample folder","",0);
+    ui.c.text_clip(Font::new(15),x,y,w,ui.t.text,language.text("Your sample library"));
+    button(ui,Rect::new(x,y+32.,w,36.),language.text("Add my sample folder"),"",0);
     let drop=Rect::new(x,y+80.,w,53.);
     ui.c.stroke_rrect(drop,5.,1.,ui.t.browser_tab_outline);
-    wrapped(ui,"Drag samples or folders here",Rect::new(x+10.,y+90.,w-20.,40.));
+    wrapped(ui,language.text("Drag samples or folders here"),Rect::new(x+10.,y+90.,w-20.,40.));
     let s=status().lock().unwrap().clone();
-    if s.busy {button(ui,Rect::new(x,y+146.,w,36.),"Cancel download","",2);}
-    else {button(ui,Rect::new(x,y+146.,w,52.),"Download",NAME,1);}
-    wrapped(ui,&format!("{} sounds / {:.0} MB / Free CC0",catalog().len(),total() as f64/1048576.),Rect::new(x,y+210.,w,35.));
-    wrapped(ui,"Drums, loops, keys, mallets, vocals and effects.",Rect::new(x,y+248.,w,48.));
+    if s.busy {button(ui,Rect::new(x,y+146.,w,36.),language.text("Cancel download"),"",2);}
+    else {button(ui,Rect::new(x,y+146.,w,52.),language.text("Download"),NAME,1);}
+    let summary=format!("{} {} / {:.0} MB / {}",catalog().len(),language.text("sounds"),total() as f64/1048576.,language.text("Free CC0"));
+    wrapped(ui,&summary,Rect::new(x,y+210.,w,35.));
+    wrapped(ui,language.text("Drums, loops, keys, mallets, vocals and effects."),Rect::new(x,y+248.,w,48.));
     if !s.message.is_empty() {
         let rr=Rect::new(x,y+302.,w,95.);ui.hit(rr,Action::Swallow,s.message.clone());wrapped(ui,&s.message,rr);
         if s.busy {ui.c.fill_rect(Rect::new(x,y+289.,w,3.),ui.t.sunken);ui.c.fill_rect(Rect::new(x,y+289.,w*(s.done as f32/total() as f32).clamp(0.,1.),3.),ui.t.browser_search);}
@@ -241,10 +244,11 @@ pub fn paint_empty(ui:&mut Ui,r:Rect) {
 }
 pub fn paint_status(ui:&mut Ui,r:Rect) {
     let s=status().lock().unwrap().clone(); if !s.busy {return}
+    let language=crate::prefs::language::Language::current();
     let panel=Rect::new(r.x+4.,(r.bottom()-94.).max(r.y),r.w-8.,94.);
     ui.c.fill_rrect(panel,4.,ui.t.browser_footer);ui.hit(panel,Action::Swallow,s.message.clone());
     wrapped(ui,&format!("Starter Pack: {}",s.message),Rect::new(panel.x+6.,panel.y+6.,panel.w-12.,40.));
-    button(ui,Rect::new(panel.x+6.,panel.y+51.,panel.w-12.,35.),"Cancel download","",2);
+    button(ui,Rect::new(panel.x+6.,panel.y+51.,panel.w-12.,35.),language.text("Cancel download"),"",2);
 }
 
 #[cfg(test)]

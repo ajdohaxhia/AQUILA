@@ -462,6 +462,26 @@ pub(crate) fn duplicate(app: &mut App) {
 const CARD: (f32, f32) = (132.0, 116.0);
 const GAP: f32 = 12.0;
 
+/// How many columns, card dimensions, and total box size fit inside `room`.
+fn grid_sized(room: f32) -> (usize, f32, f32, f32, f32, f32) {
+    let wide = |n: usize, cw: f32, gap: f32| n as f32 * cw + (n - 1) as f32 * gap;
+    let across = if wide(KINDS.len(), CARD.0, GAP) + 24.0 <= room {
+        KINDS.len()
+    } else if wide(KINDS.len().div_ceil(2), CARD.0, GAP) + 24.0 <= room {
+        KINDS.len().div_ceil(2)
+    } else if room >= 250.0 {
+        2
+    } else {
+        1
+    };
+    let rows = KINDS.len().div_ceil(across);
+    let gap = if room < 560.0 { 8.0 } else { GAP };
+    let max_cw = ((room - 24.0 - (across - 1) as f32 * gap) / across as f32).clamp(92.0, CARD.0);
+    let cw = max_cw.min(CARD.0);
+    let ch = (CARD.1 * (cw / CARD.0)).max(82.0).round();
+    (across, cw, ch, gap, wide(across, cw, gap), rows as f32 * ch + (rows - 1) as f32 * gap)
+}
+
 /// All the cards side by side where they fit into `room`, else in two rows: how many in one, and what they take.
 fn grid(room: f32) -> (usize, f32, f32) {
     let wide = |n: usize| n as f32 * CARD.0 + (n - 1) as f32 * GAP;
@@ -470,36 +490,50 @@ fn grid(room: f32) -> (usize, f32, f32) {
     (across, wide(across), rows as f32 * CARD.1 + (rows - 1) as f32 * GAP)
 }
 
-fn cards(ui: &mut Ui, x: f32, y: f32, across: usize) {
+fn cards_sized(ui: &mut Ui, x: f32, y: f32, across: usize, cw: f32, ch: f32, gap: f32) {
     let t = ui.t;
     let language = Language::current();
+    let compact = cw < 118.0;
+    let side = if compact { 38.0 } else { 50.0 };
+    let top_pad = if compact { 12.0 } else { 19.0 };
+    let label_font = if compact { Font::new(13).bold() } else { Font::new(15).bold() };
     for (i, (kind, name, picture, color)) in KINDS.into_iter().enumerate() {
-        let r = Rect::new(x + (i % across) as f32 * (CARD.0 + GAP), y + (i / across) as f32 * (CARD.1 + GAP), CARD.0, CARD.1);
+        let r = Rect::new(x + (i % across) as f32 * (cw + gap), y + (i / across) as f32 * (ch + gap), cw, ch);
         let hot = ui.hit(r, Action::NewTrack(kind), language.text(name));
         let face = if hot { t.button_hi } else { t.button };
         ui.c.fill_rrect(Rect::new(r.x, r.y + 1.5, r.w, r.h), 10.0, Color::rgb(0).with_alpha(80));
         ui.c.fill_rect_gradient(r, face.shade(0.03), face.shade(-0.04), 10.0);
         ui.c.fill_rect(Rect::new(r.x + 10.0, r.y, r.w - 20.0, 1.0 / ui.c.scale), Color::rgb(0xffffff).with_alpha(50));
-        let side = 50.0;
-        let tile = Rect::new(r.cx() - side / 2.0, r.y + 19.0, side, side);
+        let tile = Rect::new(r.cx() - side / 2.0, r.y + top_pad, side, side);
         track::picture(ui, tile, picture, Some(color), true, hot);
-        let label = Rect::new(r.x + 6.0, tile.bottom() + 11.0, r.w - 12.0, 22.0);
-        ui.c.text_center(Font::new(15).bold(), label, if hot { t.glyph } else { t.text }, language.text(name));
+        let label = Rect::new(r.x + 6.0, tile.bottom() + if compact { 8.0 } else { 11.0 }, r.w - 12.0, 22.0);
+        let text = language.text(name);
+        let font = ui.c.fit_font(label_font, text, label.w);
+        ui.c.text_center(font, label, if hot { t.glyph } else { t.text }, text);
     }
+}
+
+fn cards(ui: &mut Ui, x: f32, y: f32, across: usize) {
+    cards_sized(ui, x, y, across, CARD.0, CARD.1, GAP);
 }
 
 /// In the middle of an arrangement without tracks, with the way past them under the cards.
 pub(crate) fn welcome(ui: &mut Ui, s: &State, area: Rect) {
     const NONE: f32 = 34.0;
-    let (across, wide, cards_h) = grid(area.w);
+    if !asks(s) || area.w < 200.0 { return; }
+    let (across, cw, ch, gap, wide, cards_h) = grid_sized(area.w);
     let tall = cards_h + 18.0 + NONE;
-    if !asks(s) || area.w < wide + 24.0 || area.h < tall + 24.0 { return; }
-    let (x, y) = ((area.cx() - wide / 2.0).round(), (area.cy() - tall / 2.0).round());
-    if area.h > tall + 110.0 {
+    if area.w < wide + 16.0 || area.h < tall + 16.0 { return; }
+    let title_gap = if area.h > tall + 110.0 { 56.0 } else if area.h > tall + 64.0 { 38.0 } else { 0.0 };
+    let block_h = tall + title_gap;
+    let block_y = (area.cy() - block_h / 2.0).max(area.y + 8.0).round();
+    let (x, y) = ((area.cx() - wide / 2.0).round(), block_y + title_gap);
+    if title_gap > 0.0 {
         let title = Language::current().text("How do you want to start?");
-        ui.c.text_center(Font::new(22).bold(), Rect::new(area.x, y - 56.0, area.w, 30.0), ui.t.text, title);
+        let tf = ui.c.fit_font(Font::new(if title_gap > 48.0 { 22 } else { 18 }).bold(), title, area.w - 24.0);
+        ui.c.text_center(tf, Rect::new(area.x, block_y, area.w, 30.0), ui.t.text, title);
     }
-    cards(ui, x, y, across);
+    cards_sized(ui, x, y, across, cw, ch, gap);
     let (t, text, font) = (ui.t, Language::current().text("None of these"), Font::new(14).bold());
     let w = (ui.c.text_width(font, text) + 44.0).round();
     let r = Rect::new((area.cx() - w / 2.0).round(), y + tall - NONE, w, NONE);

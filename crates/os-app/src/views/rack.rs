@@ -684,7 +684,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         } else {
             let on = ch.misc.main_pitch;
             ui.c.fill_rrect(follow, 3.0, if on { t.main() } else { t.button_hi });
-            ui.c.text_center(Font::new(10), follow, if on { os_theme::design::ink_on(t.main()) } else { Color::rgb(0xffffff) }, "G");
+            ui.c.text_center(Font::new(10), follow, if on { os_theme::design::ink_on(t.main()) } else { t.text }, "G");
         }
         if hov {ui.c.stroke_rrect(follow,3.,1.5,t.glyph);}
         }
@@ -973,14 +973,14 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     ui.c.fill_polygon(&[(x + 14.0, y + 10.5), (x + 18.5, y + 14.0), (x + 14.0, y + 17.5)], if ohov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc2c8cc) });
     ui.hit(Rect::new(x + 29.0, y + 4.0, 22.0, 23.0), Action::Knob(KnobId::MasterPitch), s.knob_text(KnobId::MasterPitch));
     row_knob(ui, x + 40.0, y + 15.0, s.knob(KnobId::MasterPitch), false);
-    ui.c.text(Font::new(8), x + 52.0, y + 3.0, t.text_dim, "Global pitch");
+    ui.c.text(Font::new(8), x + 52.0, y + 3.0, t.text_dim, crate::prefs::language::Language::current().text("Global pitch"));
     ui.c.text(Font::new(10), x + 52.0, y + 14.0, t.text, &format!("{:+.2} st", s.project.main_pitch.unwrap_or(0) as f32 / 100.0));
     // Display filter combo (§7, §21).
     let follow=Rect::new(x+128.,y+5.,16.,20.);
     let all=crate::rack_controls::all_follow(s);
     let hov=ui.hit(follow,Action::RackPitchFollow(usize::MAX),"Global Pitch Follow for all channels: preserve current pitch");
     ui.c.fill_rrect(follow,3.,if all {t.main()}else{t.button_hi});
-    ui.c.text_center(Font::new(10),follow,if all {os_theme::design::ink_on(t.main())}else{Color::rgb(0xffffff)},"G");
+    ui.c.text_center(Font::new(10),follow,if all {os_theme::design::ink_on(t.main())}else{t.text},"G");
     if hov {ui.c.stroke_rrect(follow,3.,1.5,t.glyph);}
     let combo = Rect::span(x + 147.0, x + c.name_x + c.name_w, y + 4.0, y + 27.0);
     let chov = ui.hit(combo, Action::RackFilter, "Channel display filter (PgUp/PgDn)");
@@ -1505,7 +1505,7 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
     let font = Font::new(14);
     // Title bar.
     ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 26.0), t.window_title_hi.shade(-0.05));
-    ui.c.text(Font::new(15), r.x + 10.0, r.y + 5.0, t.text, "Advanced fill");
+    ui.c.text(Font::new(15), r.x + 10.0, r.y + 5.0, t.text, crate::prefs::language::Language::current().text("Advanced fill"));
     let close = Rect::new(r.right() - 22.0, r.y + 6.0, 16.0, 16.0);
     let hov = ui.hit(close, Action::RackFill(FillHit::Close), "Close");
     icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });

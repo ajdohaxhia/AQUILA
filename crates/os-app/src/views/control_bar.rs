@@ -475,14 +475,28 @@ fn position(ui: &mut Ui, s: &State, f: &FrameInfo, area: Rect, line: Rect, ink: 
         Mode::Msc => ["MIN", "SEC", "CS"],
         Mode::Smpte(_) => ["MIN", "SEC", "FRAME"],
     };
-    let font = Font::light(28, 0);
-    let digit = (0..10).map(|n| ui.c.text_width(font, &n.to_string())).fold(0.0, f32::max);
+    let language = crate::prefs::language::Language::current();
+    let captions_text = names.map(|n| language.text(n));
+    // Shrink digits at narrow widths so groups and their captions never collide.
+    let (font, digit) = (16..=28)
+        .rev()
+        .map(|sz| {
+            let f = Font::light(sz, 0);
+            let d = (0..10).map(|n| ui.c.text_width(f, &n.to_string())).fold(0.0, f32::max);
+            (f, d)
+        })
+        .find(|(_, d)| 7.0 * d + 2.0 * 9.0 <= area.w - 10.0)
+        .unwrap_or_else(|| {
+            let f = Font::light(16, 0);
+            let d = (0..10).map(|n| ui.c.text_width(f, &n.to_string())).fold(0.0, f32::max);
+            (f, d)
+        });
     let (first, second, third) = (format!("{a:03}"), format!("{b:02}"), format!("{c:02}"));
-    let gap = ((area.w - 7.0 * digit) / 4.0).clamp(5.0, 15.0);
+    let gap = ((area.w - 7.0 * digit) / 4.0).clamp(6.0, 15.0);
     let mut x = area.cx() - (7.0 * digit + 2.0 * gap) / 2.0;
     let y = line.cy() - ui.c.line_height(font) / 2.0;
     let quiet = first.len() - a.to_string().len();
-    for (group, (text, name)) in [first, second, third].iter().zip(names).enumerate() {
+    for (group, (text, label)) in [first, second, third].iter().zip(captions_text).enumerate() {
         let from = x;
         for (i, ch) in text.chars().enumerate() {
             let ch = ch.to_string();
@@ -491,7 +505,10 @@ fn position(ui: &mut Ui, s: &State, f: &FrameInfo, area: Rect, line: Rect, ink: 
             ui.c.text(font, x + (digit - w) / 2.0, y, color, &ch);
             x += digit;
         }
-        ui.c.text_center(captions, Rect::new(from - 6.0, area.bottom() - 14.5, x - from + 12.0, 11.0), dim, crate::prefs::language::Language::current().text(name));
+        let side = (gap * 0.5 - 1.5).max(0.0);
+        let cap_r = Rect::new(from - side, area.bottom() - 14.5, (x - from) + side * 2.0, 11.0);
+        let cap_font = ui.c.fit_font(captions, label, cap_r.w);
+        ui.c.text_center(cap_font, cap_r, dim, label);
         x += gap;
     }
 }

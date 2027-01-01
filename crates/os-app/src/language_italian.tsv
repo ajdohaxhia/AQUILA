@@ -236,7 +236,7 @@ Cable physics saved to {}	Fisica dei cavi salvata in {}
 Cancel download	Annulla download
 Cancel shortcut capture	Annulla cattura scorciatoia
 Cancel this download, or open downloaded packages	Annulla questo download o apri i pacchetti scaricati
-Cancelling Playlist video setupâ€¦	Annullo configurazione video Playlistâ€¦
+Cancelling Playlist video setup…	Annullo configurazione video Playlist…
 Cancelling visualizer video export...	Annullo esportazione video del visualizzatore...
 Cannot create render folder: {e}	Cartella render non creata: {e}
 Cannot open preview report: {e}	Impossibile aprire il report anteprime: {e}
@@ -501,7 +501,7 @@ Download the separation model (136 MB)?	Scaricare il modello di separazione (136
 Download the separation model (166 MB)?	Scaricare il modello di separazione (166 MB)?
 Download the voice models to get started.	Scarica i modelli vocali per iniziare.
 Downloading and verifying vocal tuning...	Scarico e verifico la correzione vocale...
-Downloading FFmpegâ€¦	Scaricamento FFmpegâ€¦
+Downloading FFmpeg…	Scaricamento FFmpeg…
 Downloading the full Freesound library.	Scarico l'intera libreria Freesound.
 Downloading the Loop Starter pack. Progress appears below the waveform icon.	Scaricamento del pacchetto Loop Starter. Il progresso compare sotto l’icona della forma d’onda.
 Downloading the update	Scaricamento aggiornamento
@@ -2319,3 +2319,27 @@ Resolve...	Risolvi...
 No files were deleted.	Nessun file è stato eliminato.
 The recording ended early. What was recorded until then is kept.	La registrazione è finita prima. Quello che è stato registrato fino a quel punto resta.
 Finish recording before cleaning up	Termina la registrazione prima della pulizia
+Drag samples or folders here	Trascina qui sample o cartelle
+Download	Scarica
+Free CC0	CC0 gratuito
+Drums, loops, keys, mallets, vocals and effects.	Batteria, loop, tastiere, mallet, voci ed effetti.
+Shown	Visibile
+In hidden group	In gruppo nascosto
+Submenu or heading name…	Nome sottomenu o titolo…
+Search visibility controls...	Cerca controlli visibilità...
+Restore default visibility	Ripristina visibilità predefinita
+Copy build and system details	Copia dettagli build e sistema
+Website	Sito web
+Wiki	Wiki
+Source code	Codice sorgente
+Global pitch	Tonalità globale
+Advanced fill	Riempimento avanzato
+Accent color	Colore accento
+Reset to green	Ripristina verde
+Theme name	Nome tema
+Author	Autore
+Both names and your theme will be public.	Entrambi i nomi e il tema saranno pubblici.
+The file goes from your themes folder.	Il file verrà rimosso dalla cartella dei temi.
+Bar color	Colore battuta
+Beat color	Colore movimento
+Track color	Colore traccia

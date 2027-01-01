@@ -372,7 +372,10 @@ fn update_lines() -> Vec<Row> {
         (Some(_), true) => format!("It updates itself from the {} releases.", crate::version::releases()),
         _ => "Built from its source code: it doesn't update itself (git pull, then build it again).".to_string(),
     };
-    vec![txt(&how), Row::Buttons(vec![(CHECK_UPDATES, 130.0)])]
+    vec![txt(&how)]
+        .into_iter()
+        .chain((!crate::workspace_visibility::shown(crate::updates::SETTINGS_VISIBILITY)).then_some(Row::Buttons(vec![(CHECK_UPDATES, 130.0)])))
+        .collect()
 }
 
 /// MIDI: lists the devices again (`App::midi_refresh`); Update MIDI scripts stays greyed with its reason.
@@ -628,7 +631,7 @@ pub(crate) fn tab_shown(tab: usize) -> bool {
 pub const TABLE_ROWS: usize = 18;
 pub const TABLE_ROW_H: f32 = 17.0;
 /// Table columns: x from the table's left edge, width.
-const COLS: [(f32, f32); 8] = [(0.0, 20.0), (20.0, 38.0), (58.0, 152.0), (210.0, 50.0), (260.0, 68.0), (328.0, 112.0), (440.0, 66.0), (506.0, 80.0)];
+const COLS: [(f32, f32); 8] = [(0.0, 20.0), (20.0, 48.0), (68.0, 146.0), (214.0, 50.0), (264.0, 68.0), (332.0, 108.0), (440.0, 66.0), (506.0, 80.0)];
 
 pub const W: f32 = 668.0;
 const LABEL: Font = Font::new(13);
@@ -1761,12 +1764,13 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
     ui.c.text_clip(Font::new(13).bold(), panel.x + 10.0, panel.y + 9.0, panel.w - 20.0, t.text, &e.target.title(s));
     let sharing = e.target == crate::theme_library::NameTarget::Share;
     if sharing {
+        let lang = Language::current();
         crate::shared_themes::icon(ui, Rect::new(panel.right() - 61., panel.y + 8., 48., 32.), e.icon);
-        ui.c.text(Font::new(12), panel.x + 11., panel.y + 54., t.text_dim, "Theme name");
-        ui.c.text(Font::new(12), panel.x + 11., panel.y + 87., t.text_dim, "Author");
-        ui.c.text(Font::new(12), panel.x + 11., panel.y + 115., t.text, "Both names and your theme will be public.");
-        let note = if s.shared_themes.sharing() { "Sharing…" } else {
-            e.error.unwrap_or("Includes colors and styles. No images or font files.")
+        ui.c.text(Font::new(12), panel.x + 11., panel.y + 54., t.text_dim, lang.text("Theme name"));
+        ui.c.text(Font::new(12), panel.x + 11., panel.y + 87., t.text_dim, lang.text("Author"));
+        ui.c.text(Font::new(12), panel.x + 11., panel.y + 115., t.text, lang.text("Both names and your theme will be public."));
+        let note = if s.shared_themes.sharing() { lang.text("Sharing…") } else {
+            lang.text(e.error.unwrap_or("Includes colors and styles. No images or font files."))
         };
         ui.c.text_clip(Font::new(12), panel.x + 11., panel.y + 134., panel.w - 22., if e.error.is_some() { t.accent } else { t.text_dim }, note);
     }
@@ -1800,7 +1804,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
             ui.c.pop_clip();
         }
     } else {
-        ui.c.text_clip(Font::new(13), field.x, field.y + 4.0, field.w, t.text_dim, "The file goes from your themes folder.");
+        ui.c.text_clip(Font::new(13), field.x, field.y + 4.0, field.w, t.text_dim, Language::current().text("The file goes from your themes folder."));
     }
     for (b, act, label, hint) in [
         (ok, SAct::NameOk, e.target.ok(), "Enter"),
@@ -2246,7 +2250,8 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         Row::MenuControls(changed) => {
             use crate::menu_layout::{self as layout, Action as M};
             let r = Rect::new(x0, y + 4., 274., 28.);
-            menu_button(ui, r, &format!("Choose  ·  {}", layout::current(s)), Some(M::Choose), "Choose a menu");
+            let choose = format!("{}  ·  {}", language.text("Choose"), layout::current(s));
+            menu_button(ui, r, &choose, Some(M::Choose), "Choose a menu");
             menu_button(ui, Rect::new(r.right() + 8., r.y, 126., r.h), "Undo last edit",
                 changed.then_some(M::Undo), "Undo the most recent change to this menu");
             menu_button(ui, Rect::new(r.right() + 142., r.y, 150., r.h), "Reset this menu",
@@ -2319,8 +2324,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         Row::ProgramUpdate => super::toolbar::update_button(ui, Rect::new(x0, cy - 14.0, 160.0, 28.0)),
         Row::Buttons(bs) => {
             let mut x = x0;
+            let limit = g.right() - 8.0;
             for &(label, w) in bs {
-                let b = Rect::new(x, y + 4.0, w, 28.0);
+                let text = language.text(label);
+                let natural = (ui.c.text_width(Font::new(13), text) + 18.0).ceil();
+                let bw = w.max(natural).min((limit - x).max(w.min((limit - x0).max(40.0))));
+                let b = Rect::new(x, y + 4.0, bw, 28.0);
                 // Show ASIO panel works while an ASIO driver is open.
                 let waits = label == SHOW_ASIO_PANEL && !s.settings.asio_open;
                 let on = live(label) && !waits;
@@ -2330,20 +2339,19 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 } else if label == UPDATE_SCRIPTS {
                     ui.hit(b, Action::Settings(SAct::Body), NO_SCRIPTS);
                 } else if !on {
-                    ui.off(b, language.text(label));
+                    ui.off(b, text);
                 }
                 if super::lemon(ui) {
                     lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
                 } else {
                     kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
                 }
-                let text = language.text(label);
                 let font = ui.c.fit_font(Font::new(13), text, b.w - 10.0);
                 ui.c.text_center(font, b, if hov { t.glyph } else { t.text }, text);
                 if !on {
                     grey(ui, b);
                 }
-                x += w + 8.0;
+                x += bw + 8.0;
             }
         }
         // A slider declared in `crate::prefs` (General ▸ Display's Smoothing, Input's scrolling speeds): its handle is
@@ -2358,12 +2366,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 ui.c.fill_rrect(chip, 3.0, t.mixer_panel);
                 ui.c.stroke_rrect(chip.inset(0.5), 3.0, 1.0, if hover { t.accent } else { t.button_border });
                 ui.c.fill_circle(chip.x + 11.0, cy, 5.0, kind.displayed_color(palette));
-                ui.c.text_clip(f, chip.x + 21.0, ty, chip.w - 24.0, t.text, label);
+                ui.c.text_clip(f, chip.x + 21.0, ty, chip.w - 24.0, t.text, language.text(label));
             }
             if Kind::ALL.into_iter().any(Kind::has_color) {
                 let reset = Rect::new(x0 + 3.0 * width, cy - 10.0, width - 5.0, 20.0);
                 let hover = ui.hit(reset, Action::Settings(SAct::ResetGridLineColors), "Use the theme’s grid colors");
-                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset colors");
+                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, language.text("Reset colors"));
             }
         }
         Row::EnabledStepColors => {
@@ -2383,7 +2391,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             if overrides.iter().any(Option::is_some) {
                 let reset = Rect::new(x0 + 2.0 * width, cy - 10.0, width - 5.0, 20.0);
                 let hover = ui.hit(reset, Action::Settings(SAct::ResetEnabledStepColors), "Restore the colors derived from the theme");
-                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset colors");
+                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, language.text("Reset colors"));
             }
         }
         Row::ConsoleActivityColors => {
@@ -2400,7 +2408,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             if Surface::ALL.into_iter().any(|surface| surface.custom_color().is_some()) {
                 let reset = Rect::new(x0 + 2.0 * width, cy - 10.0, width - 5.0, 20.0);
                 let hover = ui.hit(reset, Action::Settings(SAct::ResetConsoleActivityColors), "Restore amber console activity indicators");
-                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset colors");
+                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, language.text("Reset colors"));
             }
         }
         Row::BackgroundTints => {
@@ -2425,10 +2433,10 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             ui.c.fill_rrect(chip, 3., t.mixer_panel);
             ui.c.stroke_rrect(chip.inset(0.5), 3., 1., if hover { t.accent } else { t.button_border });
             ui.c.fill_circle(chip.x + 11., cy, 5., s.aero_colors.accent);
-            ui.c.text_clip(f, chip.x + 21., ty, chip.w - 24., t.text, "Accent color");
+            ui.c.text_clip(f, chip.x + 21., ty, chip.w - 24., t.text, language.text("Accent color"));
             let reset = Rect::new(chip.right() + 6., chip.y, 94., chip.h);
             let hover = ui.hit(reset, Action::Settings(SAct::ResetAeroAccent), "Restore the original green accent");
-            ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset to green");
+            ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, language.text("Reset to green"));
         }
         Row::NeonInks | Row::CleanColors => {
             let clean = matches!(row, Row::CleanColors);
@@ -2448,7 +2456,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let reset=Rect::new(x0+labels.len() as f32*width,cy-10.,width-5.,20.);
             let action=if clean {SAct::ResetCleanColors} else {SAct::ResetNeonInks};
             let hover=ui.hit(reset,Action::Settings(action),"Restore the factory colors for this appearance");
-            ui.c.text_center(f,reset,if hover{t.accent}else{t.text},"Reset colors");
+            ui.c.text_center(f,reset,if hover{t.accent}else{t.text},language.text("Reset colors"));
         }
         Row::PlaylistBrightness => {
             let value = s.playlist_brightness();
@@ -2933,7 +2941,7 @@ fn folders(ui: &mut Ui, list: &[(String, &'static str, bool, bool)], b: Rect) {
 fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
     let t = ui.t;
     let f = LABEL;
-    let lw = ui.c.text(f, x0, ty, t.text, "Preferred format");
+    let lw = ui.c.text(f, x0, ty, t.text, crate::prefs::language::Language::current().text("Preferred format"));
     let lemon = super::lemon(ui);
     let mut x = x0 + lw + 12.0;
     let formats = [Prefer::Vst3, Prefer::Clap, Prefer::Vst2, Prefer::AudioUnit];
@@ -3072,8 +3080,9 @@ fn search_field(
     use crate::dialog::text;
     let font = Font::new(13);
     let inner = Rect::new(bounds.x + 6.0, bounds.y, (bounds.w - 12.0).max(0.0), bounds.h);
-    let origin = text::paint(ui, inner, field, focused, font, ui.t.text, ui.t.accent.with_alpha(90), placeholder);
-    text::carets(ui, bounds, field, font, origin, |index| Action::TextCaret(target, index), placeholder);
+    let hint = crate::prefs::language::Language::current().text(placeholder);
+    let origin = text::paint(ui, inner, field, focused, font, ui.t.text, ui.t.accent.with_alpha(90), hint);
+    text::carets(ui, bounds, field, font, origin, |index| Action::TextCaret(target, index), hint);
 }
 
 /// General ▸ Display's PPI ruler from `x` (the page's left margin), centred a little above `cy` (spec:

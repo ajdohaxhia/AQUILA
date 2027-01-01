@@ -602,19 +602,31 @@ pub fn bar_layout(c: &mut os_ui::Canvas, vintage: bool) -> [(f32, f32, f32); 8] 
     let language = Language::current();
     if !language.english() {
         let titles = VINTAGE_TITLES.map(|title| language.text(title));
-        let size = if vintage { 13 } else { BAR_FONT.size };
-        for width in [6, 5, 4, 3] {
-            let font = Font::condensed(size, width);
+        let max_size = if vintage { 13 } else { 15 };
+        // Prefer natural glyph shapes at a slightly smaller size before condensing.
+        for size in (9..=max_size).rev() {
+            let font = Font::new(size);
             let widths = titles.map(|title| c.text_width(font, title).ceil());
-            if widths.iter().sum::<f32>() + 42.0 <= 284.0 || width == 3 {
+            if widths.iter().sum::<f32>() + 35.0 <= 284.0 {
+                let gap = ((284.0 - widths.iter().sum::<f32>()) / 7.0).clamp(5.0, 8.0);
                 let mut x = 8.0;
                 return widths.map(|w| {
                     let start = x;
-                    x += w + 6.0;
-                    (start, start + w, f32::from(width))
+                    x += w + gap;
+                    (start, start + w, f32::from(size))
                 });
             }
         }
+        // Only condense as a last resort when even natural 9 px exceeds the slot.
+        let font = Font::condensed(10, 4);
+        let widths = titles.map(|title| c.text_width(font, title).ceil());
+        let gap = ((284.0 - widths.iter().sum::<f32>()) / 7.0).max(2.0);
+        let mut x = 8.0;
+        return widths.map(|w| {
+            let start = x;
+            x += w + gap;
+            (start, start + w, 0.0)
+        });
     }
 
     if vintage && crate::vintage_skin::available() {
