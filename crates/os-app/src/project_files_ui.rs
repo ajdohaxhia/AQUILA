@@ -253,7 +253,8 @@ mod tests {
         assert_eq!(app.state.tempo(), 111.0);
         app.state.set_tempo(123.0);
         // Later than the "overwritten on" copy the next save makes now.
-        assert_eq!(app.write_backup(at(12, 31, 23, 59)).map(|r| r.is_ok()), Some(true));
+        let later = chrono::Local::now().naive_local() + chrono::Duration::minutes(10);
+        assert_eq!(app.write_backup(later).map(|r| r.is_ok()), Some(true));
         app.state.set_tempo(150.0);
         app.save_to(song.clone());
         app.revert_to_backup();
