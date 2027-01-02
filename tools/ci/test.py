@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-"""Runs every test of the workspace, as CI does.
+"""Runs every test of a CI job: `test.py program` or `test.py aq` (see crates.py); without a word, those of the whole workspace.
 
 A busy runner can make a test with a time limit fall. When no more than three tests fell, each of them runs once more,
 alone: one that falls again is a real failure, one that passes is named in the run's notes. Everything else fails at
@@ -12,7 +12,10 @@ import re
 import subprocess
 import sys
 
-TEST = ["cargo", "test", "--workspace", "--lib", "--bins", "--tests", "--locked", "--no-fail-fast"]
+from crates import arguments
+
+WHICH = arguments(sys.argv[1]) if len(sys.argv) > 1 else ["--workspace"]
+TEST = ["cargo", "test", *WHICH, "--lib", "--bins", "--tests", "--locked", "--no-fail-fast"]
 MOST = 3
 
 

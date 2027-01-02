@@ -67,7 +67,8 @@ jobs:
 
       # Not --all-targets: plugins/lemon-wave/examples/verify_host.rs does not compile and is not shipped.
       - name: Build
-        run: cargo build --workspace --lib --bins --tests --locked
+        shell: bash
+        run: cargo build $("$PYTHON" tools/ci/crates.py program) --lib --bins --tests --locked
 
       # The session (the project, playing, recording, loading, saving) builds without the interface.
       - name: Build the session alone
@@ -96,7 +97,10 @@ jobs:
         run: cargo test --locked -p os-vst2-bridge --test bridge
 
       # The plugin bundles (VST3 + CLAP): the hosting tests load them, and skip without them.
+      # Without the AQ ones, which the job below sees to.
       - name: Bundle plugins
+        env:
+          BUNDLE_WITHOUT: aq-
         run: cargo run -p bundle-plugins --locked
 
       # Every platform's crates: the notices test lists them with an offline `cargo tree --target all`.
@@ -110,7 +114,7 @@ jobs:
       # Every crate reports its own result. Up to three tests that fell, as happens on a slow Mac, run once more alone.
       - name: Test
         shell: bash
-        run: '"$PYTHON" tools/ci/test.py'
+        run: '"$PYTHON" tools/ci/test.py program'
 
       # After the tests, which do not need it: on the Intel runner it takes most of an hour. A release's own workflow
       # bundles the same commit, for both kinds of Mac.
@@ -134,3 +138,49 @@ jobs:
       - name: Test the release scripts
         if: runner.os == 'Linux'
         run: bash tools/package/test.sh
+
+  # The AQ plug-ins, beside the program.
+  aq:
+    name: AQ, ${{ matrix.name }}
+    runs-on: ${{ matrix.name == 'Windows' && 'windows-2022' || matrix.name == 'Linux' && 'ubuntu-24.04' || inputs.mac_runner || 'macos-15-intel' }}
+    env:
+      # The build scripts start Python by this name.
+      PYTHON: ${{ matrix.name == 'Windows' && 'python' || 'python3' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["Windows", "Linux", "macOS"]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # ALSA (audio output and MIDI input). The app loads Wayland, X11 and xkbcommon at run time, but Lemon Sampler built
+      # on its own (the bundle step) links wayland-client through its file dialogs, so that needs the Wayland package.
+      # libclang: the time stretcher's bindings are generated at build time (the Windows image ships LLVM, the macOS one Xcode's).
+      # ALSA/JACK/Wayland for the app; OpenGL and X11 for ML Plasma's native engine (its CLAP target is only
+      # made when OpenGL is found, otherwise CMake reports "No rule to make target 'ml_plasma_clap'").
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config \
+            libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libx11-dev libx11-xcb-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxinerama-dev libxss-dev libxkbcommon-dev libpulse-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Kept after a red test too: the next run starts from what this one compiled.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build
+        shell: bash
+        run: cargo build $("$PYTHON" tools/ci/crates.py aq) --lib --bins --tests --locked
+
+      - name: Test
+        shell: bash
+        run: '"$PYTHON" tools/ci/test.py aq'
+
+      - name: Check them for other programs
+        shell: bash
+        run: cargo check $("$PYTHON" tools/ci/crates.py shells) --locked

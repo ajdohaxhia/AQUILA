@@ -44,7 +44,9 @@ fn main() {
     // A build folder of their own: Lemon Studio links some plugins with their `linked` feature, and a plugin library's
     // file names carry no hash, so the app's build and this one would each overwrite the other's and rebuild every time.
     let build = target.join("plugins");
-    for (pkg, stem, name) in PLUGINS {
+    // Those whose names begin so are left out.
+    let without = std::env::var("BUNDLE_WITHOUT").ok().filter(|w| !w.is_empty());
+    for (pkg, stem, name) in PLUGINS.iter().filter(|p| without.as_deref().is_none_or(|w| !p.0.starts_with(w))) {
         let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
             .args(["build", "--release", "--lib", "-p", pkg])
             .current_dir(&root)
