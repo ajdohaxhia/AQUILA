@@ -271,14 +271,15 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, arc: Color, caption: &str) {
     } else {
         lemon::dial(ui.c, cx, cy, 19.0, 2.8, ui.m.norm(id), bipolar, arc, st);
     }
-    if ui.c.fl_aero {
+    // A page that names its knobs and their values itself asks for no caption.
+    if !caption.is_empty() && ui.c.fl_aero {
         let color=os_theme::fl_aero::INK;
         ui.centred(HEAD,cx,cy+25.,color,caption);
         let value=ui.m.text(id);
         let mut f=Font::new(10);
         if ui.c.text_width(f,&value)>50. {f=Font::new(9);}
         if ui.c.text_width(f,&value)<=50. {ui.centred(f,cx,cy+36.,color,&value);}
-    } else {
+    } else if !caption.is_empty() {
         inst::caption(ui.c, ui.t, cx, cy + 26.0, caption, false);
     }
     ui.hit(hr, target);

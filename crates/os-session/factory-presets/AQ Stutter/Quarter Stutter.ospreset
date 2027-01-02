@@ -1,0 +1,3 @@
+OSPRESET 1
+plugin=AQ Stutter	id=clap:com.aquila.studio.aq-stutter	format=clap	body=params
+Output = 90

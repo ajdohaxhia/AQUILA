@@ -171,6 +171,9 @@ pub struct Options {
     /// FL and Lemon Studio play every frame, the Info frame as 1152 frames of silence (audio/sampler.md), so off is
     /// a file that sits earlier in a DAW and on is one that plays seamlessly elsewhere.
     pub mp3_gapless: bool,
+    /// The song slowed with reverb, and sped up, as files of their own (`crate::speed_versions`).
+    pub slowed: bool,
+    pub sped: bool,
 }
 
 impl Default for Options {
@@ -199,12 +202,14 @@ impl Default for Options {
             tempo: false,
             reveal: false,
             mp3_gapless: true,
+            slowed: false,
+            sped: false,
         }
     }
 }
 
 /// The settings.txt keys of the switches, in `Options::flags` order.
-const FLAG_KEYS: [&str; 13] = [
+const FLAG_KEYS: [&str; 15] = [
     "export_dither",
     "export_hq",
     "export_split",
@@ -218,11 +223,13 @@ const FLAG_KEYS: [&str; 13] = [
     "export_reveal",
     "export_mp3_gapless",
     "export_playlist_solo",
+    "export_slowed",
+    "export_sped",
 ];
 
 impl Options {
     /// The switches, in `FLAG_KEYS` order.
-    fn flags(&mut self) -> [&mut bool; 13] {
+    fn flags(&mut self) -> [&mut bool; 15] {
         [
             &mut self.dither,
             &mut self.hq,
@@ -237,6 +244,8 @@ impl Options {
             &mut self.reveal,
             &mut self.mp3_gapless,
             &mut self.playlist_solo,
+            &mut self.slowed,
+            &mut self.sped,
         ]
     }
 
@@ -382,7 +391,7 @@ impl Job {
     /// The files `write` makes, the split tracks' stems aside: the formats ticked, or each mixer track's (`tracks`).
     pub fn targets(&self) -> Vec<PathBuf> {
         let stems: Vec<String> = match self.tracks.len() {
-            0 => vec![self.name.clone()],
+            0 => std::iter::once(self.name.clone()).chain(self.versions().map(|v| self.version(v))).collect(),
             _ => (0..self.tracks.len()).map(|k| self.stem(k)).collect(),
         };
         stems
@@ -434,6 +443,14 @@ impl Job {
             stems: Vec::new(),
         }
     }
+
+    /// The other versions of the whole song it makes: none for a clip, regions or single tracks.
+    fn versions(&self) -> impl Iterator<Item = crate::speed_versions::Version> {
+        let whole = self.tracks.is_empty() && self.regions.is_empty() && self.playlist_solos.is_empty() && self.immersive.is_none();
+        crate::speed_versions::wanted(&self.options).filter(move |_| whole)
+    }
+
+    fn version(&self, v: crate::speed_versions::Version) -> String { format!("{} ({})", self.name, v.name) }
 
     /// The mix's file of format `f`.
     pub fn file(&self, f: usize) -> PathBuf {
@@ -570,6 +587,16 @@ pub fn write_cancellable(job: &Job, rate:u32, mix:Vec<f32>, tracks:Vec<Vec<f32>>
         encode(job, f, &path, &mix, out_rate, &meta,cancel)?;
         written.push(path);
     }
+    for v in job.versions() {
+        let audio = crate::speed_versions::make(&mix, usize::from(o.channel_count()), out_rate, v, o.points, cancel)?;
+        // Markers and loops lie elsewhere there, and the tempo is another.
+        let meta = Meta { tempo: (meta.tempo.0 * v.speed, meta.tempo.1), ..Meta::default() };
+        for f in o.ticked() {
+            let path = job.folder.join(format!("{}.{}", job.version(v), EXTENSIONS[f]));
+            encode(job, f, &path, &audio, out_rate, &meta, cancel)?;
+            written.push(path);
+        }
+    }
     if o.split && job.stem_formats().next().is_some() {
         let dir = job.stems_folder();
         let mut made = false;
@@ -667,7 +694,7 @@ pub fn tail(mut audio: Vec<f32>, song: usize, t: Tail) -> Vec<f32> {
 pub fn resample(audio:&[f32],ch:usize,from:u32,to:u32,points:u32)->Vec<f32> {
     resample_cancellable(audio,ch,from,to,points,None).expect("uncancelled resampling")
 }
-fn resample_cancellable(audio:&[f32],ch:usize,from:u32,to:u32,points:u32,cancel:Cancel<'_>)->Result<Vec<f32>,String> {
+pub(crate) fn resample_cancellable(audio:&[f32],ch:usize,from:u32,to:u32,points:u32,cancel:Cancel<'_>)->Result<Vec<f32>,String> {
     checkpoint(cancel)?;
     let n = audio.len() / ch;
     if n == 0 || from == to {

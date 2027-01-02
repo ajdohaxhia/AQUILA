@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+Cutoff = 248
+Resonance = 97
+Space = 40
+Osc A = 0
+Osc B = 0
+Noise = 90
+Noise Color = 100
+Filter = 2
+Key Track = 100
+Attack 1 = 246
+Release 1 = 316
+Cutoff from = 0
+Level = 270

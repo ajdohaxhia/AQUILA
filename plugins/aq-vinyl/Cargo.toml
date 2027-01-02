@@ -1,0 +1,13 @@
+[package]
+name = "aq-vinyl"
+description = "AQ Vinyl: Turntable texture with dust, crackle and pops, warp wow, RIAA tilt, mono bass and optional motor rumble."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

@@ -1,0 +1,18 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+Shape A = 0
+Cutoff = 523
+Space = 52
+Shape B = 0
+Tune B = 31
+Fine B = 81
+Osc A = 90
+Osc B = 0
+Decay 1 = 498
+Sustain 1 = 0
+Release 1 = 476
+Pitch A from = 10
+Cutoff from = 0
+To Pitch A = 172
+Room Size = 538
+Level = 166

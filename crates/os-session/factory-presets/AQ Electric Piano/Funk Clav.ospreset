@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Electric Piano	id=clap:com.aquila.studio.aq-electric-piano	format=clap	body=params
+Model = 2
+Tone = 110
+Bell = 62
+Drive = 16
+Hammer = 70
+Damper = 90
+Speaker = 20
+Space = 6
+Level = 186

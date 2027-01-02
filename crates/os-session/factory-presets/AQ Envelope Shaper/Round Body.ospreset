@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Envelope Shaper	id=clap:com.aquila.studio.aq-envelope-shaper	format=clap	body=params
+Low Attack = 130
+Low Sustain = 140
+Mid Attack = 130
+Mid Sustain = 150
+High Sustain = 130
+Low / Mid = 243
+Mid / High = 373

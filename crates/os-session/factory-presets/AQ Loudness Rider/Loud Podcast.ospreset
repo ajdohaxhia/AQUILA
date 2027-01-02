@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Loudness Rider	id=clap:com.aquila.studio.aq-loudness-rider	format=clap	body=params
+Target = 320
+Ride = 100
+Limit = 160
+Attack = 300
+Release = 259

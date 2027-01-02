@@ -356,15 +356,16 @@ pub(super) fn routes(
     }
     // Reserve all explicit destinations before allocating otherwise empty inserts.
     let reserved = out;
-    let mut free = crate::bounce_route::available_inserts(s)
-        .filter(|id| !reserved.contains(&Some(*id)) && allowed.contains(id));
+    let inserts = crate::mixer::inserts(s);
+    let mut free = crate::bounce_route::free_or_new(s)
+        .filter(|id| !reserved.contains(&Some(*id)) && (*id > inserts || allowed.contains(id)));
     for (role, route) in out.iter_mut().enumerate() {
         if mask & (1 << role) != 0
             && route.is_none()
             && !playlist_player(&s.project, role).is_some_and(|c| !c.no_parts)
         {
             *route = Some(free.next().ok_or(
-                "Choose mixer destinations in Custom band or free an insert for each new player.",
+                "The mixer has no room for another player.",
             )?);
         }
     }

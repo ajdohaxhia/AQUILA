@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Expander	id=clap:com.aquila.studio.aq-expander	format=clap	body=params
+Mode = 1
+Threshold = 440
+Up Ratio = 25
+Attack = 268
+Release = 334
+Steady = 20

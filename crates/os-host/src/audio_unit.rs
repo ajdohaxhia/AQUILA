@@ -345,6 +345,7 @@ impl Instrument for Unit {
     }
     fn set_split_outputs(&mut self,split:bool){self.aux.split=split;}
     fn extra_outputs(&self)->usize{self.aux.count()}
+    fn silent_extra_outputs(&self) -> u64 { self.aux.silent_mask() }
     fn extra_output(&mut self,port:usize,l:&mut[f32],r:&mut[f32])->bool{self.aux.read(port,l,r)}
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
         if key < 128 {

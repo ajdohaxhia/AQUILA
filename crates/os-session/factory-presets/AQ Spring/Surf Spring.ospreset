@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Spring	id=clap:com.aquila.studio.aq-spring	format=clap	body=params
+Decay = 322
+Drip = 50
+High Cut = 416
+Mix = 20
+Output = 125

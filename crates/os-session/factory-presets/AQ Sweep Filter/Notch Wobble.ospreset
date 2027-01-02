@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Sweep Filter	id=clap:com.aquila.studio.aq-sweep-filter	format=clap	body=params
+Mode = 4
+Cutoff = 329
+Resonance = 60
+Sweep = 50
+Sync = 2
+Env = 0
+Drive = 0
+Output = 140

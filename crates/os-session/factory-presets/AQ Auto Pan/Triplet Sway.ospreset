@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Auto Pan	id=clap:com.aquila.studio.aq-auto-pan	format=clap	body=params
+Rate = 59
+Sync = 4
+Depth = 80
+Offset = 35

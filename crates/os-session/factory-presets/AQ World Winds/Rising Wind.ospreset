@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ World Winds	id=clap:com.aquila.studio.aq-world-winds	format=clap	body=params
+Breath = 70
+Swell = 90
+Space = 70
+Players = 2
+Release = 431
+Swell Time = 466
+Room Size = 589
+Level = 212

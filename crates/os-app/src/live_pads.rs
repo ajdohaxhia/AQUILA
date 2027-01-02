@@ -27,6 +27,8 @@ pub enum PadAct {
     Release(usize),
     StopAll,
     Add,
+    /// A backing track for the song that is played.
+    Backing,
     Start,
     Stop,
 }
@@ -35,6 +37,8 @@ enum Request {
     Assign(usize),
     Append,
     Song(usize),
+    /// The backing of a song, to be there when it is asked for.
+    Ready,
 }
 struct Decode(Request, PathBuf, mpsc::Receiver<Result<Arc<Sample>, String>>);
 #[derive(Default)]
@@ -44,6 +48,7 @@ pub struct Pads {
     held: Option<usize>,
     status: [Arc<AtomicU8>; BACKING + 1],
     title: Option<String>,
+    ready: Option<(PathBuf, Arc<Sample>)>,
 }
 impl Pads {
     pub fn busy(&self) -> bool {
@@ -83,6 +88,12 @@ fn decode(path: &std::path::Path) -> Result<Arc<Sample>, String> {
 }
 
 pub fn load(app: &mut App, slot: Option<usize>, path: PathBuf) {
+    if slot == Some(BACKING) {
+        let live = &mut app.state.live;
+        let Some(song) = live.setlist.songs.get_mut(live.current) else { return };
+        song.backing_track = Some(path.to_string_lossy().into_owned());
+        return request(app, Request::Ready, path);
+    }
     if slot.is_some_and(|i| i >= BACKING) {
         return;
     }
@@ -95,12 +106,24 @@ pub fn invalidate_setlist(app: &mut App) {
     }
 }
 
+/// The backing of a song is read ahead, so that it begins at once when it is asked for. Nothing is heard of it until then.
+pub(crate) fn prepare(app: &mut App, index: usize) {
+    let Some(file) = app.state.live.setlist.songs.get(index).and_then(|s| s.backing_track.as_ref()).map(PathBuf::from) else { return };
+    if app.pads.loading.is_none() && app.pads.ready.as_ref().is_none_or(|r| r.0 != file) { request(app, Request::Ready, file); }
+}
+
+/// Starts the backing of a song.
 pub fn song(app: &mut App, index: usize) {
     let Some(path) = app.state.live.setlist.songs.get(index).and_then(|s| s.backing_track.as_ref()) else {
         app.state.live.message = "No backing file for this song".into();
         return;
     };
     let file = PathBuf::from(path);
+    if crate::journey::on() { crate::story::live_song(index); }
+    if let Some(sample) = app.pads.ready.as_ref().filter(|r| r.0 == file).map(|r| r.1.clone()) {
+        if let Err(e) = finish(app, Request::Song(index), file, sample) { app.state.live.message = e; }
+        return;
+    }
     request(app, Request::Song(index), file);
 }
 
@@ -136,6 +159,7 @@ fn finish(app: &mut App, what: Request, path: PathBuf, sample: Arc<Sample>) -> R
                 ..Default::default()
             });
         }
+        Request::Ready => app.pads.ready = Some((path, sample)),
         Request::Song(i) => {
             let r = &app.state.live;
             if r.setlist.songs.get(i).and_then(|s| s.backing_track.as_deref()) != Some(file.as_str()) {
@@ -143,8 +167,7 @@ fn finish(app: &mut App, what: Request, path: PathBuf, sample: Arc<Sample>) -> R
             }
             trigger(app, BACKING, sample, 0, TriggerMode::OneShot)?;
             app.pads.title = Some(name);
-            app.state.live.current = i;
-            app.state.live.lyric_line = 0;
+            if app.state.live.current != i { (app.state.live.current, app.state.live.sound, app.state.live.lyric_line) = (i, 0, 0); }
         }
     }
     Ok(())
@@ -162,6 +185,8 @@ pub fn tick(app: &mut App) {
         app.state.live.message = result.and_then(|sample| finish(app, what, path, sample)).err().unwrap_or_default();
         app.invalidate();
     }
+    let lit = (0..BACKING).filter(|k| app.pads.status[*k].load(Ordering::Acquire) == STATE_PLAYING).fold(0u32, |v, k| v | 1 << k);
+    if app.state.live.lit != lit { app.state.live.lit = lit; app.invalidate(); }
     // A transport request is not evidence of playback. Only the engine moves this state.
     // Retain the previous title while the command is still pending in the transport queue.
     let flag = &app.pads.status[BACKING];
@@ -196,9 +221,9 @@ fn run(app: &mut App, a: PadAct) -> Result<(), String> {
         r.message.clear();
     }
     match a {
-        PadAct::Assign | PadAct::Add => {
+        PadAct::Assign | PadAct::Add | PadAct::Backing => {
             use crate::filedlg::{FileDlg, Mode};
-            let slot = (a == PadAct::Assign).then_some(i);
+            let slot = match a { PadAct::Assign => Some(i), PadAct::Backing => Some(BACKING), _ => None };
             let dlg = FileDlg::new(Mode::Open, "Choose audio", "live", crate::dialog::Then::LiveFile(slot))
                 .filter("WAV audio", &["wav"]);
             app.file_dialog(dlg);
@@ -293,6 +318,31 @@ mod tests {
         e.live_pad(Command::Stop(0));
         e.process(&mut block);
         assert!(block[960..].iter().all(|v|v.abs()<1e-6));
+    }
+
+    /// Going to a song says nothing aloud: its backing is read, and waits for its button.
+    #[test]
+    fn the_backing_of_the_next_song_gets_ready_and_waits() {
+        let mut app = App::new(None);
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("base.wav");
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 8000, &[0.3, -0.5, 0.2, 0.4]).unwrap();
+        let songs = &mut app.state.live.setlist.songs;
+        *songs = vec![Song { title: "One".into(), ..Default::default() }, Song { title: "Two".into(), backing_track: Some(path.display().to_string()), ..Default::default() }];
+        crate::live::act(&mut app, crate::live::LAct::Next);
+        assert_eq!(app.state.live.current, 1);
+        let until = |app: &mut App| while app.pads.loading.is_some() { tick(app); thread::yield_now() };
+        until(&mut app);
+        assert!(app.pads.ready.as_ref().is_some_and(|r| r.0 == path) && app.pads.title.is_none(), "{}", app.state.live.message);
+        // Its button finds it ready: nothing is read again.
+        act(&mut app, PadAct::Start);
+        assert!(app.pads.loading.is_none() && app.pads.title.as_deref() == Some("base"), "{}", app.state.live.message);
+        // Another one for the same song takes its place.
+        let other = dir.path().join("altra.wav");
+        std::fs::copy(&path, &other).unwrap();
+        load(&mut app, Some(BACKING), other.clone());
+        until(&mut app);
+        assert!(app.state.live.setlist.songs[1].backing_track == Some(other.display().to_string()) && app.pads.ready.as_ref().is_some_and(|r| r.0 == other));
     }
 
     #[test]

@@ -9,6 +9,8 @@ mod project_state;
 mod engine {
     pub mod echo_detect;
     pub mod fx;
+    pub mod folder_kit;
+    pub mod stock_kits;
     pub mod kit;
     pub mod master_bus;
     pub mod sampler;
@@ -46,6 +48,7 @@ mod util {
 }
 
 pub use util::audio_file::set_live_resampling_points;
+pub use engine::stock_kits::{heard as kit_sounds, names as kit_names};
 
 pub const NAME: &str = "ML Drums";
 pub const ID: &str = "com.aquila.studio.ml-drums";

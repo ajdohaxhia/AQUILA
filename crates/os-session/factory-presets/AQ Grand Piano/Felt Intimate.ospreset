@@ -1,0 +1,22 @@
+OSPRESET 1
+plugin=AQ Grand Piano	id=clap:com.aquila.studio.aq-grand-piano	format=clap	body=params
+Tone = 70
+Attack = 299
+Release = 351
+Space = 40
+Motion = 20
+Width = 55
+Hammer = 22
+Felt = 82
+Lid = 0
+Strings = 55
+Resonance = 60
+Pedal = 65
+Velocity = 0
+Stretch = 14
+Room = 30
+Damper = 58
+Noise = 22
+Output = 150
+Reverb = 32
+Comp = 18

@@ -12,10 +12,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The stable icon and the nightly builds' one, both drawn by tools/logo/aquila.py.
 for channel in "" -nightly; do
-    source="$assets/logo/macos-icon$channel.png"
     iconset="$work/lemonstudio$channel.iconset"
     mkdir "$iconset"
     for points in 16 32 128 256 512; do
+        # The small sizes have a drawing of their own: a thinner rim, a larger mark.
+        source="$assets/logo/macos-icon$channel.png"
+        [ "$points" -gt 32 ] || source="$assets/logo/macos-icon$channel-small.png"
         sips -z "$points" "$points" "$source" --out "$iconset/icon_${points}x${points}.png" >/dev/null
         pixels=$((points * 2))
         sips -z "$pixels" "$pixels" "$source" --out "$iconset/icon_${points}x${points}@2x.png" >/dev/null

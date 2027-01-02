@@ -3058,6 +3058,58 @@ fn clip_players_follow_recording_without_opening_and_reopen_for_edits() {
     assert!(render(&file, &dir.join("quick.wav"), 12.) > 0.001);
 }
 
+/// A song without a free mixer insert, such as one started without tracks: every new player gets one of its own, and one
+/// step back takes it all away again (GitHub #8).
+#[test]
+fn players_get_their_own_mixer_insert_when_none_is_free() {
+    let dir = output();
+    let wav = dir.join("guitar-no-inserts.wav");
+    guitar(&wav);
+    for (from_clip, mask) in [(true, 8u8), (true, 31), (false, 8)] {
+        let mut a = app();
+        a.start_no_tracks();
+        a.set_design(os_theme::design::Design::Lemon, false);
+        let insert = crate::new_tracks::record_track(&mut a, Some("Guitar")).unwrap();
+        pl::import_audio_clip(&mut a.state, wav.to_str().unwrap(), 0, 0).unwrap();
+        assert_eq!(crate::bounce_route::available_inserts(&a.state).count(), 0);
+        let (before, steps, selected) = (a.state.project.clone(), a.state.history.len(), a.state.selected_mixer);
+        if from_clip {
+            pl::run(&mut a, pl::Cmd::ArrangerFromClip(0, mask));
+            finish_quick(&mut a);
+        } else {
+            pl::run(&mut a, pl::Cmd::Arranger(0, mask));
+            assert!(!a.state.dialogs.is_empty(), "the track menu opens the Arranger");
+            finish_guide(&mut a);
+            command(&mut a, Hit::Apply);
+        }
+        let players = mask.count_ones() as usize;
+        let what = format!("clip {from_clip}, players {mask:05b}: {:?}", a.state.message);
+        assert_eq!(a.state.history.len(), steps + 1, "{what}");
+        let new: Vec<_> = a.state.project.channels[before.channels.len()..].to_vec();
+        assert_eq!(new.len(), players, "{what}");
+        let routes: std::collections::BTreeSet<_> = new.iter().map(|c| c.mixer_track).collect();
+        assert_eq!(routes.len(), players, "an insert for each: {what}");
+        assert!(!routes.contains(&insert) && routes.iter().all(|&n| n > 0 && n <= crate::mixer::inserts(&a.state)), "{routes:?} {what}");
+        assert_eq!(crate::mixer::inserts(&a.state), insert + players as u16, "no insert more than needed: {what}");
+        assert!(a.state.project.mixer.iter().enumerate().all(|(i, m)| usize::from(m.index) == i));
+        assert_eq!(a.state.selected_mixer, selected);
+        let rows: std::collections::BTreeSet<_> = pl::clips(&a.state).iter().map(|c| c.track).collect();
+        assert_eq!(rows.len(), 1 + players, "{what}");
+        assert!(rows.iter().all(|&r| r < pl::track_count(&a.state)), "the new tracks are seen");
+        if from_clip {
+            let file = dir.join(format!("no-inserts-{mask}.lmn"));
+            a.save_to(file.clone());
+            assert!(render(&file, &dir.join("no-inserts.wav"), 6.) > 0.001);
+        }
+        history::undo(&mut a.state).unwrap();
+        assert_eq!(a.state.project.mixer, before.mixer, "one step back: {what}");
+        assert_eq!((a.state.project.channels.len(), pl::clips(&a.state).len()), (before.channels.len(), 1));
+        history::redo(&mut a.state).unwrap();
+        assert_eq!(crate::mixer::inserts(&a.state), insert + players as u16);
+        assert_eq!(a.state.project.channels[before.channels.len()..].iter().map(|c| c.mixer_track).collect::<std::collections::BTreeSet<_>>(), routes);
+    }
+}
+
 #[test]
 fn single_drummer_matches_one_groove_across_long_guitar_take() {
     let mut a = app();

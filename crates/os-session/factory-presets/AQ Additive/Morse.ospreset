@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Additive	id=clap:com.aquila.studio.aq-additive	format=clap	body=params
+Morph = 0
+Space = 20
+From = 2
+Cutoff = 425
+Attack = 77
+Sustain = 90
+Release = 249
+Morph Drift = 100
+Drift Rate = 149
+Echo = 26
+Echo Time = 0
+Level = 171

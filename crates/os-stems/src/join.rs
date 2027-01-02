@@ -4,7 +4,7 @@
 
 //! Cutting a clip into the segments the network hears and joining its answers, as Demucs' `apply_model` does.
 
-/// The frames the network hears at a time: 7.8 seconds.
+/// The frames HTDemucs hears at a time: 7.8 seconds.
 pub const SEGMENT: usize = 343_980;
 /// From the start of one segment to the next. The rest of a segment, a quarter, overlaps the next one.
 pub const STRIDE: usize = SEGMENT / 4 * 3;
@@ -19,12 +19,17 @@ pub(crate) struct Segment {
     pub lead: usize,
     /// How many of its frames no later segment changes.
     pub done: usize,
+    /// The frames that the network hears in all.
+    pub whole: usize,
 }
 
-pub(crate) fn segments(frames: usize) -> impl ExactSizeIterator<Item = Segment> {
-    (0..frames).step_by(STRIDE).map(move |first| {
-        let len = SEGMENT.min(frames - first);
-        Segment { first, len, lead: (SEGMENT - len) / 2, done: STRIDE.min(len) }
+/// From the start of one segment to the next, for a network that hears `whole` frames.
+fn stride(whole: usize) -> usize { whole / 4 * 3 }
+
+pub(crate) fn segments(frames: usize, whole: usize) -> impl ExactSizeIterator<Item = Segment> {
+    (0..frames).step_by(stride(whole)).map(move |first| {
+        let len = whole.min(frames - first);
+        Segment { first, len, lead: (whole - len) / 2, done: stride(whole).min(len), whole }
     })
 }
 
@@ -37,18 +42,18 @@ pub(crate) struct Join {
 }
 
 impl Join {
-    /// Joins `answer` (`SEGMENT` frames for each channel, channel after channel) to what came before, and puts the
+    /// Joins `answer` (`segment.whole` frames for each channel, channel after channel) to what came before, and puts the
     /// frames that are now final in `done`, channel after channel.
     pub fn add(&mut self, segment: Segment, answer: &[f32], done: &mut Vec<f32>) {
-        let channels = answer.len() / SEGMENT;
+        let channels = answer.len() / segment.whole;
         let overlap = self.tail.len() / channels;
         let mut tail = Vec::with_capacity(channels * (segment.len - segment.done));
         done.clear();
-        for (channel, heard) in answer.chunks_exact(SEGMENT).enumerate() {
+        for (channel, heard) in answer.chunks_exact(segment.whole).enumerate() {
             let heard = &heard[segment.lead..][..segment.len];
             let before = &self.tail[channel * overlap..][..overlap];
             done.extend(before.iter().zip(heard).enumerate().map(|(n, (&old, &new))| {
-                let fade = (n + 1) as f32 / (SEGMENT - STRIDE + 1) as f32;
+                let fade = (n + 1) as f32 / (segment.whole - stride(segment.whole) + 1) as f32;
                 old + (new - old) * fade
             }));
             done.extend_from_slice(&heard[overlap..segment.done]);
@@ -91,7 +96,7 @@ mod tests {
             let mut join = Join::default();
             let mut done = Vec::new();
             let mut joined = vec![Vec::new(); 2];
-            for (n, segment) in segments(frames).enumerate() {
+            for (n, segment) in segments(frames, SEGMENT).enumerate() {
                 let heard: Vec<f32> = (0..2).flat_map(|c| (0..SEGMENT).map(move |i| answer(c, n, i))).collect();
                 join.add(segment, &heard, &mut done);
                 for (all, part) in joined.iter_mut().zip(done.chunks_exact(segment.done)) {

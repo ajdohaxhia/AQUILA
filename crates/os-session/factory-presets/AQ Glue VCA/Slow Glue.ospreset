@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Glue VCA	id=clap:com.aquila.studio.aq-glue-vca	format=clap	body=params
+Threshold = 240
+Ratio = 15
+Attack = 5
+Release = 4
+Makeup = 20

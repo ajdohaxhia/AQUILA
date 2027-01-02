@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Tube Comp	id=clap:com.aquila.studio.aq-tube-comp	format=clap	body=params
+Threshold = 200
+Ratio = 15
+Attack = 450
+Release = 431
+Makeup = 35

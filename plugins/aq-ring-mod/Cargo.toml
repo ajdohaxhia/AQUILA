@@ -1,0 +1,13 @@
+[package]
+name = "aq-ring-mod"
+description = "AQ Ring Mod: Ring modulator with carrier and sidechain options, MIDI pitch-follow, waveform morph and stereo offset."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

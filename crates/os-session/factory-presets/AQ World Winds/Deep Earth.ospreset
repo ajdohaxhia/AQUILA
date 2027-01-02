@@ -1,0 +1,13 @@
+OSPRESET 1
+plugin=AQ World Winds	id=clap:com.aquila.studio.aq-world-winds	format=clap	body=params
+Instrument = 9
+Flutter = 34
+Space = 64
+Players = 1
+Spread = 80
+Human = 60
+Bright = 66
+Attack = 296
+Release = 464
+Room Size = 577
+Level = 147

@@ -327,6 +327,8 @@ pub enum Cmd {
     Press(Box<crate::app::Action>),
     StripSilence(usize),
     TransientSlice(usize),
+    /// The drums that somebody said into the microphone.
+    Beatbox(usize),
     DistributeSlices(usize),
     MixPrep(usize),
     Warp(usize),
@@ -408,6 +410,11 @@ pub enum Cmd {
     SelectMuted,
     SelectSource,
     SelectTime,
+    /// A line that turns a loop into a song.
+    Energy,
+    HowItWas,
+    WhatNow,
+    HowMade,
     ZoomIn,
     ZoomOut,
     ZoomAll,
@@ -914,6 +921,8 @@ pub struct Wave {
     pub per: usize,
     pub source_peak: f32,
     pub peaks: Vec<(f32, f32)>,
+    /// The same peaks, eight by eight, and again: a long stretch is read in a few steps.
+    pub(crate) levels: Vec<Vec<(f32, f32)>>,
 }
 
 impl Wave {
@@ -930,7 +939,41 @@ impl Wave {
                 })
             })
             .collect();
-        Self { fine: RefCell::new(None), rate: sample.rate, frames: sample.frames(), per, source_peak, peaks }
+        Self::with_peaks(sample.rate, sample.frames(), per, source_peak, peaks)
+    }
+
+    pub(crate) fn with_peaks(rate: u32, frames: usize, per: usize, source_peak: f32, peaks: Vec<(f32,f32)>) -> Self {
+        let mut levels: Vec<Vec<(f32,f32)>> = Vec::new();
+        loop {
+            let prev = levels.last().unwrap_or(&peaks);
+            if prev.len() < 16 { break; }
+            let next = prev.chunks(8).map(|p| Self::reduce(p, (f32::MAX, f32::MIN))).collect();
+            levels.push(next);
+        }
+        Self { fine: RefCell::new(None), rate, frames, per, source_peak, peaks, levels }
+    }
+
+    #[inline]
+    fn reduce(peaks: &[(f32,f32)], start: (f32,f32)) -> (f32,f32) {
+        peaks.iter().fold(start, |(lo, hi), &(l,h)| (lo.min(l), hi.max(h)))
+    }
+
+    /// Exact min/max over the half-open interval of base bins. Fold the
+    /// unaligned edges here and jump eight bins at a time for the interior.
+    #[inline]
+    pub(crate) fn peak_range(&self, mut a: usize, mut b: usize) -> (f32,f32) {
+        let mut level = &self.peaks;
+        let mut extremes = (f32::MAX, f32::MIN);
+        for next in &self.levels {
+            if b - a < 16 { break; }
+            let (left, right) = (a.div_ceil(8), b / 8);
+            extremes = Self::reduce(&level[a..left * 8], extremes);
+            extremes = Self::reduce(&level[right * 8..b], extremes);
+            a = left;
+            b = right;
+            level = next;
+        }
+        Self::reduce(&level[a..b], extremes)
     }
 
     pub fn secs(&self) -> f64 {
@@ -1065,6 +1108,8 @@ pub struct PlaylistState {
     pub hover_clip: Option<usize>,
     /// The audio clip handle under the mouse (drawn highlighted).
     pub hover_handle: Option<Handle>,
+    /// The pointer is on the menu button of `hover_clip`.
+    pub hover_menu: bool,
     /// Where the arrangement name sits in the title bar (its rename box opens there).
     pub arr_anchor: (f32, f32),
     /// Stretch mode (Shift+M, §9b): resizing an audio clip stretches it; while a resize runs, how many beats each
@@ -1280,6 +1325,7 @@ impl Default for PlaylistState {
             zoom_back: None,
             hover_clip: None,
             hover_handle: None,
+            hover_menu: false,
             arr_anchor: (300.0, 90.0),
             stretch: false,
             stretch_base: Vec::new(),
@@ -1387,6 +1433,21 @@ pub struct Rows {
     pub can_add: bool,
     /// What a row leaves free under its clips.
     gap: f32,
+}
+
+/// The Playlist stays on its tracks when its window grows or tracks go. Otherwise it would stand scrolled past them,
+/// with no scroll bar to come back by. Returns whether it moved.
+pub(crate) fn keep_rows_in_view(s: &mut State) -> bool {
+    let own = crate::app::Win::Playlist;
+    let here = s.native_view.map_or_else(
+        || s.shown(own) && !s.native_detached.contains(&own) && !s.is_detached(own),
+        |view| view == own);
+    if !here || s.playlist_scroll.1 <= 0.0 { return false; }
+    let Some(grid) = crate::views::playlist::grid_of(s) else { return false };
+    let end = (Rows::new(s).scroll_height() - grid.h).max(0.0);
+    let past = s.playlist_scroll.1 > end;
+    if past { s.playlist_scroll.1 = end; }
+    past
 }
 
 /// Include content created by all placement paths, even before a live take becomes a clip.
@@ -2328,7 +2389,7 @@ fn audio_ticks(s: &State, ch: &os_model::Channel) -> f64 {
 
 /// Seconds the channel's sample lasts (0 while its waveform is not loaded).
 fn sample_secs(s: &State, ch: &os_model::Channel) -> f64 {
-    ch.sample_path.as_deref().and_then(|p| s.playlist.wave(p)).map_or(0.0, |w| w.secs())
+    ch.sample_path.as_deref().and_then(|p| s.playlist.audio_duration(p)).unwrap_or(0.0)
 }
 
 /// Seconds per tick at the project tempo (the ticks run at `Project::tick_tempo`).
@@ -3203,7 +3264,8 @@ fn split_at(s: &mut State, i: usize, tick: u32) -> usize {
     n - 1
 }
 
-fn split_placements(s: &State, c: &Clip, tick: u32) -> (Clip, Clip) {
+/// A clip as two, cut at a moment inside it.
+pub(crate) fn split_placements(s: &State, c: &Clip, tick: u32) -> (Clip, Clip) {
     let (w0, w1) = play_window_for(s, c);
     let left_len = tick - c.position;
     let cut = clip_to_src(s, c, f64::from(left_len));
@@ -5307,6 +5369,10 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sub(
             "Tools",
             vec![
+                PItem::new(crate::what_now::LABEL, Cmd::WhatNow),
+                PItem::new(crate::energy::LABEL, Cmd::Energy),
+                PItem::new(crate::how_made::LABEL, Cmd::HowMade),
+                PItem::new(crate::how_it_was::LABEL, Cmd::HowItWas),
                 PItem::new("Consolidate arranger selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
                 PItem::new("Export all arranger tracks", Cmd::ExportTracks),
                 PItem::new("Quick quantize start times", Cmd::QuantizeStarts),
@@ -5635,6 +5701,7 @@ pub(crate) fn clip_menu_items(
         if crate::workspace_visibility::shown(transients::SLICE_VISIBILITY) {
             time.push(PItem::new("Slice at transients…", Cmd::TransientSlice(i)));
         }
+        time.push(PItem::new(crate::mouth::LABEL, Cmd::Beatbox(i)));
         // Keep quick fit at the top and use the submenu for detailed timing edits.
         let quick_fit = time.remove(1);
         let mut items = vec![
@@ -5970,6 +6037,12 @@ pub(crate) fn default_track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::new("Insert track above", Cmd::TrackInsert(t)),
         PItem::sub("Track mode", crate::track_links::mode_items(s, t, |m| Cmd::TrackMode(t, m))),
         PItem::sub("Mixer routing", crate::send_to_mixer::items(crate::send_to_mixer::Of::Track(t))),
+    ]);
+    if let Some(n) = crate::better::strip(s, t) {
+        items.push(PItem::new(crate::better::LABEL, Cmd::Mixer(crate::mixer::MCmd::Better(n))));
+        if n != 0 { items.push(PItem::new(crate::mix_lens::LABEL, Cmd::Mixer(crate::mixer::MCmd::Clash(n)))); }
+    }
+    items.extend([
         PItem::sep(),
         PItem::new("Mute", Cmd::TrackMute(t)).mark(Mark::Check(!on)),
         PItem::new(if multiple { "Solo selected tracks" } else { "Solo" }, Cmd::TrackSolo(t))
@@ -9147,12 +9220,17 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::MixPrep(i) => { crate::mix_prep::from_playlist(app, i); return None; },
         Cmd::StripSilence(i) => { crate::strip_silence::open(app, i); return None; },
         Cmd::TransientSlice(i) => return transients::open(app, i).err(),
+        Cmd::Beatbox(i) => return crate::mouth::open(app, i).err(),
         Cmd::DistributeSlices(i) => return transients::distribute(app, i).err(),
         Cmd::WarpSensitivity(v)=>{crate::warp::command(app,crate::warp::Command::SetSensitivity(v));return None;},
         Cmd::Warp(i)=>{return crate::warp::open(app,i).err();},
         Cmd::VocalAlign(i) => return crate::vocal_align::open(app, i).err(),
         Cmd::TuneToReference(i) => return crate::vocal_align::open_pitch(app, i).err(),
         Cmd::AutoVocal(i) => return crate::mix_assistant::open_auto_vocal(app, i).err(),
+        Cmd::Energy => { crate::energy::open(app); return None; }
+        Cmd::HowItWas => { crate::how_it_was::open(app); return None; }
+        Cmd::WhatNow => { crate::what_now::open(app); return None; }
+        Cmd::HowMade => { crate::how_made::open(app); return None; }
         Cmd::PeakLink(c)=>{if let crate::peak_link::Command::Open(t,v)=c {let(x,y)=app.mouse;app.state.playlist.popup=Some(crate::peak_link::popup(&app.state,t,v,x,y));}else{crate::peak_link::run(&mut app.state,c);}app.invalidate();return None;},
         // The key marker list opens as a menu of its own; a root note keeps it open where it was, as in FL.
         Cmd::KeyMarkerMenu | Cmd::KeyRoot(_) => {
@@ -9711,7 +9789,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::EditArranger(_) | Cmd::Arranger(..) | Cmd::ArrangerFromClip(..) | Cmd::ArrangerBand(..) | Cmd::ImportReport | Cmd::ExportImportReport | Cmd::ImportOptions | Cmd::MergeProject | Cmd::FindMissingSamples | Cmd::ApproveSubstitutes | Cmd::LocateMissingSample(_) | Cmd::BrowseMissingSample(_) | Cmd::UseMissingSample(..) |
-        Cmd::WarpSensitivity(_) | Cmd::StripSilence(_) | Cmd::TransientSlice(_) | Cmd::DistributeSlices(_) | Cmd::MixPrep(_) | Cmd::Normalize(..) | Cmd::RangeGain(_) | Cmd::ClipGain(..) | Cmd::ClipPitchEdit(_) | Cmd::Compound(_) | Cmd::Warp(_) | Cmd::VocalAlign(_) | Cmd::TuneToReference(_) | Cmd::AutoVocal(_) | Cmd::RenderTrack(..) | Cmd::UnfreezeTrack(_) | Cmd::Consolidate | Cmd::MasterBounce | Cmd::SendToChop(_) | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipRoute(_) | Cmd::ClipPreview(_) | Cmd::SeparateStems(_) | Cmd::ExtractMidi(_) | Cmd::AraMenu(_) | Cmd::AraChoose(..) | Cmd::AraRemove(_) | Cmd::AraScan | Cmd::FitLoop(..) | Cmd::TypeIn(_) | Cmd::TypeTempo | Cmd::Mpe(_) | Cmd::PitchDraw(_) | Cmd::ClipEffects(_) | Cmd::ClipStyle(..) | Cmd::FillGaps(_) | Cmd::CheckAudio | Cmd::MarkerProfile(_) | Cmd::ResetPatternStretch(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::PeakLink(_) | Cmd::MidiExt(_) | Cmd::Controller(..) => None,
+        Cmd::WarpSensitivity(_) | Cmd::StripSilence(_) | Cmd::TransientSlice(_) | Cmd::Beatbox(_) | Cmd::Energy | Cmd::HowItWas | Cmd::WhatNow | Cmd::HowMade | Cmd::DistributeSlices(_) | Cmd::MixPrep(_) | Cmd::Normalize(..) | Cmd::RangeGain(_) | Cmd::ClipGain(..) | Cmd::ClipPitchEdit(_) | Cmd::Compound(_) | Cmd::Warp(_) | Cmd::VocalAlign(_) | Cmd::TuneToReference(_) | Cmd::AutoVocal(_) | Cmd::RenderTrack(..) | Cmd::UnfreezeTrack(_) | Cmd::Consolidate | Cmd::MasterBounce | Cmd::SendToChop(_) | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipRoute(_) | Cmd::ClipPreview(_) | Cmd::SeparateStems(_) | Cmd::ExtractMidi(_) | Cmd::AraMenu(_) | Cmd::AraChoose(..) | Cmd::AraRemove(_) | Cmd::AraScan | Cmd::FitLoop(..) | Cmd::TypeIn(_) | Cmd::TypeTempo | Cmd::Mpe(_) | Cmd::PitchDraw(_) | Cmd::ClipEffects(_) | Cmd::ClipStyle(..) | Cmd::FillGaps(_) | Cmd::CheckAudio | Cmd::MarkerProfile(_) | Cmd::ResetPatternStretch(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::PeakLink(_) | Cmd::MidiExt(_) | Cmd::Controller(..) => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             if s.playlist.stretch { crate::playlist_tools::select(s, PlTool::Paint); }

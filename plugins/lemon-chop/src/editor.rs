@@ -775,7 +775,9 @@ impl Logic {
         vec![Act::Repaint]
     }
     pub fn wheel(&mut self, x: f32, y: f32, n: f32, m: Mods) -> Vec<Act> {
+        let turns = os_plugkit::control_input::turns(m.ctrl);
         match self.hit(x, y) {
+            Some(Target::Param(_)) if !turns => return vec![],
             Some(Target::Param(k)) => {
                 self.remember();
                 let d = &self.params.defs[k];

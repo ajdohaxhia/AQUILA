@@ -6,16 +6,23 @@
 //!
 //! The network hears 7.8 seconds at a time. [`separate`] cuts a clip of any length into overlapping segments, as
 //! Demucs does, joins the results and hands the finished audio on as it goes, so the stems are never in memory whole.
-//! What the other stems leave of the clip is the "other" stem: the stems add up to the clip.
+//! What the other stems leave of the clip is the "other" stem: the stems add up to the clip. [`voices`] divides what was
+//! separated as voices once more, into the lead and the voices behind it.
 
+pub mod fission;
 mod fourier;
+mod gemm;
 mod htdemucs;
 mod join;
+mod moments;
+mod nn;
 mod resample;
 mod separate;
+pub mod voices;
 
 pub use htdemucs::open;
 pub use join::{SEGMENT, STRIDE};
+pub use nn::step_aside;
 pub use resample::Resampler;
 pub use separate::{Audio, Network, separate};
 
@@ -32,6 +39,9 @@ pub enum Stem {
     Other,
     Guitar,
     Piano,
+    /// The voice in front, and those behind it.
+    Lead,
+    Backing,
 }
 
 impl Stem {
@@ -44,6 +54,8 @@ impl Stem {
             Stem::Other => "other",
             Stem::Guitar => "guitar",
             Stem::Piano => "piano",
+            Stem::Lead => "lead",
+            Stem::Backing => "backing",
         }
     }
 }

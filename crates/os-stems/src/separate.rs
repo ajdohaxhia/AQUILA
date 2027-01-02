@@ -16,10 +16,19 @@ pub struct Audio<'a> {
     pub right: &'a [f32],
 }
 
-/// The network: it hears [`SEGMENT`] stereo frames and answers with as many for each stem.
+/// The network: it hears [`window`](Network::window) stereo frames and answers with as many for each stem.
 pub trait Network {
     /// The stems, in the order of the answer.
     fn stems(&self) -> &[Stem];
+
+    /// How many frames it hears at a time.
+    fn window(&self) -> usize { SEGMENT }
+
+    /// The stem that is what the others leave of the clip, whatever the network says of it.
+    fn rest(&self) -> Stem { Stem::Other }
+
+    /// Whether it wants every clip at the same level, or as loud as it is.
+    fn levels(&self) -> bool { true }
 
     /// `mix` is the left channel, then the right one; `answer` is the same for one stem after the other. Answers
     /// [`Error::Cancelled`] if `stop` was set meanwhile.
@@ -28,11 +37,13 @@ pub trait Network {
 
 /// Below this level a clip counts as silent.
 const SILENCE: f64 = 1e-8;
+/// And below this one, next to the clip's own level, a stretch of it does: fifty decibels down.
+const QUIET: f32 = 0.003;
 
 /// Separates `clip`. `write` gets every stem of a finished stretch in turn, interleaved, at the clip's own rate and with
 /// as many frames; `progress` hears how much is done, from 0 to 1.
 ///
-/// The "other" stem is the clip less the other stems, not the network's own answer for it, so the stems add up to the
+/// The network's [`rest`](Network::rest) is the clip less the other stems, not its own answer for it, so the stems add up to the
 /// clip to within the rounding of 32-bit samples.
 pub fn separate(
     clip: Audio,
@@ -49,26 +60,28 @@ pub fn separate(
     if clip.left.iter().chain(clip.right).any(|v| !v.is_finite()) {
         return Err(Error::Audio("The clip contains invalid audio values"));
     }
-    let level = Level::of(clip);
+    let level = if network.levels() { Level::of(clip) } else { Level { mean: 0.0, spread: 1.0 } };
     let resampler = Resampler::new(clip.rate, RATE);
     let heard = resampler.frames(frames);
 
-    let stems = network.stems().to_vec();
-    let mut mix = vec![0.0; 2 * SEGMENT];
-    let mut answer = vec![0.0; stems.len() * 2 * SEGMENT];
+    let (stems, left) = (network.stems().to_vec(), network.rest());
+    let whole = network.window();
+    let mut mix = vec![0.0; 2 * whole];
+    let mut answer = vec![0.0; stems.len() * 2 * whole];
     let mut join = Join::default();
     let mut joined = Vec::new();
     let mut back = Stream::new(RATE, clip.rate, stems.len() * 2);
     let mut finished = vec![Vec::new(); stems.len()];
 
-    let count = segments(heard).len();
-    for (n, segment) in segments(heard).enumerate() {
+    let count = segments(heard, whole).len();
+    for (n, segment) in segments(heard, whole).enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
         if level.spread > SILENCE {
             hear(clip, &resampler, heard, level, segment, &mut mix);
-            network.run(&mix, &mut answer, stop)?;
+            // Where nothing sounds there is nothing to divide.
+            if mix.iter().any(|v| v.abs() > QUIET) { network.run(&mix, &mut answer, stop)?; } else { answer.fill(0.0); }
         }
         join.add(segment, &answer, &mut joined);
         back.push(&joined, n + 1 == count, frames, |at, answers| {
@@ -77,12 +90,12 @@ pub fn separate(
                 let mut rest = f64::from(whole);
                 for (k, stem) in stems.iter().enumerate() {
                     let v = answers[2 * k + side] * level.spread as f32;
-                    if *stem != Stem::Other {
+                    if *stem != left {
                         rest -= f64::from(v);
                     }
                     finished[k].push(v);
                 }
-                for (k, _) in stems.iter().enumerate().filter(|(_, s)| **s == Stem::Other) {
+                for (k, _) in stems.iter().enumerate().filter(|(_, s)| **s == left) {
                     *finished[k].last_mut().expect("just pushed") = rest as f32;
                 }
             }
@@ -120,7 +133,7 @@ impl Level {
 /// there is silence.
 fn hear(clip: Audio, resampler: &Resampler, heard: usize, level: Level, segment: Segment, mix: &mut [f32]) {
     let (mean, gain) = (level.mean as f32, (1.0 / level.spread) as f32);
-    for (input, out) in [clip.left, clip.right].into_iter().zip(mix.chunks_exact_mut(SEGMENT)) {
+    for (input, out) in [clip.left, clip.right].into_iter().zip(mix.chunks_exact_mut(segment.whole)) {
         for (n, v) in out.iter_mut().enumerate() {
             *v = match (segment.first + n).checked_sub(segment.lead) {
                 Some(at) if at < heard => (resampler.sample(input, at) - mean) * gain,
@@ -159,6 +172,7 @@ mod tests {
             Stem::Other => 9.0,
             Stem::Guitar => 0.05,
             Stem::Piano => 0.3,
+            Stem::Lead | Stem::Backing => 0.0,
         }
     }
 

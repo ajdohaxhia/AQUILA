@@ -1085,6 +1085,8 @@ impl Frame {
         self.wheel.set(total - notches);
         if notches != 0.0 {
             let (x, y) = self.local(e);
+            let keys = e.modifierFlags();
+            os_paths::control_input::turns(keys.contains(NSEventModifierFlags::Command) || keys.contains(NSEventModifierFlags::Control));
             let r = self.state.borrow_mut().wheel(x, y, notches);
             self.reply(r);
         }

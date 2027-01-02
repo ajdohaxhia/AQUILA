@@ -386,6 +386,7 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for times and speeds), spec §5.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(_m.ctrl) { return vec![]; }
         let Some(t) = self.hit(x, y) else { return vec![] };
         if !view::works(&t) {
             self.hint = self.hint_for(Some(&t));

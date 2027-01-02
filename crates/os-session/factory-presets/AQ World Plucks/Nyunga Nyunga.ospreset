@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=AQ World Plucks	id=clap:com.aquila.studio.aq-world-plucks	format=clap	body=params
+Instrument = 9
+Level = 207

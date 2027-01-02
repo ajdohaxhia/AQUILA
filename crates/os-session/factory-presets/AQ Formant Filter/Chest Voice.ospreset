@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Formant Filter	id=clap:com.aquila.studio.aq-formant-filter	format=clap	body=params
+Vowel = 3
+LFO = 0
+Env = 50
+Drift = 10
+Focus = 40
+Mix = 90
+Output = 225

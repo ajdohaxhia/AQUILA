@@ -3,7 +3,8 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Optional, versioned local Dettato runtime. The app never installs packages into system Python.
-use crate::stem_separation::{bootstrap_python, check, command, download_asset, python, run};
+use crate::model_file::check;
+use crate::python_engine::{bootstrap_python, command, download_asset, python, run};
 use sha2::{Digest, Sha256};
 use std::{
     fs, io,
@@ -176,7 +177,7 @@ pub(crate) fn prepare(
             "58b1d4a25aa8ff99147c2550b33dcf730207fe7e0f9a0d5d36a1bbf36b845aca",
         )
     } else {
-        crate::stem_separation::uv_asset()?
+        crate::python_engine::uv_asset()?
     };
     let uv = bootstrap_python(root, uv, stop, progress)?;
     let torch = torch()?;

@@ -1,0 +1,2 @@
+OSPRESET 1
+plugin=AQ Multiband Sat	id=clap:com.aquila.studio.aq-multiband-sat	format=clap	body=params

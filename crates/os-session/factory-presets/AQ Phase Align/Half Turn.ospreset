@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=AQ Phase Align	id=clap:com.aquila.studio.aq-phase-align	format=clap	body=params
+Phase = 150
+Phase Freq = 139

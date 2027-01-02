@@ -71,7 +71,7 @@ pub fn standard_dirs() -> Vec<PathBuf> {
                 v.extend(home.as_ref().map(|h| h.join(".vst")));
                 v.push(PathBuf::from("/usr/lib/vst"));
                 v.push(PathBuf::from("/usr/local/lib/vst"));
-                let lxvst = [home.map(|h| h.join(".lxvst")), Some(PathBuf::from("/usr/lib/lxvst")), Some(PathBuf::from("/usr/local/lib/lxvst"))];
+                let lxvst = [home.map(|h| h.join(".lxvst")), Some(PathBuf::from("/usr/lib/lxvst")), Some(PathBuf::from("/usr/local/lib/lxvst")), Some(PathBuf::from("/app/extensions/Plugins/vst"))];
                 v.extend(lxvst.into_iter().flatten().filter(|p| p.is_dir()));
             }
         }

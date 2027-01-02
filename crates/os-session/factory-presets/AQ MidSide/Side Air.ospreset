@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ MidSide	id=clap:com.aquila.studio.aq-midside	format=clap	body=params
+Mid Tilt = 110
+Side Tilt = 170
+Pivot = 392
+Width = 125
+Output = 110

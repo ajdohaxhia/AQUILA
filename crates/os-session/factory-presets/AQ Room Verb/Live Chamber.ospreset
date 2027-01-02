@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Room Verb	id=clap:com.aquila.studio.aq-room-verb	format=clap	body=params
+Decay = 416
+Size = 70
+Damping = 25
+Early/Late = 30
+Pre-Delay = 352
+Mix = 20

@@ -1,0 +1,36 @@
+OSPRESET 1
+plugin=AQ FM Lab	id=clap:com.aquila.studio.aq-fm-lab	format=clap	body=params
+Feedback = 8
+Chorus = 36
+Tremolo = 18
+Level = 173
+Op 1 Level = 96
+Op 1 Decay = 477
+Op 1 Sustain = 0
+Op 1 Release = 292
+Op 2 Ratio = 27
+Op 2 Level = 41
+Op 2 Decay = 308
+Op 2 Sustain = 0
+Op 2 Release = 223
+Op 2 Touch = 85
+Op 3 Level = 86
+Op 3 Decay = 493
+Op 3 Sustain = 0
+Op 4 Ratio = 1
+Op 4 Level = 50
+Op 4 Attack = 46
+Op 4 Decay = 424
+Op 4 Release = 269
+Op 4 Touch = 75
+Op 5 Level = 58
+Op 5 Decay = 464
+Op 5 Sustain = 0
+Op 5 Release = 292
+Op 5 Detune = 460
+Op 6 Level = 40
+Op 6 Attack = 0
+Op 6 Decay = 360
+Op 6 Sustain = 0
+Op 6 Release = 249
+Op 6 Touch = 70

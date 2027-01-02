@@ -1845,6 +1845,17 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected: b
     } else {
         clip_contents(ui, s, g, i, c, selected, brightness, show_waveforms, fine);
     }
+    if let Some((_, far)) = s.apart.filter(|(id, _)| *id == c.id) { coming_apart(ui, g, c, far); }
+}
+
+/// The song in this clip is being taken apart: the light goes over it as far as the work has come.
+fn coming_apart(ui: &mut Ui, g: &PGeom, c: &Clip, far: f32) {
+    let r = g.clip_draw_rect(c).0;
+    let at = r.x + r.w * far.clamp(0.0, 1.0);
+    ui.c.push_clip(r.intersect(&g.grid));
+    ui.c.fill_rect(Rect::new(at, r.y, r.right() - at, r.h), Color::rgb(0).with_alpha(120));
+    ui.c.line(at, r.y, at, r.bottom(), 1.5, Color::rgb(0xffffff).with_alpha(220));
+    ui.c.pop_clip();
 }
 
 /// Display fallback only; switching appearances never assigns project colors.
@@ -2155,6 +2166,12 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
     // Type icon (✕ when muted) and name; a narrow clip shows only its strip.
     let (ix, iy) = (inner.x + 3.0, inner.y + 2.0);
     let ic = if s.fl_aero { os_theme::fl_aero::INK } else if s.graphite { os_ui::kit::lemon::ink_on(flat_body.unwrap_or(t.clip)) } else { dim(text) };
+    // The button of the clip's menu: in the Studio skin an arrow before the name, elsewhere the kind's icon. Lit under
+    // the pointer, over all of its place.
+    let menu = kind != PickKind::Automation && r.w > 44.0;
+    if !full_preview && s.playlist.hover_menu && s.playlist.hover_clip == Some(i) && kind != PickKind::Automation {
+        ui.c.fill_rrect(Rect::span(inner.x + 1.0, (r.x + 24.0).min(inner.right() - 1.0), r.y + 2.0, r.y + TITLE_H - 1.0), 3.0, ic.with_alpha(64));
+    }
     if !full_preview && r.w >= 12.0 {
         if muted {
             ui.c.line(ix, iy + 1.0, ix + 7.0, iy + 8.0, 1.2, ic);
@@ -2162,13 +2179,15 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
         } else if !s.studio {
             // On whole pixels: a partial repaint draws it exactly as a full one (smooth scrolling stops between them).
             clip_kind_icon(ui, kind, Rect::new((ix - 0.5).round(), iy.round(), 10.0, 10.0), ic);
+        } else if menu {
+            os_ui::kit::chevron(ui.c, (ix + 6.5).round(), (iy + 5.0).round(), 3.0, os_ui::kit::Dir::Down, ic);
         }
     }
     if !full_preview && r.w > 16.0 {
         let font = if s.studio || s.ml_smooth { Font::new(11).bold() } else { Font::new(if s.graphite { 10 } else { 12 }) };
         // Level with the icon (its middle is iy + 5).
         let y = if s.graphite { r.y + (TITLE_H - ui.c.line_height(font)) / 2. } else { iy + 5.0 - ui.c.cap_mid(font) };
-        let x = inner.x + if s.studio { if muted { 15.0 } else { 6.0 } } else { 14.0 };
+        let x = inner.x + if s.studio { if menu { 18.0 } else if muted { 15.0 } else { 6.0 } } else { 14.0 };
         let lock = c.position_locked && inner.w >= 27.0
             && crate::workspace_visibility::shown(pl::CLIP_LOCK_VISIBILITY);
         let reserved = if lock { 12.0 } else { 0.0 };
@@ -2486,12 +2505,16 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
             return None;
         }
         let fb = fb.min(w.peaks.len());
-        // Cap the work per column when zoomed far out.
-        let stride = ((fb - fa) / 32).max(1);
-        Some(w.peaks[fa..fb].iter().step_by(stride).fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+        Some(w.peak_range(fa, fb))
     };
     let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
-    let mut top: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
+    // Of a flat run only its two ends are kept: the outline stays what it was. The upper edge will hold the lower one
+    // too, turned round.
+    let push = |line: &mut Vec<(f32, f32)>, x, y| {
+        let len = line.len();
+        if len >= 2 && line[len - 1].1 == y && line[len - 2].1 == y { line[len - 1].0 = x; } else { line.push((x, y)); }
+    };
+    let mut top: Vec<(f32, f32)> = Vec::with_capacity(2 * n + 4);
     let mut bottom: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
     let mut j = j0;
     let mut x = body.x + j * px;
@@ -2514,8 +2537,8 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
             top.push((pl::snap(x), yt));
             bottom.push((pl::snap(x), yb));
         }
-        top.push((xm, yt));
-        bottom.push((xm, yb));
+        push(&mut top, xm, yt);
+        push(&mut bottom, xm, yb);
         j += 1.0;
         x = body.x + j * px;
     }
@@ -2542,7 +2565,7 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
                 waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
             });
         }
-        _ => ui.c.fill_polygon(&outline, col),
+        _ => ui.c.fill_waveform(&outline, col),
     }
     ui.c.pop_clip();
 }

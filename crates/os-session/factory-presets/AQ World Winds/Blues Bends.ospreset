@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ World Winds	id=clap:com.aquila.studio.aq-world-winds	format=clap	body=params
+Instrument = 8
+Scoop = 80
+Fall = 50
+Flutter = 34
+Space = 18
+Bright = 120
+Play = 1
+Glide = 323
+Level = 174

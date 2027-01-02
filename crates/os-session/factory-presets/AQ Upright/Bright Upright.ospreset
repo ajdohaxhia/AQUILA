@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Upright	id=clap:com.aquila.studio.aq-upright	format=clap	body=params
+Tone = 118
+Felt = 0
+Detune = 10
+Cabinet = 45
+Mechanics = 20
+Hammer = 72
+Age = 10
+Level = 148

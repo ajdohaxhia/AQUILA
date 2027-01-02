@@ -1,0 +1,18 @@
+OSPRESET 1
+plugin=AQ Additive	id=clap:com.aquila.studio.aq-additive	format=clap	body=params
+Morph = 14
+Bloom = 0
+Shimmer = 0
+Space = 2
+From = 2
+To = 1
+Cutoff = 236
+Edge = 55
+Sweep = 140
+Sweep Time = 249
+Sustain = 50
+Release = 197
+Spread = 0
+Octave = 0
+Play = 1
+Level = 177

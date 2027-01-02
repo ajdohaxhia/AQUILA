@@ -40,7 +40,8 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     let tab_space = if tabs { 32.0 } else { 0.0 };
     let show_number = crate::workspace_visibility::shown(ef::NUMBER_VISIBILITY);
     let number_space = if show_number { 26.0 } else { 0.0 };
-    let r = place(s, m, W, if advanced { H } else { 292.0 } + tab_space + number_space);
+    let versions = if f.whole() { 30.0 } else { 0.0 };
+    let r = place(s, m, W, if advanced { H } else { 292.0 } + versions + tab_space + number_space);
     frame(ui, r, if f.to_clip { crate::pattern_render::TITLE } else if !f.tracks.is_empty() { ef::TRACKS_TITLE } else { ef::TITLE });
     let t = ui.t;
     let font = Font::new(13);
@@ -77,7 +78,9 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
         check_k(ui, f, g.x + 12.0, g.y + 92.0, 13);
     }
     if !advanced {
-        easy_formats(ui, f, Rect::new(g.x, g.bottom() + GAP, g.w, 108.0));
+        let g = Rect::new(g.x, g.bottom() + GAP, g.w, 108.0 + versions);
+        easy_formats(ui, f, g);
+        if versions > 0.0 { self::versions(ui, f, g.x + 12.0, g.bottom() - 18.0); }
         bottom(ui, r, f);
         return;
     }
@@ -90,12 +93,18 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     quality(ui, f, Rect::new(rx, y1, cw, UPPER_H), &mut boxes);
     formats(ui, f, Rect::new(lx, y2, cw, LOWER_H), &mut boxes);
     extras(ui, f, Rect::new(rx, y2, cw, LOWER_H));
+    if versions > 0.0 { self::versions(ui, f, lx + 12.0, y2 + LOWER_H + 17.0); }
     bottom(ui, r, f);
     if let Some(&(k, b)) = boxes.iter().find(|(k, _)| f.list == Some(*k)) {
         let (items, now) = f.list_items(k);
         let labels: Vec<_> = items.iter().map(|item| language.text(item)).collect();
         list(ui, s, &labels, now, b);
     }
+}
+
+/// The other versions of the song, side by side.
+fn versions(ui: &mut Ui, f: &ExportForm, x: f32, cy: f32) {
+    for (i, k) in ef::VERSIONS.into_iter().enumerate() { check_k(ui, f, x + 165.0 * i as f32, cy, k); }
 }
 
 fn easy_formats(ui: &mut Ui, f: &ExportForm, g: Rect) {

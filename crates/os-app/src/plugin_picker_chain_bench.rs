@@ -136,7 +136,9 @@ pub(super) fn play(app: &mut App, chain: &Chain, sound: &mut [Vec<f32>; 2]) -> R
         let knobs: serde_json::Map<String, Value> = (0..plugin.param_count()).filter_map(|i| plugin.param_info(i)).filter(|i| !i.hidden && !i.read_only)
             .filter_map(|i| { let v = plugin.param_value(i.id)?; ((v - i.default).abs() > 1e-6).then(|| (i.name.clone(), json!(plugin.param_text(i.id, v).unwrap_or_default()))) }).collect();
         let peak = sound.iter().flatten().fold(0f32, |a, x| a.max(x.abs()));
-        said.push(json!({ "effect": stage.name, "mix": stage.mix, "late": late, "dB": level(sound) - level(&before), "peak": 20. * f64::from(peak).max(1e-10).log10(), "knobs": knobs }));
+        let tail = sound.iter().flat_map(|x| &x[x.len() - x.len() / 4..]).fold(0f32, |a, x| a.max(x.abs()));
+        let db = |x: f32| 20. * f64::from(x).max(1e-10).log10();
+        said.push(json!({ "effect": stage.name, "mix": stage.mix, "late": late, "dB": level(sound) - level(&before), "peak": db(peak), "tail": db(tail), "knobs": knobs }));
         drop(plugin);
         crate::history::undo(&mut app.state);
         app.mixer_tick();

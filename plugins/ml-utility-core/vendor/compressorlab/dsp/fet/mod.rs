@@ -199,6 +199,8 @@ pub struct Settings {
     /// Circuit revision: the character of the FET, amplifiers, transformers
     /// and noise floor (and the faceplate look in the UI).
     pub revision: Revision,
+    /// The unit's own noise floor is heard. AQUILA turns it off: a microphone that is off must not hiss.
+    pub noise: bool,
     /// Share one detector between the channels.
     pub link: bool,
     /// Wet share, 0..1 (modern addition).
@@ -220,6 +222,7 @@ impl Default for Settings {
             ratio: Ratio::R4,
             meter: MeterMode::Gr,
             revision: Revision::Ln,
+            noise: true,
             link: true,
             mix: 1.0,
             sc_hpf_hz: 0.0,

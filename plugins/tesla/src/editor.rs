@@ -1127,7 +1127,9 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        let turns = os_plugkit::control_input::turns(m.ctrl);
         match self.at(x, y) {
+            Some(Target::Repair(_) | Target::Amp(_)) if !turns => {}
             Some(Target::Repair(f)) => self.repair_wheel(f, notches),
             Some(Target::Amp(c @ (AmpCtl::Pan | AmpCtl::Sep | AmpCtl::Left | AmpCtl::Volume | AmpCtl::Right | AmpCtl::Pitch | AmpCtl::Time | AmpCtl::Formant | AmpCtl::Slope | AmpCtl::Dry | AmpCtl::Wet | AmpCtl::Decay | AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix))) => {
                 // A notch moves a knob or fader 1/32 of the way from its centre to an end (spec:

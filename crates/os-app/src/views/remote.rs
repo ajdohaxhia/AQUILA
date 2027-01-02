@@ -14,7 +14,6 @@ use crate::views::fnt;
 
 const PANEL_W: f32 = 760.0;
 const PANEL_H: f32 = 600.0;
-const PERMS: [&str; 5] = ["transport", "record", "mixer", "vocals", "lyrics"];
 
 fn button(ui: &mut Ui, r: Rect, label: &str, action: Action, on: bool, hint: &str) -> bool {
     let t = ui.t;
@@ -151,13 +150,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
             let online = d.last_seen.elapsed().as_secs() < 15;
             ui.c.text(fnt(11.0), row.x + 10.0, row.y + 28.0, if online { t.accent } else { t.text_dim }, if online { "Connected" } else { "Idle" });
             let mut px = row.x + 178.0;
-            for (pi, perm) in PERMS.iter().enumerate() {
+            for (pi, perm) in os_remote::ALL_PERMISSIONS.iter().enumerate() {
                 let has = d.permissions.iter().any(|p| p == perm);
                 let label = match *perm {
                     "transport" => "Transport",
                     "record" => "Record",
                     "mixer" => "Mixer",
                     "vocals" => "Vocals",
+                    "listen" => "Listen",
                     _ => "Lyrics",
                 };
                 let w = (ui.c.text_width(fnt(11.0), label) + 16.0).max(54.0);

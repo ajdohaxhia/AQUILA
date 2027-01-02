@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Analog Drive	id=clap:com.aquila.studio.aq-analog-drive	format=clap	body=params
+Model = 2
+Drive = 28
+Bias = 10

@@ -650,6 +650,47 @@ fn graph_avoids_overhead_for_a_single_heavy_chain() {
 }
 
 #[test]
+fn busy_delayed_insert_keeps_alignment_and_fades_back_to_wet() {
+    for parallel in [false, true] {
+        for frames in [64, 128] {
+            let mut e = engine(&project(8), parallel);
+            let mut pad = pdc::Pad::default();
+            pad.set_len(167);
+            let plugin = Arc::new(Mutex::new(Effect { gain: -0.5, pad, calls: 0 }));
+            e.set_effect(3, 0, plugin.clone());
+            e.busy_wait = Duration::ZERO;
+            e.first_plan();
+            let render = |e: &mut Engine, input: f32| {
+                force_cost(e);
+                for b in &mut e.bus {
+                    b.resize(frames * 2, 0.);
+                    b.fill(0.);
+                }
+                e.bus[3].fill(input);
+                e.mix(frames, &e.transport_at(0));
+                e.bus[3].clone()
+            };
+            for _ in 0..8 { render(&mut e, 0.25); }
+            let last = render(&mut e, 0.25)[0];
+            assert!(last < -0.1);
+            let guard = plugin.lock().unwrap();
+            let busy = render(&mut e, -0.75);
+            assert_eq!(e.take_missed(), 1);
+            assert!((busy[0] - last).abs() < 1e-6);
+            // The new input cannot reach the output until the delay expires.
+            assert!(busy[frames * 2 - 2] > last);
+            drop(guard);
+            let mut back = Vec::new();
+            for _ in 0..10 { back.extend(render(&mut e, -0.75)); }
+            assert!(back[(167 - frames) * 2 - 2] > 0.);
+            assert!(back[166 * 2] < -0.6);
+            assert!((*back.last().unwrap() - 0.39).abs() < 1e-5);
+            assert_eq!(e.take_missed(), 0);
+        }
+    }
+}
+
+#[test]
 fn graph_busy_plugin_returns_state_and_recovers_next_block() {
     if !mix_workers::enabled() {
         return;

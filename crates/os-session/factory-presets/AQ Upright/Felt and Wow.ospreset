@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Upright	id=clap:com.aquila.studio.aq-upright	format=clap	body=params
+Tone = 82
+Felt = 80
+Detune = 30
+Mechanics = 55
+Room = 30
+Age = 45
+Wheel Wow = 70
+Chorus = 42
+Level = 166

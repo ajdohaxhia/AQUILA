@@ -1,0 +1,16 @@
+Kick 0 5600 Kick
+Rim 0 5501 Sidestick
+Snare 0 9484 Snare
+Clap 0 17721 Clap
+Snare 0 9216 Snare Crack
+Bass 0 20787 Sub Bass
+Closed 0 6224 Closed Hat
+Tom 0 10871 Low Tom
+Closed 0 5881 Pedal Hat
+Tom 0 11569 High Tom
+Open 0 46125 Open Hat
+Perc -6 11290 Shaker
+Perc -5 11060 Tambourine
+Ride 0 109139 Ride
+Fx 4 15586 Scratch
+Kick 0 7258 Kick Round

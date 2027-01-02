@@ -7,24 +7,20 @@ project editing: each computer renders its own audio with its installed plugins.
 ## Host and join
 
 1. Both participants use builds with the same collaboration protocol (currently 3).
-2. Host: save the project and stop playback. Choose **File > Collaborate**, enter
-   your display name and reachable **address:port**, and choose **Host session**.
-   Packaging and sample transfer run in a background worker.
-3. On the same network, use the displayed LAN address. For distant collaboration,
-   use a shared private VPN address, or forward **TCP 32190** on the host router
-   and enter the reachable public address. Allow the application through the
-   host firewall when prompted. A guest normally needs no inbound port rule.
-   Carrier-grade NAT may require a VPN; the app does not provide a relay or
-   automatically change router/firewall settings.
-4. **Copy invitation** and share it privately with your collaborator. It contains
-   a random access key and the host certificate. Anyone holding it can download
-   and edit the shared project, so invite trusted collaborators only.
-5. Guest: choose **File > Collaborate**, enter your name, paste the invitation,
-   and choose **Join session**. Save/discard handling occurs before joining.
-   A fresh local project/sample folder is created. Editing the previous project
-   while downloading cancels the switch so those edits are retained.
-6. Close the panel and work normally. Reopen it for connection status, playback
-   following, conflict resolution, recovery files or **End / leave**.
+2. Host: save the project and stop playback. Choose **File > Collaborate...**, write a name and press **Make an invitation**. Packaging and
+   sample transfer run in a background worker. The session takes TCP port 32190, or the next one of twenty that is free.
+3. With **Also from another house** AQUILA asks the router for a way in (`os_collab::router`): UPnP first, then NAT-PMP, for this one port, with
+   a lease of two hours that is renewed at half of it and given back at the end. A router without an address of its own on the internet
+   (carrier-grade NAT, double NAT, most mobile hotspots) is not asked to open anything, and the window says that the invitation works in this
+   house only. There is no relay and no server of anybody's in between.
+4. **Copy the invitation** and share it privately. It contains a random access key, the host certificate, the address in the house and the one
+   outside. Anyone holding it can download and edit the shared project, so invite trusted collaborators only.
+5. Guest: choose **File > Collaborate...**, paste the invitation and press **Join**. All its addresses are tried at once; only the computer that
+   has the certificate is taken for the host. Save/discard handling occurs before joining. A fresh local project/sample folder is created.
+   Editing the previous project while downloading cancels the switch so those edits are retained.
+6. Who shares a private network (VPN), or forwards a port, switches on **Set my address by hand** and writes the address and port that reach
+   this computer. Allow the application through the host firewall when prompted.
+7. Close the panel and work normally. Reopen it for who is there, playback following, conflict resolution, **Saved copies** or **End the session**.
 
 The host must remain open and connected. Ending hosting invalidates the invitation;
 participants retain their local projects. Nothing listens on the network at normal

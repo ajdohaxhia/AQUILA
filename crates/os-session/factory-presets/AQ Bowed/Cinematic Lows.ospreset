@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Bowed	id=clap:com.aquila.studio.aq-bowed	format=clap	body=params
+Instrument = 4
+Space = 66
+Players = 2
+Spread = 70
+Bright = 114
+Attack = 296
+Release = 403
+Room Size = 577
+Level = 149

@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Formant Shifter	id=clap:com.aquila.studio.aq-formant-shifter	format=clap	body=params
+Mode = 1
+Rate = 22
+Mod = 70
+Output = 125

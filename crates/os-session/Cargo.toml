@@ -68,6 +68,7 @@ sha2 = "0.10"
 os-model.workspace = true
 os-memory = { path = "../os-memory" }
 os-dsp.workspace = true
+os-dj = { path = "../os-dj" }
 os-flp.workspace = true
 os-engine.workspace = true
 os-hostlink.workspace = true
@@ -80,6 +81,7 @@ os-paths.workspace = true
 lemon-hall = { path = "../../plugins/lemon-hall", features = ["linked"] }
 ml-orbit = { path = "../../plugins/ml-orbit", features = ["linked"] }
 aquila-fx = { path = "../../plugins/aquila-fx" }
+aq-suite = { path = "../../plugins/aq-suite" }
 realfft = "3.5"
 ml-pedals = { path = "../../plugins/ml-pedals", features = ["linked"] }
 ml-denoise = { path = "../../plugins/ml-denoise", features = ["linked"] }

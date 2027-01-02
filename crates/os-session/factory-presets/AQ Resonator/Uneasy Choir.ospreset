@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Resonator	id=clap:com.aquila.studio.aq-resonator	format=clap	body=params
+Chord = 11
+Ring = 456
+Damp = 70
+Drift = 80
+Mix = 50

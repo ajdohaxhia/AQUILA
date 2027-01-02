@@ -504,7 +504,7 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Blue" => ["Bleu", "Azul", "Blau", "Azul", "Blu"],
         "Purple" => ["Violet", "Morado", "Lila", "Roxo", "Viola"],
         "Grey" => ["Gris", "Gris", "Grau", "Cinza", "Grigio"],
-        "Drum" => ["Batterie", "Batería", "Schlagzeug", "Bateria", "Tamburo"],
+        "Drum" => ["Tambour", "Tambor", "Trommel", "Tambor", "Tamburo"],
         "Keys" => ["Claviers", "Teclas", "Tasten", "Teclas", "Tastiera"],
         "Microphone" => ["Microphone", "Micrófono", "Mikrofon", "Microfone", "Microfono"],
         "Wave" => ["Onde", "Onda", "Welle", "Onda", "Onda"],

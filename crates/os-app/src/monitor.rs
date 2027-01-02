@@ -284,10 +284,13 @@ impl Monitor {
 
         let (pl, pr) = peaks();
         self.meter(if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] }, now, dt);
+        // A device goes on counting through digital silence: there is nothing to transform then, only to let fall. The
+        // peaks above stay apart, for two opposite channels are silent together and not each by itself.
+        let signal = live && self.input.iter().any(|&v| v != 0.0);
         match self.mode {
-            Mode::Scope => self.scope(live),
-            Mode::Spectrum if self.combined=>{self.bars_db.fill(SILENT_DB);self.scope(live);},
-            Mode::Spectrum => self.spectrum(live,dt),
+            Mode::Scope => self.scope(signal),
+            Mode::Spectrum if self.combined=>{self.bars_db.fill(SILENT_DB);self.scope(signal);},
+            Mode::Spectrum => self.spectrum(signal,dt),
         }
         before != (self.wave, self.bars_db, self.meter_db, self.hold)
     }
@@ -372,7 +375,7 @@ impl Monitor {
     }
 
     fn spectrum(&mut self, live: bool, dt: f32) {
-        self.build();
+        if live { self.build(); }
         let floor = self.cfg.v[k::DB_FLOOR];
         let fall = self.cfg.v[k::FALL] * dt;
         let decay = |b: &mut f32| {
@@ -640,5 +643,28 @@ mod tests {
         let mut t = Settings::default();
         t.load(&s.dump());
         assert!(t == s);
+    }
+
+    #[test]
+    fn digital_silence_skips_the_transform_but_keeps_peaks_decay_and_quiet_onsets() {
+        let mut m = Monitor::default();
+        let t = Instant::now();
+        let step = |m: &mut Monitor, n: u64, level: f32| {
+            m.update(t + Duration::from_millis(n * 25), 44100, || (0.25, 0.25), |b| {
+                if level == 0. { b.fill(-0.0); } else { sine(440., 44100, level, b); }
+                n * 1102
+            });
+        };
+        step(&mut m, 1, 0.);
+        assert!(m.meter_db.iter().all(|&d| d > -13.));
+        assert!(m.re.is_empty());
+        step(&mut m, 2, 0.01);
+        assert!(m.bars_db.iter().any(|&v| v > SILENT_DB));
+        let last = m.re.clone();
+        for n in 3..=10 { step(&mut m, n, 0.); }
+        assert_eq!(m.re, last, "no transform for zero input after music");
+        assert_eq!(m.bars_db, [SILENT_DB; COLS]);
+        step(&mut m, 11, 0.00001);
+        assert_ne!(m.re, last);
     }
 }

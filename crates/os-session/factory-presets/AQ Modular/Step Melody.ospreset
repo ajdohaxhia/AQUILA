@@ -1,0 +1,18 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+Shape A = 75
+Cutoff = 417
+Space = 24
+Osc B = 0
+Slide = 0
+Step 2 = 159
+Step 3 = 171
+Step 4 = 200
+Step 5 = 171
+Step 6 = 159
+Step 7 = 100
+Step 8 = 0
+Pitch A from = 6
+To Pitch A = 170
+Echo = 34
+Level = 179

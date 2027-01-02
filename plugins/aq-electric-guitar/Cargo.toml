@@ -1,0 +1,13 @@
+[package]
+name = "aq-electric-guitar"
+description = "AQ Electric Guitar: Clean and crunch electric guitar with single-coil and humbucker voicings, palm mute, harmonics, slides and amp/cab output."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

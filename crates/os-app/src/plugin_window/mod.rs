@@ -2595,13 +2595,13 @@ impl State {
                 return r;
             }
         }
-        if matches!(part, Some(Part::Presets | Part::PresetPrev | Part::PresetNext)) && notches != 0.0 {
+        if matches!(part, Some(Part::Presets | Part::PresetPrev | Part::PresetNext)) && notches != 0.0 && os_paths::control_input::turning() {
             // Wheel down = next preset.
             self.events.push(FrameEvent::PresetStep(if notches < 0.0 { 1 } else { -1 }));
             os_clap::wake();
             return Reply::None;
         }
-        if let Some(Part::Knob(i)) = part {
+        if let Some(Part::Knob(i)) = part.filter(|_| os_paths::control_input::turning()) {
             let k = KNOBS[usize::from(i)];
             let v = self.knob_value(k) + os_paths::control_input::wheel(notches) / 64.0;
             self.box_hint = Some(k);

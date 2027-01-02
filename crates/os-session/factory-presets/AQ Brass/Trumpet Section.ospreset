@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Brass	id=clap:com.aquila.studio.aq-brass	format=clap	body=params
+Bite = 30
+Space = 30
+Players = 2
+Spread = 70
+Human = 40
+Bright = 110
+Level = 201

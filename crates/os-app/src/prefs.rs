@@ -782,6 +782,9 @@ pub const CHECKS: &[&Check] = &[
     &TYPING_PRIORITY_OFF,
     &LIMIT_EDITORS,
     &SHOW_SPLASH,
+    &crate::journey::ON,
+    &crate::start_page::SHOW,
+    &crate::start_page::MUSIC,
     &SILENT_STARTUP,
     &AUTO_CHECK_UPDATES,
     &AUTO_DOWNLOAD_UPDATES,
@@ -926,9 +929,15 @@ pub(crate) fn is_control_speed(s: &Slider) -> bool {
 pub(crate) fn control_drag() -> f32 { os_paths::control_input::factor(slider(&CONTROL_DRAG)) }
 pub(crate) fn control_wheel() -> f32 { os_paths::control_input::factor(slider(&CONTROL_WHEEL)) }
 
-pub(crate) fn sync_control_speeds() {
+/// What the windows of the built-in plug-ins have to know of the settings.
+pub(crate) fn sync_plugin_windows() {
     #[cfg(not(test))]
-    os_paths::control_input::configure(slider(&CONTROL_DRAG), slider(&CONTROL_WHEEL));
+    {
+        os_paths::control_input::configure(slider(&CONTROL_DRAG), slider(&CONTROL_WHEEL));
+        os_paths::control_input::set_wheel_turns(check(&WHEEL_TURNS));
+        let language = language::Language::current();
+        os_paths::control_input::speak(match language.tag() { "it" => 1, "fr" => 2, "es" => 3, "de" => 4, "pt" => 5, _ => 0 });
+    }
 }
 
 pub const SLIDERS: &[&Slider] = &[&SEPARATOR_EXTRA, &CONTROL_DRAG, &CONTROL_WHEEL, &SYNTHWAVE_SENSITIVITY, &NEON_GLOW, &NEON_SPREAD, &BACKGROUND_LIGHT, &HEADER_LIGHT, &SMOOTHING, &VERTICAL_SCROLLING_SPEED, &HORIZONTAL_SCROLLING_SPEED];
@@ -958,7 +967,7 @@ pub fn slider(s: &Slider) -> u16 {
 pub fn set_slider(s: &Slider, v: u16) {
     let min = if is_control_speed(s) { os_paths::control_input::MIN } else { 0 };
     write(s.key, &v.clamp(min, s.max).to_string());
-    if is_control_speed(s) { sync_control_speeds(); }
+    if is_control_speed(s) { sync_plugin_windows(); }
 }
 
 /// Value box `n` as its box shows it: its number, or "---" for 0 in a box whose range starts at 0 (none).
@@ -1042,6 +1051,7 @@ pub fn set_check(c: &Check, on: bool) {
     if c.key == LOW_LATENCY_MONITORING.key {
         crate::transport::set_low_latency_monitoring(on);
     }
+    if c.key == WHEEL_TURNS.key { sync_plugin_windows(); }
 }
 
 /// Toggles check `c` and keeps it; returns the new state.
@@ -1065,6 +1075,7 @@ pub fn choice(c: &Combo) -> &'static str {
 pub fn set_choice(c: &Combo, i: usize) {
     if let Some(v) = c.choices.get(i) {
         write(c.key, v);
+        if c.key == INTERFACE_LANGUAGE.key { sync_plugin_windows(); }
     }
 }
 

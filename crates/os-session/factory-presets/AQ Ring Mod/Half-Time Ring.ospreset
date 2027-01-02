@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Ring Mod	id=clap:com.aquila.studio.aq-ring-mod	format=clap	body=params
+Sync = 2
+Wave = 50
+Output = 145

@@ -19,7 +19,7 @@ Scrolling over a knob, a fader or a value scrolls the Mixer, the rack or the pag
 
 ### Rename and color tracks and patterns
 Keywords: rename F2 random recent color pattern playlist mixer name cancel undo
-Press **F2** for the selected pattern, Channel Rack channel, Playlist track or Mixer track. Double-clicking a Playlist or Mixer track name opens the same name-and-color dialog. Click its color tab to choose a swatch or a custom color. Further presses of **F2** first select the most recently used color, then choose a different random color each time. **Enter** accepts the name and color together; **Escape** cancels them. One Undo restores both, including an existing linked Playlist/Mixer name. Explicit color-only menu commands continue applying their choices immediately. You can hide the color control and F2 color cycling under **Settings > Visibility > Track naming > Colors in rename dialogs**.
+Press **F2** to rename the selected pattern, Channel Rack channel, Playlist track or Mixer track. Double-clicking a Playlist or Mixer track name opens the same name-and-color dialog. Click its color tab to choose a swatch or a custom color. Further presses of **F2** first select the most recently used color, then choose a different random color each time. **Enter** accepts the name and color together; **Escape** cancels them. One Undo restores both, including an existing linked Playlist/Mixer name. Explicit color-only menu commands continue applying their choices immediately. You can hide the color control and F2 color cycling under **Settings > Visibility > Track naming > Colors in rename dialogs**.
 
 ### Name Playlist tracks from their contents
 Keywords: auto name track contents first clip color playlist selected lanes
@@ -112,6 +112,30 @@ the resulting instrument state, not the session's undo history.
 ## Start here
 Overview: Install, set up audio, and make your first song.
 
+### Begin from the opening window
+Keywords: start opening window welcome launcher recent project new template templates club karaoke live together multiplayer tutorials off skip
+When AQUILA starts, a window asks what to work on. **Recent** has your last songs, each drawn as it stands in the Playlist; with the pointer on one you read its tempo, its key and how long it is. **New project** begins an empty one.
+**Templates** begins with the tracks for a kind of work, each with a sound that suits and the effects one would put there anyway. There is no music in them. Your own templates come after ours.
+**Club** has what one does in front of people, Karaoke and Live. **Together** begins a song with others, and **Tutorials** teaches AQUILA one thing at a time.
+The tick at the foot leaves the window out the next time, and **Help > Opening window** brings it back at any moment. A song that you open from its file goes past it. Tab changes the page, the arrows and Enter choose, and Escape goes straight to the studio.
+Related: Learn with the tutorials | Make your first song
+
+### Learn with the tutorials
+Keywords: tutorial lesson learn begin beginner teach show me step next back skip first beat song record mix
+**Help > Tutorials** teaches AQUILA one thing at a time: a first beat, a whole song, a voice, a mix, a show. The empty start page has the same button.
+A card says one thing and the control it speaks of is lit. Do it, and the next step comes by itself; **Next**, **Back** and **Skip** are on the card, and Escape ends it. Some cards have a key that opens what they speak of.
+Nothing in your song is changed for you: what you do during a tutorial is your own work, and Undo takes it back. A tutorial you have finished has a tick, and you can take it again.
+Related: Begin with Simple mode | Find the next troubleshooting check
+
+### Learn music with the story
+<!-- article-id: See how far you have come -->
+Keywords: story journey opening splash screen scene lesson teach learn music theory money cash sell beat board bedroom garage studio club festival stadium game progress off
+Switch on **Settings > General > Startup and templates > Story mode**, and AQUILA opens with the pictures and the music of Eight bars, a story that teaches you to make music: a year in forty-eight weeks, from a rented room to a stadium. It is off until you switch it on. The loudspeaker in its window switches the music off.
+The story stands in this guide too, under **Tutorials**. Each week is told in four parts, and each part is a scene and something to do: a test for the ear beside the lesson, an exercise of ten minutes, the job of the week, and somebody in Milan who wants a piece of music. AQUILA looks at the open song and ticks what is there; when everything is there, the next part opens. At the end of each month one of your songs goes on a record, which has twelve after a year. Nothing runs out, and you can read every scene again.
+After the second month a board hangs at the bakery, with people who would like a beat. Each of them says what it has to be like and buys the open song when it is. A song is sold once.
+The money is a picture of how far you have come: it is not real, it unlocks nothing and it stays on your computer. Nothing is said while you work.
+Related: Learn with the tutorials
+
 ### Make your first song
 ![workspace | The main window: library, inspector, arrangement and Piano Roll](assets/guide/workspace.jpg)
 Keywords: beat beginner first project getting started
@@ -164,8 +188,10 @@ The builds are not code-signed. If Windows SmartScreen warns, choose **More info
 Related: Make your first song | Set up an audio device | Get a newer version of AQUILA | Report a problem and check for updates
 
 ### Install AQUILA on a Linux desktop
-Keywords: linux debian ubuntu arch x86-64 glibc X11 XWayland Arch AV Linux OpenGL ML Plasma ML Drums app menu
-Extract the full Linux archive into a folder you can write to and run `./aquila` from that folder. Open projects from **File > Open**. To start AQUILA from your app menu, add an entry for the extracted **aquila** file with your desktop's menu editor.
+Keywords: linux debian ubuntu arch x86-64 arm64 aarch64 AppImage glibc X11 XWayland Arch AV Linux OpenGL ML Plasma ML Drums app menu
+On Linux x86-64 and ARM64, the easiest download is the **AppImage** (**AQUILA-<version>-linux-x86_64.AppImage** or **AQUILA-<version>-linux-arm64.AppImage**). It uses the static AppImage runtime, so it needs no **libfuse2** package. Make it executable (`chmod +x AQUILA-*.AppImage`, or enable **Executable as Program** in its file properties) and run it. Alternatively, on x86-64, extract the full **.tar.gz** archive into a folder you can write to and run `./aquila` from that folder. Open projects from **File > Open**. The **linux-arm64** AppImage includes AQUILA's built-in plug-ins and engines, without the x86_64-only third-party plug-in pack.
+
+Where the releases page lists a **Flatpak** (**AQUILA-<version>-linux-x86_64.flatpak** or **-linux-arm64.flatpak**), you can take that instead. Install it with `flatpak install --user ./AQUILA-<version>-linux-x86_64.flatpak`; the first time it fetches its runtime from Flathub, then AQUILA is in the app menu. It sees your home folder and other disks, your audio interfaces and your MIDI keyboards. Plug-ins you install from Flathub (**org.freedesktop.LinuxAudio.Plugins**) show up by themselves. Plug-ins made for your own system may not open inside a Flatpak, which has libraries of its own: if you use many of them, take the AppImage. **Help > Check for updates** leads to the new .flatpak, which you install the same way; your settings and songs stay where they are.
 
 The app needs glibc 2.39 or newer, ALSA and OpenGL. Plug-in editors need X11 or XWayland. If ML Drums reports an OpenGL error, check that the display can open OpenGL windows. ML Plasma also needs **libOpenGL.so.0**, supplied by **libopengl0** on Debian and **libglvnd** on Arch. Use plug-in builds for Linux and your processor when opening a project that uses external plug-ins.
 Related: Install and open AQUILA | Find installed plugins | Recover a missing plugin or preset
@@ -266,7 +292,7 @@ Under DAW MIDI Learn, select an action and press a hardware button on the select
 For a controller with Mackie Control Universal support, set its hardware mode to MCU, select its dedicated DAW input in AQUILA, and choose Mackie Control or the matching named MCU profile. Profiles include Kontrol, KeyLab, X-Touch, Oxygen Pro, nanoKONTROL Studio, SSL UF1/UF8 and iCON QCon. Use the hardware's matching Mackie mode. Select the dedicated DAW output in the output list, then click Pair selected output. Hardware with compatible motor faders, button LEDs, pan rings or track-name displays receives feedback over that output.
 For Launchkey MK4, select its native profile on the DAW input and pair the DAW output to enter DAW mode. Its DAW pads select and mute Mixer inserts, and its mixer encoders and available faders control pan and level. Keep the instrument port available for playing keys. The nanoKONTROL2 factory profile uses CC mode. For Akai and other controllers configured to transmit MIDI Machine Control, choose the MMC profile to receive transport commands alongside notes.
 If notes work but transport does not, turn on the MIDI Monitor and check whether pressing a button generates a message on the selected DAW port. If an input shows in use, close the other application using that MIDI port. Use Refresh device list after connecting hardware.
-Hide the setup controls under Settings > General > Workspace > Workspace Visibility > Input customization > MIDI controller setup. Saved modes and mappings continue to operate when the controls are hidden.
+Hide the setup controls under Settings > General > Workspace > Workspace Visibility... > Input customization > MIDI controller setup. Saved modes and mappings continue to operate when the controls are hidden.
 
 ### Use MIDI, typing keyboard and step entry
 Keywords: step edit typing keyboard controllers performance
@@ -547,7 +573,7 @@ Keywords: piano roll draft chord workspace stamp insert progression pitch points
 Keywords: score editor, staff, sheet music, notation, treble, bass, Verovio, detachment, display quantization
 Open **View > Score Editor** to see the active Piano Roll channel and pattern on treble and bass staves. Use the window's detach button to move it to another monitor. To add its toolbar icon, turn on **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The shortcut is off by default and can be hidden again while the editor is open. Choose a different pattern or instrument in AQUILA to display its notes. Use the arrows to move through the pattern four measures at a time. The playhead follows playback through the displayed measures. Click a blank area of a measure to set the playback start. Use **Settings > Visibility > Pattern tools > Pattern Score playhead and measure seeking** to hide the line and the measure shortcut.
 
-Click a note to select it and Shift-click or Ctrl-click to add or remove notes from the selection. Drag vertically or use Up and Down to transpose. Shift with Up or Down moves an octave. Left and Right move notes by the current grid. Use **Add**, **Delete**, **1/2 time**, **2x time**, and **Vel − / Vel +** to edit the shared pattern. Changes appear in the Piano Roll and take one Undo step per edit. Every Playlist placement using that pattern plays the edit.
+Click a note to select it and Shift-click or Ctrl-click to add or remove notes from the selection. Drag vertically or use Up and Down to transpose. Shift with Up or Down moves an octave. Left and Right move notes by the current grid. Use **Add**, **Delete**, **½ time**, **2× time**, and **Vel − / Vel +** to edit the shared pattern. Changes appear in the Piano Roll and take one Undo step per edit. Every Playlist placement using that pattern plays the edit.
 
 The 1/8, 1/16 and 1/32 display grids simplify the written rhythm without changing the performance. The Score Editor currently displays one instrument channel at a time. **Settings > Visibility > Pattern tools > Score Editor** controls the menu entry. Engraving runs locally with Verovio.
 
@@ -559,7 +585,7 @@ Click a note to select its pattern and instrument in the Piano Roll. Shift-click
 
 Turn on **Entry** to click a staff position and enter a note at the current rhythmic grid. An existing clip on that staff receives the note. In a free measure, the editor can create a one-measure pattern on an available instrument row. Select the intended clip first when patterns overlap. Turn Entry off to select and edit existing notes. Locked and frozen tracks reject note entry.
 
-Use **MusicXML** to export the written arrangement within the current row scope, including all its instrument pages. **Print parts** saves a self-contained HTML file with separate engraved parts. Open it in a browser and choose Print or Save as PDF. These exports use the written score settings, including display quantization. Use **Settings > Visibility > Pattern tools** to show or hide Arrangement Score mode, staff note entry, or the export buttons.
+Use **MusicXML** to export the written arrangement for the current row scope (**Selected rows** or **All rows**), including all its instrument pages. **Print parts** saves a self-contained HTML file with separate engraved parts. Open it in a browser and choose Print or Save as PDF. These exports use the written score settings, including display quantization. Use **Settings > Visibility > Pattern tools** to show or hide Arrangement Score mode, staff note entry, or the export buttons.
 
 ### Edit written notation
 Keywords: score key signatures, clef, sharps flats, enharmonic spelling, tuplets, triplets, dynamics, articulations
@@ -601,6 +627,48 @@ Related: Quantize and shape notes | Work with chord and scale tools | Edit sever
 Overview: Arrange clips and edit performances on the timeline.
 
 In Studio, repeated clips of the same pattern share a colour across tracks. Clip, track and source colours take priority. Check the pattern name too, as the six default colours repeat.
+
+### Ask what could come next
+Keywords: what now stuck idea ideas next step suggestion help beginner drums bass strings fill inspiration block how to go on continue
+You have something that is good, and do not know how to go on. Open the menu of the Playlist and choose **Tools > What now?**. AQUILA looks at who plays what, finds the chords in your notes, and lays three ideas on the table. What is missing comes first, such as drums, or a bass that follows your chords; then come smaller things, such as one beat of silence before the song opens up. In an empty song it offers ways to begin: a beat, four chords, or the plan of a song you like.
+
+Click an idea to hear it. **With it** and **Without it** play the same bars, equally loud, and go on from the same place. Rest the pointer on another idea to hear that one. In the small picture, what is new stands out. **Other ideas** shows more of them.
+
+**Keep it** puts the idea into your song, on tracks and patterns like any others, so you can change every note. One Undo takes it out again. Then AQUILA looks at the new song and asks the question once more. Nothing leaves your computer.
+
+### Find out how a song is made
+Keywords: how is it made reference song structure analyse sections intro verse chorus plan skeleton energy arrangement learn beginner
+You like a song, and would like to know why it works. Open the menu of the Playlist, choose **Tools > How is it made?** and a song from your disk. In a moment you see its parts, those that are alike in one colour, how full every bar is, and below that when the lows, the rhythm, the mids and the highs come in. Click anywhere to hear it from there; the arrow keys go from part to part.
+
+Two things can be done with it. **Give my loop this shape** opens **Draw the energy** with the line of that song, so that your own loop grows and breathes like it. **Lay its plan in the Playlist** writes the names of the parts over the bars, and lays empty clips below them where drums, bass and chords play. What comes back is one pattern: you write the verse once, and it is in every verse. An empty song takes the tempo and the key too.
+
+Nothing of the song itself goes into yours, only how it is built. AQUILA listens to the finished mix, so what it says is a good guess and not a score. Nothing leaves your computer.
+
+### Draw the energy of a song
+Keywords: energy arrangement arrange loop into song structure build drop chorus verse intro outro subtractive line draw beginner stuck
+A loop that you like is not a song yet. Put it at the beginning of the Playlist, or between the loop markers, open the menu of the Playlist and choose **Tools > Draw the energy**. Every track of the loop has a row there, and a beat in one pattern has one for each of its instruments.
+
+Choose how long the song is, and draw a line with the mouse: high where everything plays, low where it breathes. **Song**, **Club**, **Rise** and **Waves** are lines to begin with. Below it you see at once who comes in and who goes out. Tracks change every four bars, and before a big rise the drums fall silent for a moment.
+
+**Make the song** lays the clips into the Playlist, from where your loop begins, and names the parts: Intro, Verse, Chorus. Nothing is added to what you played: it is only taken away and brought back. Every clip can be moved afterwards, and one Undo brings the loop back.
+
+### Say a beat and let a kit play it
+Keywords: beatbox mouth drums voice to drums kick snare hat rhythm idea beginner record microphone kit 808 trap boom bap ML Drums
+Record a beat with your mouth into the Playlist: **p** for the kick, **k** for the snare, **ts** for the closed hi-hat and a longer **tss** for the open one. Say them short and close to the microphone, best with the metronome in your headphones. Then right-click the clip and choose **Beatbox to drums**, among the commands for its time.
+
+Every sound lies on the line of its drum. Press higher or lower to give it to another one, and on the dot itself to leave it out. Choose a kit and press **Listen**; **On the beat** moves the hits to the sixteenths of the song, or leaves them where you said them.
+
+**Make the beat** puts the kit on a track of its own in ML Drums, with the notes in a pattern at the same place, and mutes your voice. One Undo takes it back.
+
+### Hear how a song was
+Keywords: yesterday history versions earlier before compare backup autosave restore revert go back old version better worse track beginner
+Was it better yesterday? While you work AQUILA keeps copies of the song. Open the menu of the Playlist and choose **Tools > Hear how it was**: the copies stand side by side, from the oldest to the song as it is now.
+
+Click one and it plays. You always hear the same few bars, those between the loop markers or else the fullest ones, and every version is equally loud, so that none wins only because it is louder. While it plays, rest the pointer on another version: it goes on from the same place. The arrow keys go from one to the next, and **Space** stops.
+
+Below stands what was different then, track by track. **Bring it back** puts that one track beside today's, with its notes, its sound and its effects, and mutes today's; one Undo takes it away again. **Go back to this** makes the whole song as it was. How it is now is kept first, so you find it in the same window.
+
+How often a copy is made is chosen in **Settings > File > Backup**.
 
 ### Build an arrangement
 Keywords: playlist clips tracks markers patterns drag arrangement
@@ -746,7 +814,7 @@ To keep the project tempo and fit the clip to it, use the Stretch / fit options.
 
 ### Practice a song with Split song
 Keywords: split song start page new track stem separation practice speed key slower faster transpose count-in count in 1234 loop this clip top bar cycle lane ruler
-On the empty start page, choose **Split song**. The same card is in the **+** sheet above the Playlist track headers. Pick a WAV, AIFF, FLAC, MP3, OGG or M4A file. AQUILA places it at bar 1 in Song mode, detects its tempo and key, sets the project to them and fits the clip to the grid; a late first beat is shifted onto the beat grid without cutting the pickup. The status line shows the detected tempo and key. **Stem separation** then opens with **4 stems**, **Assign to new Mixer tracks**, **Group Playlist tracks** and the source clip muted already selected. Choose the stems you want and click **Separate**. The first 4-stem separation downloads the 166 MB model. The import, tempo and key are one Undo step.
+On the empty start page, choose **Split song**. The same card is in the **+** sheet above the Playlist track headers. Pick a WAV, AIFF, FLAC, MP3, OGG or M4A file. AQUILA places it at bar 1 in Song mode, detects its tempo and key, sets the project to them and fits the clip to the grid; a late first beat is shifted onto the beat grid without cutting the pickup. The status line shows the detected tempo and key. **Stem separation** then opens with four parts, **Assign to new Mixer tracks**, **Group Playlist tracks** and the source clip muted already selected. Choose the parts you want and click **Separate**. The first time, its button downloads the 166 MB model too. The import, tempo and key are one Undo step.
 
 Practice controls appear in the Studio bar after Split song. Elsewhere, search functions (Ctrl+Shift+F) for **Practice speed and key** to show or hide them. The first pair steps the speed by 5% from 0.50x to 1.00x; click the value to return to 1.00x. The second shifts the key by one semitone from -6 st to +6 st; click the value to return to 0 st. Pitch is kept while the speed changes. Song playback and the two track exports below follow these settings. Opening or starting another project resets them to 1.00x and 0 st. The controls need enough window width to fit.
 
@@ -773,7 +841,9 @@ In the same microphone menu, **Super low latency** asks your audio device for 32
 
 Click **Setlist** to line up saved **.lmn** projects, your own files or folders, drag rows to reorder them, see which songs are ready, preparing or missing files, and save or reopen the list without overwriting existing files unasked. **Prepare** separates and transcribes full songs one by one into a chosen folder and pauses automatically while you sing. **Next** moves to the next ready song without closing the microphone, autotune or outputs, preloads only the next song in the background, and remembers each song's transpose separately.
 
-At the bottom, **Autotune** draws your voice to the song's notes: **Natural** helps, **Hard** is the effect. **Key** moves the song up or down to where you sing best. **Echo** adds a room or a hall. **Original singer** brings back a little of the voice that was there. **Hear yourself** says where you listen: with **Speakers** the microphone hears them too, so AQUILA measures how much and keeps your voice below the point where it would whistle. If your voice cannot get louder, the song gets quieter instead: turn the loudspeaker up. **Off** sends nothing back. The slider beside the microphone sets how loud your voice is.
+At the bottom, **Autotune** draws your voice to the song's notes: **Natural** helps, **Hard** is the effect. **Key** moves the song up or down to where you sing best. **Echo** adds a room or a hall. **Original singer** takes away the voice that was there, leaves only its **Backing** voices, or brings it back, softly or whole. **Hear yourself** says where you listen: with **Speakers** the microphone hears them too, so AQUILA measures how much and keeps your voice below the point where it would whistle. If your voice cannot get louder, the song gets quieter instead: turn the loudspeaker up. **Off** sends nothing back. The slider beside the microphone sets how loud your voice is.
+
+Behind the words is a place to sing in, a different one for each song: a stage, a terrace at night, a harbour, the snow. The button with the picture, at the top, chooses one of the ten for every song, or none.
 
 The light bars are the notes of the original singer. The line is your voice; a bar fills where you meet it, in whatever octave suits you. At the end you get points out of a hundred.
 
@@ -797,6 +867,8 @@ Related: Sing with Karaoke and Autotune | Control AQUILA from a phone with Remot
 ### Control AQUILA from a phone with Remote
 Keywords: remote phone tablet web wifi qr code pairing booth singer transport lyrics
 
+The phone can be a loudspeaker too: press **Hear it on this device** on its page, and the mix comes out of it, about a fifth of a second late. It is how most people will hear your song, so it tells you whether the bass is still there and the voice is loud enough. It goes over your own network only, and only to devices you confirmed. While a microphone is open, or karaoke is on, the phone stays silent, so that nothing echoes.
+
 **Tools > Remote...** lets a phone, a tablet or another computer on the same network start, stop and record, and show the words, for example in a vocal booth. It is off until you switch it on, and no port is open before that.
 
 Choose the network, switch Remote on and scan the QR code. Type the six-digit code and a name on the phone, then press **Confirm** in AQUILA: without that nobody gets in. Each code works once. Use it only on a network you trust: the connection is not encrypted. Switching Remote off ends every session. Remote exposes live track meters, transport/armed state, bar/beat and song time from the tempo and meter maps, arm/monitor/undo-take/record-again commands, and real vocal sliders (Compress, Tune, Denoise, Reverb, Delay) mapped to the track's processors with single-step Undo. Controls that are unavailable for the selected track are disabled with a reason.
@@ -808,6 +880,8 @@ Keywords: release distribution metadata cover artwork loudness streaming preview
 
 **Tools > Release...** gets a finished song ready to be published: it measures loudness and peaks, lets you hear how a streaming service would turn it down, checks the cover, and keeps title, artist, codes and lyrics with the song. **Export package** writes a new folder, and a .zip if you like, with the audio you ticked, the cover, the words and a list of checksums. It never writes over an earlier package. Your distributor has the last word on what it accepts.
 
+**Artwork** makes the cover. Choose one of its thirty-six pictures, or your own, and the title and the artist stand on it at once; click them to write them. Four buttons set how the words stand, and **PNG** or **JPEG** saves the cover, up to 3000 pixels wide. It stays with the song and goes into the package.
+
 Related: Sing with Karaoke and Autotune | Edit a vocal take with Vocal Studio
 
 ### Edit a vocal take with Vocal Studio
@@ -818,25 +892,81 @@ Select a vocal clip or a take lane and open **Tools > Vocal Studio...**. **Smart
 Related: Sing with Karaoke and Autotune | Play on a stage with Live
 
 ### Play on a stage with Live
-Keywords: live stage performance setlist backing track pads emergency mute feedback microphones fullscreen
+Keywords: live stage performance setlist backing track pads emergency mute feedback microphones fullscreen sounds patches layers split keyboard zones transpose velocity touch pedal page turner program change MainStage concert
 
-**Tools > Live...** is a screen for the stage, with large buttons, a setlist, pads for backing tracks and sounds, the words, and the microphones' levels. **Mute microphones**, **Mute backing**, **Mute master** and **Restore** stay at the top and fade in a few milliseconds. **Save setlist** keeps a set under a name of its own. The feedback cuts help against a whistle and cannot promise that there is none.
+**Tools > Live...** is a screen for the stage. On the left is your set, with the sounds of the song you are in. In the middle stands the sound that the keys play, in letters you can read from afar, and beside the arrow the name of the next one.
+
+A sound is made of instruments of your project, and the plus adds one, or a new one from your plug-ins. Each has its volume in this sound, its octave and the way it answers your hand: **Light**, **Natural**, **Firm** or **Even**. Above the keyboard every instrument has a bar in its colour. Drag its ends to give it only some of the keys, for example the bass for the left hand.
+
+Go on with the arrow keys, with a pedal that turns pages, or with a Program Change from your keyboard. Any other pedal will do too: right-click an arrow, choose **Teach it a pedal…** and press the pedal. Notes that you still hold ring on until you let them go.
+
+Press a song or a sound with the other mouse button to rename it, move it or take it out. There you also give a song its backing track. It is read ahead and waits in silence: the play button beside the song starts it. **Save the set...** keeps it under a name of its own.
+
+**Pads** holds sixteen sounds for your fingers. **Microphones** shows four voices at a time, each with its volume, its level and eight effects.
+
+The three round buttons at the top mute the microphones, the backing or everything, and fade in a few milliseconds. **Feedback** takes out a whistle: put your finger on the picture where it whistles and press **Cut it here**. The cuts help and cannot promise that there is none.
 
 Try the whole set with your own microphones, interface and loudspeakers before a concert.
 
 Related: Sing with Karaoke and Autotune | Recover what you just played with Memory
+### Mix your songs in the DJ mode
+Keywords: DJ mode decks turntables mixer crossfader sync beatmatch mix auto automix cues hot cue loop key lock scratch parts stems headphones set record harmonic playlist party
+Choose **Tools > DJ...**, or **DJ** in the opening window. Drag songs or whole folders from your disk onto the list. AQUILA listens to each one once and remembers its tempo, its key and where its bars begin.
+
+Drag a song onto one of the two records, or double-click it to put it on the one that is free. The large button plays it. With **Sync** on, the second record starts in time with the first, on the same beat of the bar. **Keep the key** lets the tempo change without the voices getting higher or lower.
+
+A green ring marks the songs that suit the one that plays: near in tempo, and in a key beside it. **Goes well first** puts them at the top.
+
+**Mix** brings the other record in at the next phrase and takes thirty-two beats for it. In the middle the bass changes over, because two basses at once sound muddy. With **Auto** on, it goes on by itself from one song into the next.
+
+- **Cues** remembers eight places of a song. Press an empty one to set it, and press it again to play from there. The other mouse button takes it away.
+- **Loop** goes round over half a beat up to sixteen, and jumps four beats back or on.
+- **Parts** takes the song apart: the voice, the drums, the bass and the rest get a button each. The first time, AQUILA downloads the model for that.
+- **FX** throws an echo, a reverb, a flanger or a gate on the record until you press it again, and what rings on rings out. **Roll** goes round for as long as you hold it, and the song goes on underneath. **Brake** and **Spin back** end a record.
+
+You need no console for this. The left half of the keyboard plays the first record and the right half the second: **A** and **L** play, **S** and **K** go back to the beginning, and the numbers with the letters under them are the pads. The left and right arrows move the crossfader, up and down go through the list, and with Shift left and right bring the song to that side. Enter is **Mix**. The keyboard button at the top shows every key on what it does.
+
+Hold a record or its wave with the mouse and move it to scratch. Let go, and it is back in time.
+
+If a song is counted twice or half as fast, or its bars begin on the wrong beat, press its tempo and choose what is right.
+
+The headphones button lets you hear a record before the others do. The headphones under the mixer choose the output for that.
+
+You never have to press record. **Keep the set** puts everything you played into the Playlist, each record where you played it, with its faders and filters as you moved them.
+
+Related: Play the DJ mode with a MIDI console | Play on a stage with Live | Separate stems from a clip
+### Play the DJ mode with a MIDI console
+Keywords: DJ console controller MIDI Hercules Inpulse DDJ Mixtrack jog wheel scratch pads lights learn set up tempo fader headphones sound card
+Plug the console in and open **Tools > DJ...**. Many consoles by Hercules, Pioneer DJ, Numark, Reloop, Denon DJ and others are known by name. They play at once, their lights show what the screen shows, and their name stands at the top.
+
+With any other one, press **Set up your console**. One control after another lights up on the screen: touch the same one on the console. If yours has no such control, press **It has none**. When both sides of the console are alike, the second side is understood by itself. AQUILA remembers the console.
+
+- A hand on the wheel scratches. Turned without touching its top, it pushes the record on or holds it back a little.
+- The browser knob goes through the songs, and pressing it brings one to the record that is free.
+- The tempo fader takes hold where it meets the tempo of the record, so nothing jumps. If it goes the wrong way round, press the name of the console and choose **Its tempo faders go the other way round**.
+
+If the console has a sound card of its own, choose it in Settings > Audio. Its second pair of outputs is for the headphones.
+
+Related: Mix your songs in the DJ mode
 ### Separate stems from a clip
-Keywords: stem separation vocals drums bass other model download retry drum separation kick snare hi-hat toms ride crash
-Open a Playlist audio clip's menu and choose **Stem separation...**. **4 stems** separates vocals, drums, bass and instruments. **6 stems** also separates guitar and piano. Select the stems to keep. On first use, confirm the download of the model: 166 MB for 4 stems, 136 MB for 6. After that it works without an internet connection. Together the stems add up to the original clip. Your audio stays on the computer.
+Keywords: stem separation stems split parts vocals lead backing voices choir drums bass guitar piano instrumental acapella remove the voice isolate best quality download Meta
 
-Choose **Drum separation** for a drum loop or an isolated drum track. Pick **Kick**, **Snare**, **Hi-hat**, **Toms**, **Ride** or **Crash** in any combination. For a song, also check **Full mix (isolate drums)** to extract the drum track first with the 4-stem model. Only the selected drum parts appear in the Playlist. Cymbals and overlapping hits may bleed into other parts.
+Right-click an audio clip in the Playlist and choose **Stem separation...**. You see the song as one wave that opens into its parts. At the top right you choose how many.
 
-The optional DrumSep model by aufr33 and jarredou is a separate 438 MB download. Its commercial use terms are unconfirmed. It needs a separate Python engine that takes several gigabytes of space. AQUILA asks before downloading either. Hide this option under **Settings > Visibility > Playlist > Drum separation** without changing existing tracks.
+Click a part to leave it out. It then stays in **Everything else**, so the tracks always add up to the song. For an instrumental, leave out the drums and the bass: one track has the voice, the other everything else. The plus beside **Vocals** divides them into the lead voice and the backing voices, and the minus makes them one track again.
 
-Next to **Original**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** reduces the worker's thread count. **Safe mode** uses one thread and disables the accelerated CPU backend. Both make separation slower.
+**Best quality** uses a network by Meta that hears far more. The parts come out cleaner, and it takes longer. The button says how many megabytes your choice has to download the first time. After that it works without the internet, and your song never leaves the computer.
+
+While AQUILA works, the wave opens from left to right, and every lane shows what was really found in it. Then the tracks lie under the song, as one step of Undo. What was found is remembered: the same song is ready at once the next time.
+
+You need not wait: **Back to the song** closes the window, and the work goes on by itself. The clip brightens from left to right as it goes, the same command brings the window back, and the tracks appear when they are ready.
+
+Next to **Original**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** leaves more of the computer to you, and separating takes longer.
 
 To show or hide **Stem separation clip command**, open **Settings > Visibility > Playlist > Stem separation clip command**. It is shown by default and the setting is saved per profile.
-The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. If a download fails, choose Stem separation again to retry. For drum separation, details are written to setup.log in the Stem separation folder.
+The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. If a download fails, choose Stem separation again to retry.
+
+Related: Practice a song with Split song | Sing with Karaoke and Autotune
 
 ### Export stems, minus a track, or extract MIDI
 Keywords: export stems minus this track backing track karaoke remove track stem midi extract stem midi both audition dettato track menu
@@ -1038,7 +1168,7 @@ Edges and cuts follow the source frame grid. Clips keep their time in seconds du
 
 Right-click a Video clip and choose **Extract soundtrack to Playlist** to put its trimmed soundtrack on an available audio lane at the video’s current start. AQUILA saves a separate WAV in the project’s **Rendered** folder and leaves the original video and its **Sound** setting as they were. If Sound is enabled, turn it off when you want to hear just the new audio clip. Right-click the Video clip again to cancel an extraction in progress. Undo removes the audio placement and Redo restores it. Use **Settings > Visibility > Playlist > Extract reference video soundtrack** to hide the command.
 
-The project keeps references to the original video files and saves the edits. The source files stay intact. Keep the originals with the project or relink them after moving to another computer. The first time you enable Video track or import video, AQUILA offers to download FFmpeg if it cannot find a usable copy. On Windows it shares the copy installed by Visualizer export. FFmpeg on PATH or alongside the app also works. The prompt shows the download size for your platform, and you can cancel or retry from **Set up video playback** in the Video track header menu. When setup finishes, the selected video imports automatically and future previews can run offline. Audio export renders the score through the Mixer. Supported codecs depend on your FFmpeg build.
+The project keeps references to the original video files and saves the edits. The source files stay intact. Keep the originals with the project or relink them after moving to another computer. The first time you enable Video track or import video, AQUILA offers to download FFmpeg if it cannot find a usable copy. On Windows it shares the copy installed by **Export visualizer video**. FFmpeg on PATH or alongside the app also works. The prompt shows the download size for your platform, and you can cancel or retry from **Set up video playback** in the Video track header menu. When setup finishes, the selected video imports automatically and future previews can run offline. Audio export renders the score through the Mixer. Supported codecs depend on your FFmpeg build.
 
 ### Edit several MIDI clips on one timeline
 Keywords: edit selected MIDI clips together ghost notes outlined parts midi import Playlist pattern placement
@@ -1104,7 +1234,7 @@ Keywords: arrange accompaniment generated players start song recording guide dru
 
 Open **Arranger** beside **Comp** in the Playlist. Drag its title bar to move it and its lower-right grip to resize it. Click outside the window to work in the rest of AQUILA. Choose **Drums**, **Bass**, **Keys**, **Synth** or **Guitar**. Each tab has its own sections, instrument, guide and draft. You can switch tabs while you work and return to an unapplied draft.
 
-**Add a part from the Playlist.** Set the song tempo, then right-click an audio or pattern clip and choose **ML Arranger > Add drummer**, **Add bass player**, **Add keys player**, **Add synth player** or **Add guitar player**. AQUILA analyzes the selected clip and places linked MIDI on a separate row for its full length. **Add drummer** matches one groove to the rhythm of the entire clip and creates a single editable drum part, even across section markers. Pitched players follow detected chords automatically. Use **Undo** to remove a part. Open **Arranger** to edit the latest part, or right-click its MIDI clip and choose **Edit in ML Arranger**. To preview before adding, turn off **Settings > Visibility > Playlist > Add Arranger parts directly from clips**.
+**Add a part from the Playlist.** Set the song tempo, then right-click an audio or pattern clip and choose **ML Arranger > Add drummer**, **Add bass player**, **Add keys player**, **Add synth player** or **Add guitar player**. AQUILA analyzes the selected clip and places linked MIDI on a separate row for its full length. **Add drummer** matches one groove to the rhythm of the entire clip and creates a single editable drum part, even across section markers. Pitched players follow detected chords automatically. Each new player plays through a Mixer insert of its own; AQUILA adds one when none is free. Use **Undo** to remove a part. Open **Arranger** to edit the latest part, or right-click its MIDI clip and choose **Edit in ML Arranger**. To preview before adding, turn off **Settings > Visibility > Playlist > Add Arranger parts directly from clips**.
 
 **Start with an empty song.** Open **Key & scale > Choose key & scale** and pick a root and a scale. Choose **Guitar** or **Keys**, open **Style clips** and drop a style on a bar. The chord lane shows the suggested progression. New players use the same key, scale and bar positions, so a bass part entering on bar three follows the third chord. Click the key name and select **Auto · Follow Playlist** to use recorded material instead. You can also add your own chords in **Chord chart**.
 
@@ -1584,11 +1714,14 @@ Your manual choice applies to that source in every mode. You can send multiple s
 **Settings > Visibility > Playlist > Mix Prep** controls both entry points. Hiding **Mix Prep routing options** restores the simple **Route unrouted** switch.
 Related: Balance tracks with Mix Assistant | Create sends, buses and sidechains
 
-### Compare two inserts with Mix Lens
-Keywords: sidechain kick bass masking overlap frequency analysis matched loudness MCP
-Select a time range in the Playlist, then open **Mixer Options > Mix Lens**. Choose the sidechain trigger and destination, such as kick and bass, and click **Analyze**. Mix Lens measures post-fader energy that occurs at the same time in both inserts, across bands from 35 to 250 Hz.
+### Hear what clashes with Mix Lens
+<!-- article-id: Compare two inserts with Mix Lens -->
+Keywords: clash collide masking mud muddy make room sidechain kick bass vocal overlap frequency analysis matched loudness MCP
+Right-click a strip of the Mixer or the name of a track and choose **Hear what clashes**, or open **Mixer Options > Mix Lens**. AQUILA listens to every track on its own, in the loop or in the busiest eight bars of the song, and lists the pairs that get in each other's way. The worst one is at the top.
 
-Use **Trigger band** and **Target band** to hear the selected band on either insert. **Master A** and **Master B** play the original and proposed mixes at matched loudness. **Apply Spectral Duck** adds the effect and any new sidechain routing in one Undo step. The Playlist selection must be within the song's first 15 minutes and can be up to 30 seconds long. An approved MCP client can also analyze a passage and open the proposal for review in AQUILA.
+In the picture time goes from left to right, and the sound from low to high. The blue track stays, the orange one makes room, and where both are it turns white. **Hear the clash** plays only that, and only when it happens. A press in the picture or on a pitch below it goes to another place, and the arrows between the two names turn the pair round.
+
+The slider is how far the orange track steps back, and it does so only while the blue one plays: 6 dB is a good start. **Before** and **After** play the passage equally loud. **Apply** puts Spectral Duck on the orange track, connected to the blue one, in one Undo step. An approved MCP client can also analyze a passage and open the proposal for review in AQUILA.
 
 ### Balance tracks with Mix Assistant
 Keywords: automatic mix level balancing faders gain focus selected tracks offline auto mix loudness comparison stock plugins bass drum bus vocal bus instrument bus mix bus genre pop rock rap jazz country acoustic
@@ -1658,8 +1791,8 @@ Keywords: SSL 360 Link VST3 wrapper third party channel strip mapping setup scan
 Install the free SSL 360 Link VST3 from Solid State Logic separately. Open Settings > Plugins > Find new plugins. In Mixer > Channel Strip view, click a strip's + or open its strip menu, then Choose channel strip > Solid State Logic > SSL 360 Link. It appears after a successful scan. The setup article remains available from the strip menu even before installation.
 In Link, open Configure Link > PLUG-INS, scan for your installed VST3 effects and load one. Use a factory map when available, or make a user map in Link. Link hosts VST3 effects, not instruments. Factory maps cover selected plugins; arbitrary effects are not automatically mapped. See SSL's SSL 360 Link User Guide for its mapping workflow.
 The Mixer displays Link's actual controls. Use the arrows below the compact Link interface to switch between Filters/EQ (1/3), Dynamics (2/3), and Fader (3/3). Find Configure Link on the Dynamics page. Expanded setup layouts use the full editor so you can browse plugins and edit mappings. Use Link's zoom control if needed. Available controls, metering and processing depend on Link and the loaded effect. AQUILA's built-in strip knobs are not automatically mapped to the wrapped plugin.
-To configure in a separate window, choose Open strip in plugin window; its D button detaches it for another monitor. Choose Dock original interface here to bring it back. Use an existing effect can dock a Link instance already in that insert's effect slots.
-Save the project to retain the wrapper's saved state. Copy this rack and settings to all inserts creates independent plugin instances using the wrapper's state; Fill all insert channels with starts fresh instances. These operations need a free effect slot on each destination. Remove strip (keep bypassed effect) restores the built-in strip and keeps the effect bypassed. Undo restores the assignment. Keep Link, the hosted plugin and any user maps installed when moving projects between computers.
+To configure in a separate window, choose Open strip in plugin window; its D button detaches it for another monitor. Choose Dock original interface here to bring it back. **Use an existing effect** can dock a Link instance already in that insert's effect slots.
+Save the project to retain the wrapper's saved state. **Copy this rack and settings to all inserts** creates independent plugin instances using the wrapper's state; **Fill all insert channels with** starts fresh instances. These operations need a free effect slot on each destination. Remove strip (keep bypassed effect) restores the built-in strip and keeps the effect bypassed. Undo restores the assignment. Keep Link, the hosted plugin and any user maps installed when moving projects between computers.
 Settings > Visibility > Mixer > SSL 360 Link in Channel Strip picker hides the picker entry and setup shortcut without changing loaded effects or project data.
 Settings > Visibility > Mixer > SSL 360 Link section pages switches between the compact pages and the full editor in the Mixer.
 Related: Find installed plugins | Choose a channel strip and use its processors | Insert effects, wet/dry mix and plugin bypass
@@ -1770,7 +1903,7 @@ Reopen a clip’s editor from the named ARA entry in a free insert slot on the M
 Keywords: browser folders sample preview presets plugin downloads changelog
 ![browser | Samples Browser with library actions](assets/guide/browser.jpg)
 Guide: browser
-Hover over the narrow handle on the left edge of the Browser list to reveal its categories. Choose a category, then move back over the list to fold the sidebar away. This works when the Browser is docked on either side and in its detached window. Search at the top filters the current category. All searches installed plugins, their presets, the current project and sample libraries together. Download opens the catalog for your platform. Sample totals appear after indexing finishes.
+Hover over the narrow handle on the left edge of the Browser list to reveal its categories. Choose a category, then move back over the list to fold the sidebar away. This works when the Browser is docked on either side and in its detached window. Search at the top filters the current category. **All** searches installed plugins, their presets, the current project and sample libraries together. Download opens the catalog for your platform. Sample totals appear after indexing finishes.
 
 Click the circular **Refresh Browser** arrow in the Browser header to rescan folders after adding or removing files. You can also use Ctrl+R (Cmd+R on Mac) with the Browser focused. Refresh keeps your selection and open folders. To hide the button, use **Settings > Visibility > Browser > Browser refresh button**.
 
@@ -1917,6 +2050,10 @@ The sample rotaries set **Start**, **End**, **Length**, **Start Fade** and **End
 Set a matching **Cut** and **Cut by** group to choke one pad with another, such as a closed hi-hat stopping an open hi-hat. Use the pad controls for level, pan, tuning, trim, length, mute, solo and volume or pan envelopes. Pads use the instrument's Mixer insert by default. Choose a pad's **Output +N**, then enable **Split plugin outputs to consecutive inserts** in the Channel Rack routing menu to send it to the base insert plus N.
 
 Open **Tools > Step sequencer** to program patterns with per-step controls, swing and probability. The sequencer follows project tempo and position during playback. Use **Kit > Import MIDI groove** to turn MIDI notes mapped to the pads into sequencer patterns on the sixteenth-note grid. Use the Piano Roll's MIDI import for original note timing. **Tools > Sample map** lets you browse a scanned collection while retaining the current kit.
+
+**Five kits are ready.** The **Kit** menu begins with **808**, **Trap**, **Boom Bap**, **Lo-Fi** and **House**: sixteen single sounds each, balanced as in a finished beat, on the keys of the General MIDI drum map, so any drum pattern plays on them. They are among the instrument's presets too. Pads you have locked keep their sound, and **Undo** brings the kit before back. A song stays small with them: it only remembers their names.
+
+**Make a kit from your own sounds.** Choose **Kit > Kit from a folder…**, or drop a folder on the pads. ML Drums reads the names of the files and of their folders, finds the kicks, snares, claps, hats, 808s and percussion, and fills the sixteen pads of bank A with sounds that belong together, each at the loudness it has in a beat. Where the names say nothing it listens. Press **DICE** for another kit from the same folder; locked pads keep their sound, and Undo brings the last kit back. The pads follow the General MIDI drum map, so any drum pattern plays on them. Your sounds stay where they are on your computer.
 
 To use an optional sample pack, extract the ZIP, keep its Samples folder beside the kit file, and choose that file in **Kit > Open kit file**. **Export SFZ kit** writes a portable SFZ mapping and companion WAV files. Saving an AQUILA project embeds pad audio, layers and patterns. In **Settings > Visibility**, use **ML Drums pad editor** to hide or restore the editor panel and **ML Drums in plugin menus** to control the instrument picker entry.
 Related: Why an ML Drums pad sounds different from the Browser | Stop clicks at ML Drums sample edges | Send ML Drums pads to separate Mixer inserts
@@ -2165,7 +2302,7 @@ Decay sets the tail length (0.20–12 seconds). Pre-delay separates the dry atta
 
 Drag a knob, use its wheel, or right-click for the standard value, reset and automation options. Save your settings in a plugin preset or project. The display is a settings illustration, not a live audio meter. Hall geometry and modulation speed are fixed; this is a focused AQUILA interface to the Dragonfly/Freeverb3 hall engine, not every control from the original plugin.
 
-To hide it from new plugin menus, turn off **ML Hall in plugin menus** in Settings > General > Workspace > Workspace Visibility > Choose what to show > Toolbar extras. Saved instances still load and play. This option is saved with your profile.
+To hide it from new plugin menus, turn off **ML Hall in plugin menus** in Settings > General > Workspace > Workspace Visibility... > Toolbar extras. Saved instances still load and play. This option is saved with your profile.
 
 ### Place a mix around the listener
 Keywords: immersive, spatial, 3D, surround, object, height, ADM BWF, master, headphones, binaural
@@ -2199,7 +2336,7 @@ Related: Give a clip a style: nightcore, slowed + reverb, 8D | ML Hall
 ![ML Tesla | Tesla audio editor](../crates/os-app/assets/plugin-picker/tesla_empty.png)
 Keywords: repair, declip, declipper, clipping, clipped, distorted, overload, declick, clicks, pops, crackle, clean up, cleanup, denoise, remove background noise, noise reduction, noise profile, hiss, hum, deverb, dereverb, room echo, reverb removal, Tesla, apply to track
 
-Click the icon in an audio clip's title in the Playlist and choose **Repair...**. Tesla opens a copy of the clip's current source audio, with the Repair strip under the waveform. The copy is the full source file, so a trimmed clip can show more audio than its visible Playlist section. Inside Tesla, Repair is the brush button, **Tools > Repair...** or Ctrl+U.
+Click the icon in an audio clip's title in the Playlist (in the Studio look, the arrow before its name) and choose **Repair...**. Tesla opens a copy of the clip's current source audio, with the Repair strip under the waveform. The copy is the full source file, so a trimmed clip can show more audio than its visible Playlist section. Inside Tesla, Repair is the brush button, **Tools > Repair...** or Ctrl+U.
 
 Switch on what the audio needs. Turning a dial switches its tool on, and a double-click resets the dial. The tools work in this order:
 
@@ -2220,7 +2357,7 @@ Repair uses the current source file. Previously rendered vocal tuning or audio t
 
 Tesla also works separately as a **VST3** plugin in FL Studio and other VST3 hosts. Load or drag an audio file into Tesla, repair it, then use **File > Save sample as**. Saved plugin state includes the edited audio. Automatic **Apply to track** is an AQUILA connection; external hosts use Tesla's normal save or drag-out workflow.
 
-Strong settings can damage wanted audio, so compare before applying. A clip can be up to 20 minutes and 120 million samples long. Learned noise is not saved across editor sessions. Hide the toolbar tool and the clip's menu action through **Settings > General > Workspace > Workspace Visibility > Choose what to show > Toolbar extras > Tesla Repair / Playlist Repair action**; hiding does not change existing audio.
+Strong settings can damage wanted audio, so compare before applying. A clip can be up to 20 minutes and 120 million samples long. Learned noise is not saved across editor sessions. Hide the toolbar tool and the clip's menu action through **Settings > General > Workspace > Workspace Visibility... > Toolbar extras > Tesla Repair / Playlist Repair action**; hiding does not change existing audio.
 
 ### ML EQ controls and processing modes
 Keywords: ML EQ parametric EQ 2 analyzer seven bands dynamic spectral de-harsh phase HQ gain match audition
@@ -2406,7 +2543,7 @@ Related: Create an automation clip | ML EQ controls and processing modes
 ### ML 11766 and ML LA2AA
 Keywords: FET optical opto compressor VU meter needle gain reduction attack release limit detector mix
 
-Find both stock compressors in **Mixer > effect slot > Dynamics**. **ML 11766** is a fast FET compressor. Raise Input to drive the compressor, choose a ratio and set Attack and Release, then use Output to match level. **All** engages all four ratio buttons for a more aggressive response.
+Find both stock compressors in **Mixer > effect slot > Dynamics**. **ML 11766** is a fast FET compressor. Raise Input to drive the compressor, choose a ratio and set Attack and Release, then use Output to match level. **All** engages all four ratio buttons for a more aggressive response. It adds no noise of its own: with the microphone off nothing is heard.
 
 **ML LA2AA** is a tube optical compressor. Raise Peak Reduction to compress more and use Gain to match level. Choose Compress for leveling or Limit for firmer control.
 
@@ -2547,7 +2684,7 @@ Add **ML Waveshaper** for editable distortion. Increase **Drive**, adjust **Bias
 
 **Mix** blends the shaped and delay-aligned dry paths. **Output** trims both. **Remove DC** removes the constant offset that asymmetric curves can create. Fixed 4x oversampling reduces aliasing and adds 32 samples of latency, reported to the host for compensation. Mix 0% keeps an exact delayed dry signal; the linear wet curve includes the oversampling filters and gently rolls off near Nyquist.
 
-All three effects appear in normal Mixer effect selection without an external plugin scan or download. Extra editor controls follow **Settings > Visibility > Stock plugins > Advanced DSP controls**; hiding controls preserves processing and saved state.
+**ML Waveshaper** appears in normal Mixer effect selection without an external plugin scan or download. Extra editor controls follow **Settings > Visibility > Stock plugins > Advanced DSP controls**; hiding controls preserves processing and saved state.
 
 ### ML Pure Player
 Keywords: SoundFont SF2 FluidSynth GeneralUser GS instruments piano bass strings guitar brass flute drums library download pure player
@@ -2881,7 +3018,7 @@ Use **Load cabinet…** or drop a cabinet WAV to add an impulse response, up to 
 
 Mono LSTM, WaveNet, ConvNet and Linear NAM models run as independent left/right processors. Conditioned, nested and slimmable variants are not supported. Model limit: 8 MiB and one million weights; declared training rates 32–192 kHz. Host rates 8–192 kHz are converted automatically. Some unusually large model structures are rejected with an explanation. Model changes fade over 20 ms; fixed latency is 256 samples, including aligned dry audio. An invalid or excessive model output switches to aligned dry and shows a message; check the model and input gain, then reload it. Input calibration depends on the capture, so follow the model author's recommended recording level.
 
-These three effects are built in and appear in the normal Mixer effect picker. Their extra controls follow **Settings > Visibility > Stock plugins > Advanced DSP controls**. Hiding the controls preserves sound, automation and saved assets.
+**ML Amp** is built in and appears in the normal Mixer effect picker. Its extra controls follow **Settings > Visibility > Stock plugins > Advanced DSP controls**. Hiding the controls preserves sound, automation and saved assets.
 
 ### ML Patch
 Keywords: patch patcher plugin network cables parallel routing container macros sidechain
@@ -3216,7 +3353,7 @@ Related: Play and shape samples in ML Sampler | Record automation and manage ini
 ### File, backups and sample libraries
 Keywords: settings file autosave location maximum user data folder factory folder browser extra search folders repair optional features reset browser cache
 Settings > File > **Backup** sets **Autosave** to Never (with a reminder), every 15, 10, 5 or 1 minute, and offers modes that also save before eligible risky operations. The default is every ten minutes. **Location** chooses the global folder or the project's Backup subfolder when it has a data folder. **Maximum** retains 1–999 backups per project name, defaulting to 100. The next backup removes older entries beyond the limit.
-Open the Browser's Backup area to find earlier revisions. After confirming a recovered revision, save it under a separate name to keep the previous saved project available. Use File > Save deliberately when preparing a copy to share.
+Open the Browser's Backup area to find earlier revisions. After confirming a recovered revision, save it under a separate name to keep the previous saved project available. Use **File > Save** deliberately when preparing a copy to share.
 File shows the User data folder and the factory content location. Add or remove Browser extra search folders to find sample libraries. Changing a search root changes where AQUILA looks for files. File > Troubleshooting offers Repair optional features and Reset browser cache.
 
 ### Plugin manager and plugin editors
@@ -3264,7 +3401,7 @@ Related: Customize Traditional Mixer insert knobs
 
 ### Themes, icons, cursor and mixer design
 Keywords: settings theme appearance skins adjustments theme editor mixer skin designer icons fonts cursor packs note colors brightness
-**Settings > Appearance** lets you choose a skin and theme and adjust colors and brightness. Audio and automation clips use note colors changes how clip colors are derived. The Playlist scrollbar style is also adjustable when its visibility option is enabled.
+**Settings > Appearance** lets you choose a skin and theme and adjust colors and brightness. **Audio and automation clips use note colors** changes how clip colors are derived. The Playlist scrollbar style is also adjustable when its visibility option is enabled.
 With the **Standard theme** active, open **Appearance > Overview > Customize Standard**. The same sections are in **Interface**. Try a combination such as Smooth window buttons, a Clear frame and a 3036 Playlist.
 **Window styles** changes the title bar, floating frame, window buttons, control shapes and title size independently. The 2005, 3036, Clean, Smooth and Clear choices keep your current layout. Use **Shape & finish** to fine-tune the radii and finishes.
 **Fonts & text size** includes Inter, Inter Semibold and JetBrains Mono. Change label size by −2 to +3 logical pixels across the workspace, then adjust the Browser, Toolbar, Playlist, Piano Roll, Mixer and Channel Rack separately. Inherit follows the workspace size. Choose 0 to keep an area's original size. The editor keeps its own readable controls. Small buttons may shrink long labels to fit.
@@ -3368,6 +3505,8 @@ Guide: export
 Choose Song mode and confirm the arrangement. Use File > Export audio to open the export form.
 Export audio opens in Easy mode with 24-bit WAV and 320 kbps MP3 options. Pick either or both. Easy uses stereo and the standard render settings. The Advanced tab has additional formats, source range, quality, effects, and split mixer tracks. Advanced export choices save separately.
 By default, AQUILA asks before replacing existing export files. Enable **Auto-number duplicate exports** in the File section to keep the existing files and give the new export a name such as **My Song (2)**. One number is shared by the mix formats and their stems folder. The setting also applies to Playlist track exports, and AQUILA remembers it for your profile.
+Tick **Slowed + reverb** or **Sped up** for a second version beside the song, in the same formats: 85 % of the speed with a room around it, or 125 %. Pitch moves with the speed, as on a tape. They need a whole song, not regions or single tracks.
+
 Use WAV for a full-quality mix, MP3 when a smaller listening copy is useful, and MIDI for notes and timing. Use split Mixer tracks when you need separate audio stems.
 Listen to the exported file and verify its start, end, levels and effects before sending it.
 
@@ -3378,9 +3517,19 @@ Use File's ZIP project export to gather the project and its referenced audio fil
 Tell the recipient which third-party plugins and formats the project uses. For a collaborator without those plugins, include audio renders of important tracks.
 
 ### Collaborate on a project
-Keywords: live collaboration host join invite network transport follow recovery
-Choose File > Collaborate. Save the project, stop playback, and host on a reachable address. Share the invitation privately. Your collaborator opens the same dialog and joins with that invitation. Both users need compatible AQUILA builds and their own copies of the plugins used in the project.
-Reopen Collaborate for session status, playback following, conflict resolution, recovery files, and End or Leave. Each computer renders its own audio. Use a LAN or shared private VPN for direct connections.
+Keywords: live collaboration together host join invite invitation friend internet router NAT UPnP hotspot VPN port follow playback people
+
+With **File > Collaborate...** several people work on the same song, each on their own computer. One has it and invites; the others come in.
+
+**To invite:** save the song and stop it, write your name and press **Make an invitation**. Then **Copy the invitation** and send it to your friend. Whoever has it can take and change the song, so send it only to who shall work on it. With **Also from another house** AQUILA asks your router to open a way in for this session, and closes it at the end. Beside the button you read whether the invitation works from everywhere. Nobody's server is in between, and your friend's computer learns the address of your house on the internet.
+
+**To come in:** paste the invitation and press **Join**. You get the song with its sounds as a project of your own. You both need the plug-ins that it uses.
+
+Then everybody just works on. The window shows who is there. Each computer makes its own sound; with **Follow the host's playback** a guest hears the song when the host plays it. If two of you change the same thing, you choose between **Keep my version** and **Use the shared version**, and the other one stays among the **Saved copies**.
+
+**If it works in this house only:** some routers do not open a way in by themselves, and some providers keep the router behind another one, as on a mobile hotspot. Then let the other one invite, or use a private network (VPN) that you share: switch on **Set my address by hand** and write the address that you have in it, with the port. Who forwards a port of the router does the same with the router's own address.
+
+Related: Resolve collaboration conflicts and recover sessions | Understand what collaboration shares and what stays local
 
 ### Native projects, folders and templates
 Keywords: lmn mls lemon flp extension file format project data folder copy used samples save new version template delete unused
@@ -3416,7 +3565,7 @@ Related: Edit several MIDI clips on one timeline | Export a finished song, stems
 
 ### Export settings, metadata and stems
 Keywords: WAV FLAC MP3 OGG dither stereo mono gapless HQ plugins tail loop points markers tempo resampling split mixer tracks
-In File > Export audio, use Easy for 24-bit WAV or 320 kbps MP3. In Advanced choose WAV, FLAC, MP3 and OGG as needed. Set format depth or bitrate, sample rate, stereo or mono and interpolation quality. Check the output path and filename before exporting.
+In File > Export audio, use Easy for 24-bit WAV or 320 kbps MP3. In Advanced choose WAV, FLAC, MP3 and OGG as needed. Set bit depth or bitrate, sample rate, stereo or mono and interpolation quality. Check the output path and filename before exporting.
 Choose Song or Pattern and Whole or Selection where available. Tail can cut, ring out, or wrap back to the start for loops. Insert effects and Master effects are independently enabled. HQ for plugins asks hosted processors for offline high-quality mode where supported. Dither is available for integer formats that support it.
 Enable Split mixer tracks for WAV or FLAC stems and choose whether to include Master. WAV metadata options can write tempo, Playlist markers, loop points and pattern note markers. Gapless MP3 metadata helps compatible players handle encoder delay. Verify start, end and levels in the final files.
 Related: Export a finished song, stems or MIDI | Freeze or bounce a track
@@ -3443,12 +3592,644 @@ Related: Export a finished song, stems or MIDI | Export settings, metadata and s
 ### Resolve collaboration conflicts and recover sessions
 Keywords: network LAN TCP 32190 host guest invite TLS project shared conflict recovery disconnect local copy follow playback
 Hosts and guests need compatible builds. Host after saving and stopping playback. Share the invitation privately, since it grants access to download and edit the project. The guest gets a fresh local project and sample folder. Each computer supplies its own compatible plugins and licenses.
-Play independently or turn on Follow host playback for transport and position following. Audio is rendered on each computer. Remote structural or plugin-state edits may wait for local gestures, dialogs or playback to finish.
-If the same item changes on both machines, open Collaborate and choose Keep my version or Use shared version. A local Before conflict copy is saved before resolving. Use Open recovery folder to find checkpoints and recovered work after a disconnect. End / leave keeps local projects. If hosting across networks, use a reachable LAN or private VPN address, or configure the host's firewall and port forwarding.
+Play independently or turn on Follow the host's playback for transport and position following. Audio is rendered on each computer. Remote structural or plugin-state edits may wait for local gestures, dialogs or playback to finish.
+If the same item changes on both machines, open Collaborate and choose Keep my version or Use the shared version. A local Before conflict copy is saved before resolving. Use Saved copies to find checkpoints and recovered work after a disconnect. End the session keeps local projects. If hosting across networks, use a reachable LAN or private VPN address, or configure the host's firewall and port forwarding.
 
-If an edit exceeds the shared arrangement size limit, Collaborate displays the host's reason. Use shared version to return to the last synced project. AQUILA saves your version separately when you resolve the conflict. Disconnected participants release their session seats when the host detects the closed connection.
+If an edit exceeds the shared arrangement size limit, Collaborate displays the host's reason. Use the shared version to return to the last synced project. AQUILA saves your version separately when you resolve the conflict. Disconnected participants release their session seats when the host detects the closed connection.
 Related: Collaborate on a project | Send a project with its audio files
 
+<!-- AQ-SUITE-BEGIN -->
+## AQ Suite — 94 instruments and effects in this build
+
+Overview: The AQ plug-ins are AQUILA's own instruments and effects. Their windows work alike: the power button, a menu of presets with two settings to compare (A and B), HQ, and the size of the window; the instruments also have a simple page with the few controls that matter most. What is drawn can be worked on with the mouse. The question mark beside the name begins a short tour: five things to try, with the light on the control they speak of. They follow the song's tempo where they move in time, and a song keeps all of their settings.
+
+### AQ Grand Piano
+Keywords: aq grand piano aq piano pianoforte coda concert felt martello hammer pedale pedal strings corde keys tasti
+A concert grand seen from inside: every string can be played, the felt makes it intimate, and the lid opens or closes the sound.
+
+Put it on an instrument track and play. A string that is pressed in the picture sounds, and a drag sweeps over them as a hand inside the piano would. The handle of the red felt brings it up under the hammers, for a soft and intimate piano; the one above opens and closes the lid. **Resonance** is how much the other strings sing along, **Velocity** how the keys answer your touch.
+
+### AQ Studio Drums
+Keywords: aq studio drums aq drums batteria kick cassa snare rullante tom hihat charleston crash ride overhead room acoustic acustica percussioni
+Three recorded drum kits, for the studio, the stage and the club, with close, overhead and room microphones, from a whisper to full force.
+
+Put it on an instrument track. The keys follow the General MIDI layout, so most drum patterns play at once. Press a drum or a cymbal to hear it, lower down for a harder blow; its other sounds stand below, such as the rimshot of the snare or the bell of the ride. **Studio**, **Rock** and **Brushes** are three recorded kits. **Close**, **Overhead** and **Room** are the faders of their microphones.
+
+### AQ Electric Bass
+Keywords: aq electric bass aq bass basso electric elettrico finger dita pick plettro slap di amp pickup mute slide groove
+An electric bass to play on its own neck, with fingers, pick or slap, a pickup to move, a palm that mutes, and a clean or amplified sound.
+
+Play it from the keys, or press the strings on the neck: nearer to the bridge the stroke is harder. Drag the upper handle to move the pickup from the neck, round and full, to the bridge, clear and biting; the lower one lays the palm on the strings and shortens every note. **Artic** chooses the strings. **Flats** and **Growl** are two real basses, recorded note by note: old flatwound strings, dark and soft as in soul and hip hop, and roundwound ones with a bite. **Finger**, **Pick** and **Slap** are made here. **Voicing** sends the bass straight into the mixer or through an amplifier.
+
+### AQ Strings
+Keywords: aq strings aq strings archi violins violini viola violas cello violoncelli bass contrabbassi orchestra orchestral legato pizzicato spiccato tremolo
+Violins, violas, cellos and double basses, together or one desk at a time: long, tied, plucked, bouncing or trembling, from a chamber group to a symphony.
+
+Press a desk to hear it alone, and once more to hear all of them: violins and violas for the melody, cellos and basses for what carries it. The words below are the ways to play: **Sustain** for long notes, **Legato** to tie them, **Pizzicato** plucked, **Spiccato** short and bouncing, **Tremolo** trembling. The modulation wheel makes them swell. **Ensemble** chooses a chamber group or the symphony.
+
+### AQ Workstation
+Keywords: aq workstation aq workstation rompler layer split multi keys bell pluck pad brass strings choir lead ethnic trap hiphop pop rnb lofi cinematic
+Four instruments at once, each with its family, level, place and octave: bells, keys, pads, brass, strings, choirs, basses and leads, on top of each other or split over the keyboard.
+
+Start from a preset of the kind of music you make, then change one row at a time: the family of its sound, its level, its place from left to right and its octave. A bell an octave up over a soft pad is already half a melody. The **Range** of a row gives it only the low or the high keys, and **Vel** how much it answers your touch.
+
+### AQ Mello
+Keywords: aq mello aq mello mellotron tape nastri flute flauto strings archi choir coro brass ottoni cello organ organo wow flutter drift vintage
+A keyboard whose every key runs a tape: three tapes at once, of flute, strings, choir, brass, cello or organ, that sway, hiss and end after eight seconds.
+
+Three tapes run under every key. The arrows beside a picture change who plays on that tape, and the bright line on the ribbon is how loud it is: drag its end. A note lasts eight seconds, as long as its tape: lift the key and press it again to wind it back. **Tape** wears all of it at once; **Wow**, **Flutter** and **Hiss** do it one by one.
+
+### AQ Wavetable
+Keywords: aq wavetable aq wavetable synth synthétiseur wavetable morph unison zdf filter lfo mseg matrix edm electronic pad lead bass
+Two landscapes of waves to walk through: pads, basses and leads whose timbre moves while they sound, with filters, an envelope of your choice and a slow wave to move them.
+
+Each landscape is a row of waves, and the bright line is the one that is heard: drag its handle to walk through them, and press the arrows beside the name for another landscape. **Motion** is how much the sound moves by itself. On the Env and LFO tabs, **Dest** says what they move: the pitch, the filter, the place in the landscape, the level or the panorama.
+
+### AQ Poly Analog
+Keywords: aq poly analog aq analog analogue poly synth ladder ota svf chorus warm pad lead bass vintage
+A synthesizer with the warmth of old circuits for chords, basses and leads: two waves, three kinds of filter, envelopes to draw by hand, and notes that drift apart a little.
+
+The first pane shows the two waves and what becomes of them together: the handle below blends them. Drag the corner of the filter to the side for where it closes, and up for how much it rings. The last pane holds two envelopes, one for the loudness and one for the filter: drag their points. **Drift** lets every note go its own way a little, as in old circuits.
+
+### AQ Club Synth
+Keywords: aq club synth aq club edm pop trap house supersaw brass lead pluck arp arpeggiator dance electronic
+Five neon sounds to stack, supersaw, brass, lead, pluck and sub, with a filter, an arpeggiator and a rhythmic gate: made for the dance floor.
+
+Five signs, five sounds: the handle beside each is how loud it is, and all the way down it is off. The pane on the right is the filter: drag its corner. On the Arp tab a chord that is held is played note by note in time with the song; on the Gate tab it is cut into a rhythm. **Punch** sharpens the start of every note.
+
+### AQ Sub Bass
+Keywords: aq sub bass aq sub bass 808 mono low end basso subgrave trap hiphop drill glide drive
+Deep basses and 808s, one note at a time: draw how long the note rings and how far its pitch falls, and watch the loudspeaker move.
+
+Play one note at a time. The handle beside the wave adds **Drive**, from a pure tone to a growl. In the last pane the large curve is how long the note rings, and the small one how far its pitch falls at the start, which is the thump of an 808: drag their handles. With **Legato** on, notes that overlap slide into each other for as long as **Glide**.
+
+### AQ Lo-Fi Keys
+Keywords: aq lo-fi keys aq lofi lo-fi keys rhodes electric piano toy music box carillon vinyl wobble crush dusty chill hiphop
+An electric piano, a toy piano, a music box and a worn tape, with wobble, vinyl dust, coarse samples and warmth: chords for a rainy evening.
+
+Press an instrument to bring it into the light, and press it again to hear it. It sways with **Wobble**, gathers dust with **Vinyl** and falls into coarse squares with **Crush**: what you see is what you hear. **Warmth** softens it, **Space** puts it into a room. Long chords and few notes suit it best.
+
+### AQ Chord Synth
+Keywords: aq chord synth aq chord chords accordi synth progression progressioni inversioni strum scale scala pop house rnb ambient
+One finger, a whole chord: choose the key on the circle of fifths and the kind of chord, then strum it, spread it or let it play in rhythm.
+
+Choose the key of the song on the circle and the kind of chord beside it, then play one key at a time. The small keyboard shows the notes that sound, and can be played too. Neighbours on the circle go well together. With **Scale Lock** on, every chord stays in the key. **Strum** rolls its notes out one after another, **Rhythm** repeats them in time with the song.
+
+### AQ Resonator
+Keywords: aq resonator aq resonator risonatore comb modal midi pitch tuning decay damping resonances risonanze
+Bank of tunable comb and modal resonators that track MIDI notes and chords, with decay, damping, stereo spread and wet/dry blend.
+
+Everything that goes through makes the notes in the picture ring: put it on drums and they play a chord. Choose **Root**, **Octave** and **Chord**; when you change them, the old notes ring out while the new ones begin, so you can automate the harmony of a song. With **Tuned By** on Notes, the notes you play tune it instead: add **ML MIDI Out** to the Channel Rack and match its output port to **MIDI In** in the effect's host settings.
+
+**Material** is a string, a tube, which is hollower, or a bell, whose overtones are not in tune with each other. **Ring** is how long the notes last, **Damp** how soon they get darker, and **Drift** lets the two sides sway apart a little.
+
+### AQ Dynamic EQ
+Keywords: aq dynamic eq aq dynamic eq equalizzatore dinamico compressor multiband sidechain m/s mid side spectrum
+Eight-band dynamic equalizer with zero-latency or linear-phase operation, mid/side processing, sidechain and a real-time spectrum analyzer.
+
+Double-click the graph to add a band and drag its number to set its frequency and gain; the wheel makes it wider or narrower, and a double-click on the number turns it off. The tabs 1 to 8 show the same bands as knobs.
+
+Turn **Range** to make a band move: when the sound at its own frequencies goes over **Threshold**, the band moves towards the small ring, down to tame a harsh note or up to lift an attack, and comes back. The white dot is where it is now. **Listen To** set to Sidechain makes it follow another track instead, for example to make room for the kick. **Channel** works on the middle or the sides alone. **Linear** keeps the phase and delays the track by about 85 ms, which AQUILA compensates; choose Zero Latency while you record.
+
+### AQ Resonance
+Keywords: aq resonance aq resonance risonanza spectral soppressore suppress fft harsh sibilance room resonance delta
+Adaptive spectral resonance suppressor using a dynamic FFT, with selectivity, sharpness, delta monitoring, mid/side and automatic or manual modes.
+
+It listens for frequencies that stick out of the sound, such as a whistling room, a harsh vowel or a ringing snare, and turns down only those, only while they are there. The curve hangs from the line where it works. Drag the two handles to choose the part of the sound it may touch.
+
+Raise **Depth** until the harshness is gone, press **Delta** to hear only what is taken away, and lower **Depth** if you hear the melody in it. **Sharpness** compares each frequency with closer or wider neighbours, **Selectivity** is how far one has to stick out. It delays the track by 43 ms, which AQUILA compensates, so use it while mixing and not while recording.
+
+### AQ Multiband Comp
+Keywords: aq multiband comp aq multiband compressor multibanda compressore expander dynamics mix bus mastering
+Four-to-six-band compressor/expander with linkable bands, solo, look-ahead, sidechain input and automatic makeup for balanced mixes.
+
+Each coloured zone is a band: the colour rises with its level, the line across it is its threshold and what hangs from the top is how much it is turned down. Drag the line, and drag the upright lines to move the crossovers; the wheel over a band changes its gain. The tabs 1 to 6 have the rest: **Compress** turns down what is over the line, **Expand** what is under it, and **Solo** plays a band alone.
+
+**Link Bands** makes them move together, which keeps the tone of a full mix. **Look Ahead** catches faster attacks and delays the track by that much, which AQUILA compensates. **Auto Gain** gives back about half of what the threshold and ratio take. **Listen To** set to Sidechain follows another track.
+
+### AQ Maximizer
+Keywords: aq maximizer aq maximizer limiter mastering true peak lufs loudness ceiling brickwall
+Mastering true-peak limiter with oversampled detection, Transparent, Punch, Dynamic and Crisp modes, IRC-style release and integrated LUFS readout.
+
+Put it last on the Master. Raise **Gain** until the song is as loud as you like: nothing goes over **Ceiling**, not even between the samples when **True Peak** is on. Keep the reduction to a few dB if you want the drums to stay alive. **Character** chooses how: Transparent only turns down, Punch keeps the attacks, Dynamic is in between, Crisp is the loudest and adds some edge. With **Release** on Auto it lets go quickly after a hit and slowly after a loud passage. Press **Same Loudness** to compare with the sound before at the same volume. LUFS is the loudness of the last three seconds.
+
+### AQ Analog Drive
+Keywords: aq analog drive aq analog drive saturator saturazione valve retro tape console preamp transformer distortion warmth growl
+Five-model analog saturator: valve, tape, console, preamp and transformer, with drive, punish stage, tilt, cut and parallel mix.
+
+**Model** chooses what bends the sound: Valve is round and gets fuller the louder it is played, Tape softens the highs first, Console is the most discreet, Preamp is the roughest, Transformer works on the lows. Turn **Drive** up; with **Auto Gain** the level stays about the same, so you hear the colour and not the volume. **Punish** pushes much harder. **Bias** moves the sound off centre and adds the even harmonics.
+
+The picture shows the curve, thick where the sound reaches it now, and the harmonics a tone as loud as your sound would get. **Tone** tips it darker or brighter, the cuts work after the drive, and **Mix** keeps some of the clean sound. It delays the track by 32 samples, which AQUILA compensates.
+
+### AQ Multi Echo
+Keywords: aq multi echo aq echo delay ritardo tape analog digital slap dub pingpong groove swing diffusion
+Multi-style delay machine with tape, analog, digital, slap, dub and ping-pong modes, groove swing, saturation and diffusion for rich rhythmic echoes.
+
+**Style** chooses the machine: Tape wobbles and softens, Analog is dark, Digital is clean, Slap answers once, Dub sings when pushed and Ping-Pong goes from side to side. With **Sync** on Tempo the echoes follow the song at the **Division** you choose; on Free, **Time** sets them in milliseconds. In the picture the left side stands up from the line and the right side hangs from it.
+
+**Groove** moves every second echo early or late. **Diffuse** turns the echoes into a cloud, **Duck** keeps them low while the sound plays and lets them out in the pauses, and **Freeze** repeats what is in the loop for as long as it is on. Above 100% **Feedback** the echoes grow until they sing, and never run away. Turn **Mix** to 100% when you use it on a send.
+
+### AQ Lo-Fi Box
+Keywords: aq lo-fi box aq lofi lo-fi texture vinyl noise wobble distort crush bit space wear vintage dusty
+All-in-one texture unit combining noise and vinyl, wobble, distortion, bit crush, space, magnetic wear and global magnitude with tone curves.
+
+Drag the six corners of the hexagon: the further out, the more of it. **Noise** is there only while something plays, so the pauses stay silent; **Wobble** wavers the pitch, **Distort** warms and bends, **Crush** takes bits and samples away, **Space** puts the sound in a small room and **Wear** darkens it, narrows it and makes it skip. A double-click puts a corner back.
+
+**Amount** turns all six at once: the filled shape is what you hear of the outline you set, and at 0% the sound is untouched. Automate it to age a part and bring it back.
+
+### AQ Upright
+Keywords: aq upright aq upright vertical piano pianoforte parlor felt detuned room warm honky tonk tack keys verticale sordina
+An upright piano in a real room: two or three strings a key that are never quite in tune with each other, hammers from felt to tacks, the strip of felt of the practice pedal, and the noises of the action.
+
+The window is the piano with its front taken off: play the strings with the mouse, harder towards the bottom. Drag the rail with the felt: the lower it hangs, the softer and darker the hammers land. **Detune** pulls the strings of each key apart, a little for warmth and a lot for a saloon; **Hammer** goes from soft felt to tacks and **Strike** moves the place where they hit.
+
+**Mechanics** is how much you hear of keys, hammers and pedal, **Cabinet** how much the wood answers, and **Room** moves the microphone away. **Age** makes each key a little different from its neighbours. With the wheel, **Wheel Wow** bends the whole piano like a worn record.
+
+### AQ Electric Piano
+Keywords: aq electric piano aq electric piano epiano tine reed clav tremolo phaser amp soul funk jazz neo soul pianoforte elettrico ance lamelle
+Tines, reeds and struck strings built from their own physics: move the pickup to make them bark, then send them through tremolo, phaser, chorus and an amplifier.
+
+**Model** chooses what the hammer strikes: a tine, a reed, or the string of a clav. In the picture, drag the copper pickup: closer to the metal is **Bark**, up and down is **Symmetry**. The curve beside it shows why: the further a swing runs along it, the more overtones you hear. Play hard and it barks, play softly and it stays round.
+
+**Bell** is the bright part of the attack, **Damper** how long a key rings after you let it go, and **Pickups** chooses what the clav listens to. **Tremolo** goes from side to side with **Side to Side** up; the amplifier is **Drive** and **Speaker**.
+
+### AQ Toy Keys
+Keywords: aq toy keys aq toy keys celesta music box vibraphone glockenspiel bell bells carillon giocattolo vibrafono campane mallet
+Six small instruments with a mallet you can move: toy piano, celesta, music box, vibraphone with its motor, glockenspiel and bells.
+
+**Model** chooses one of six instruments, and the picture shows it: click a bar, a rod or a bell to play it. On the bars, drag the mallet: in the middle it is round, at the end it is thin and bright, which is **Strike**. **Mallet** goes from wool to brass.
+
+**Shimmer** adds a soft octave above, **Box** is the wooden case, and **Damper** how long a note rings after you let it go. On the vibraphone **Motor** opens and closes the tubes at **Motor Speed**. **Echo** follows the tempo of the song.
+
+### AQ Acoustic Bass
+Keywords: aq acoustic bass aq acoustic bass double bass contrabbasso upright pizzicato bowed arco jazz folk basso acustico slide
+A double bass, plucked or bowed, and an acoustic bass guitar, with growl, fingers on the board, slides and one-string legato.
+
+**Model** chooses a plucked double bass, a bowed one or an acoustic bass guitar. The double bass is a real one, recorded note by note from soft to hard. Click the strings to play them, and drag the hand or the bow along them: near the bridge the sound is nasal, over the board it is round. That is **Place**.
+
+**Growl** is the string that touches the board when you dig in, **Fingers** the noise of the hands. With **Keys** on Legato, notes that overlap stay on one string and slide to each other for as long as **Glide**; **Slide** lets notes come in from below. For the bow, **Bow Start** and **Bow Pressure** are in the Edit tab.
+
+### AQ Acoustic Guitar
+Keywords: aq acoustic guitar aq acoustic guitar chitarra acustica nylon steel twelve string fingerstyle strum arpeggio picking folk chord accordi capo
+Steel, nylon and twelve strings. One key can hold a whole chord, and a hand strums or picks it in time with the song in nine rhythms.
+
+**Strings** chooses steel, nylon or twelve strings. With **Chord** set, one key holds a whole chord in a grip that a hand can reach: the dots on the neck show it, and its name stands in the corner. With **Rhythm** set, the hand plays it in time with the song for as long as the key is down; hold another key and it changes chord without losing the beat.
+
+Click the strings to play them, and drag the pick to choose where they are plucked. **Pick** goes from a thumb to a hard pick, **Strum Time** is how long the hand takes across the strings, **Stroke** its direction, **Capo** holds all the strings at a fret, and **Human** keeps two strokes from being the same.
+
+### AQ Electric Guitar
+Keywords: aq electric guitar aq electric guitar chitarra elettrica clean crunch lead rock funk metal power chord single coil humbucker palm mute harmonics pinch slide amp
+An electric guitar and its amplifier, from clean to lead. One key can hold a whole chord or a power chord, and the hand plays it in time with the song, mutes it with the palm or makes it ring in harmonics.
+
+**Coil** chooses a thin single coil or a fuller humbucker, and a click on a pickup in the picture switches it on: near the bridge the sound bites, near the neck it is round. **Drive** goes from clean to lead, and **Palm Mute** lays the edge of the hand on the strings.
+
+With **Chord** set, one key holds a whole chord; with **Rhythm** set, the hand plays it in time with the song. **Harmonic** makes the strings ring like bells, or squeal with Pinch. Drag the pick to choose where the strings are struck. **Two Takes** in the Amp tab adds a second guitarist on the other side, and **Wheel Mute** in the Mod tab puts the palm under the modulation wheel.
+
+### AQ Orchestral Perc
+Keywords: aq orchestral perc aq orchestral percussion timpani bass drum snare cymbals gong triangle glockenspiel xylophone marimba vibraphone tubular bells balafon mallets film trailer percussioni orchestra campane tubolari xilofono vibrafono percussions d'orchestre timbales cloches
+Timpani, bass drum, snare, cymbals, gong and small metals under the lower keys, and under the upper ones a glockenspiel, xylophone, marimba, vibraphone, tubular bells or balafon, all recorded.
+
+Press one of the six mallet instruments to put it under the upper keys: the light shows which one it is. On the **Keys** tab, **Keys** gives it the whole keyboard, and **Timpani** turns hits into rolls that last as long as the key is down. **Ring** shortens everything, **Tune** moves it, and **Space** is the hall.
+
+### AQ Percussion
+Keywords: aq percussion aq percussion hand drums conga bongo cajon darbuka frame drum tambourine shaker cabasa guiro claves woodblock cowbell agogo triangle claps percussioni a mano tamburello legni campanacci percussions tambourin cloches groove latin afro
+Congas, bongos, a cajon, darbukas, frame drums, tambourine, wood, bells and shakers on one table, every stroke recorded: for grooves beside or instead of a drum kit.
+
+Press the things on the table: from left to right they have different sounds, and lower down you hit harder; beside the name are all the sounds of the one you struck last. The keys follow General MIDI, so a drum pattern plays at once. **Ring** shortens the strokes, **Punch** sharpens them, **Human** makes them less alike, and the **Mix** tab balances the nine groups.
+
+### AQ Brass
+Keywords: aq brass aq ottoni tromba trombone corno tuba fiati fanfara sezione brass trumpet french horn ensemble section fanfare cuivres trompette cor harmonie funk stabs muted film swell scoop sordina sourdine crescendo souffle vibrato
+Four real brass instruments (trumpet, trombone, French horn and tuba), recorded note by note and playable alone or as a section of up to four, for fanfares, funk hits and film swells.
+
+Choose **Solo Trumpet** and hold a chord; then raise **Vibrato** and shorten **Vibrato Delay** so the wobble arrives sooner. Switch to **Trumpet Section** or **Film Swell** for bigger sounds, shape the notes with **Swell** and **Scoop**, and loosen the section with **Human**.
+
+### AQ Reed
+Keywords: aq reed aq ance clarinetto oboe fagotto sassofono tenore saxello legni jazz klezmer reed clarinet bassoon saxophone tenor reeds anche clarinette hautbois basson ténor souffle growl scoop breath sax fiato vibrato anches glissando
+Five real reeds (tenor sax, saxello, clarinet, oboe and bassoon), recorded note by note with breath, scoop and growl, for jazz, klezmer and smoky film tunes.
+
+With **Tenor by the Window**, raise **Breath** to hear more air around the note, then raise **Scoop** to slide into it from below. For a rounder clarinet, pick **Chalumeau**; only the ways recorded for the instrument you chose appear beside its name.
+
+### AQ World Winds
+Keywords: aq world winds aq world winds flute recorder ocarina harmonica didgeridoo breath vibrato fiati flauto dolce armonica soffio respiro venti flûte bec souffle vent digéridou scoop fall swell drone flauti armoniche flûtes glissando chute
+Ten wind instruments recorded note by note, from flute to didgeridoo, where the breath, the slide and the fall are part of the performance.
+
+On the stage, click **Flute** and hold a note, then try the ways beside its name (**Long**, **Vibrato**, **Short**); only the recorded ones appear there. Turn **Breath** up to hear the air, **Space** to stretch the tail and **Vibrato** for a late wobble; set **Play** to **Legato** and **Glide** to 80 ms when you want one note to slide into the next.
+
+### AQ World Plucks
+Keywords: aq world plucks aq world plucks plucked harp harpes kalimba mbira nyunga dan tranh psaltery strumstick ring octave echo space tremolo arpa salterio risonanza eco spazio psaltérion résonance écho espace arpège pincé lamelles ottava
+Harps, a dan tranh, a psaltery, a strumstick and five thumb pianos, all recorded note by note, ring on after you let go of the key until they fade.
+
+Start on the stage: click **Concert Harp** and play an arpeggio, then let each note ring and die away. **Ring** sets how long each note rings, **Octave** adds a copy an octave up, **Echo** adds repeats and **Space** adds the room; the **FX** tab holds **Chorus**, **Tremolo** and **Room Size**.
+
+### AQ Choir
+Keywords: aq choir aq choir vocal chorus vowel ah oo ee singers voices breath vibrato throat effort coro voce cantanti respiro gola chœur chorale voyelle voix chanteurs souffle gorge bocca labbra sforzo bouche lèvres
+A choir that follows your hand, opening its mouths from a closed hum through oo and ah to ee, with up to five groups of singers overlapping.
+
+Hold a chord with **Evening Choir**: slide **Vowel** from 0 to 100 to move the mouths from Mm to Ee, or raise **Lips** so each note starts closed and opens over **Lips Time**. Raise **Singers** to thicken the choir, **Basses** and **Sopranos** for the octaves, and **Effort** to make it shine harder.
+
+### AQ Bowed
+Keywords: aq bowed aq bowed strings violin violins violas cellos double bass arco pizzicato tremolo spiccato slide accent archi violino viole violoncelli contrabbasso archet cordes violon altos violoncelles contrebasse legato viola vibrato
+A lone violin, whole string sections and a double bass, recorded note by note and playable in four or five ways depending on the instrument: bowed, straight, trembling, bouncing or plucked.
+
+Click **Solo Violin**, **Violins**, **Violas**, **Cellos** or **Double Bass** on the stage and hold a key; the ways recorded for it appear beside its name. Raise **Accent** for a sharper bow attack, **Slide** for a short rise into the note and **Vibrato** for the late wobble, then shape the hall with **Space**. In **Motion** you can set **Vibrato Rate** and **Vibrato Delay**.
+
+### AQ Modular
+Keywords: aq modular aq modular rack cable patch oscillator filter folder wavefolder fm ring modulation sequencer steps lfo envelope random modulare cavi sintetizzatore passi casuale modulaire câbles séquenceur pas
+A rack with two oscillators, noise, a folder and a filter, and cables you draw from envelopes, waves, dice and steps to whatever they should move; for sounds built by hand.
+
+Drag from a socket below to one above: a cable hangs between them, and light runs along it as strongly as it pulls. Pull a plug out and let go to take it away; the mouse wheel over a socket sets how strongly it pulls, as do the knobs of the **Cables** tab. Draw the eight bars for a pattern in time with the song. The red **Wave** socket carries the sound of the second oscillator itself: into a pitch it makes bells.
+
+### AQ Supersaw
+Keywords: aq supersaw aq supersaw sawtooth saw trance lead chord pluck gate detune sides resonance cutoff filter house drop synth sega scordata accordo largo filtro risonante scie désaccordée nappe dents large brillant résonance filtre
+Seven sawtooth waves slightly out of tune, doubled at a selectable interval and pushed through a resonant filter, for trance leads, wide chords and plucked drops.
+
+Load **Festival Lead** and hold a chord: the seven saws beat against each other. Raise **Detune** for a wider, more nervous stack and lower **Sides** to tame the outer saws, then open **Cutoff** to make the chord brighter.
+
+### AQ Atmos
+Keywords: aq atmos aq atmosfera paesaggio ambient colonna sonora notte pioggia mare fuoco vento coro weather landscape atmosphere soundscape paysage pluie mer feu vent chœur météo rain wind sea fire choir sole nuit grillons
+A sounding landscape in three layers: a tuned bed, a real choir rebuilt from small grains, and weather made of wind, rain, sea and fire, for ambient scenes and long film textures.
+
+Load **First Morning** or **Chapel in the Rain**, then drag the sun up or down for **Light** and the four sliders for **Wind**, **Rain**, **Sea** and **Fire**. In **Sounds**, pick the bed timbre in **Bed of** and the choir in **Voices of**; **Flow** sets how fast the choir travels through its recording.
+
+### AQ Pad Machine
+Keywords: aq pad machine aq pad machine clouds star sky ambient ensemble strings glass bells organ flutes choir stella cielo coro vetro campane nuages étoile ciel ambiance nappe cordes chœur archi organo fiati cloches verre
+Three clouds of sound in the corners of a sky and a star between them: drag it to blend the timbres at equal loudness, or let it travel on its own over a held chord.
+
+Pick **First Light** and hold a chord, then drag the star across the sky: **Star Across** and **Star Up** are its two coordinates; each corner holds one of the three clouds, and the star crossfades between them. **Motion** sends the star travelling on a **Circle**, **Eight** or **Wander** path timed by **Turn**, while **Stars** adds short high glass notes and **Ensemble** detunes the three clouds a little against each other. Click a cloud's name to bring in the next of the sixteen sounds.
+
+### AQ FM Lab
+Keywords: aq fm lab aq fm synthesis sine operator ratio level feedback algorithm electric piano bell bass tine metal basso algoritmo basse électrique synthèse sinusoïdale opérateur cloche sintesi operatore pianoforte elettrico campana metallo
+Electric pianos, glass bells, round basses and struck metal all come from six sine waves that shake each other in sixteen ways.
+
+Play a slow chord on **Tine Piano**: the attack pings like a metal tine and then fades into a warm, round tail. Try another **Algorithm** to change how the six waves are linked, raise **Op 2 Level** for a harder attack and lower **Op 2 Ratio** to soften the metallic edge, and add **Feedback** for a rough growl.
+
+### AQ Granular
+Keywords: aq granular aq granular grains cloud texture freeze stretch sample drop pad ambient glitch scan reverse granulare grani nuvola tappeto texture nuage grains nappe étirer geler échantillon
+Takes a sound apart into grains and plays it as a cloud: a choir, a note of a recorded instrument, or any file you drop on the window; for pads, rain of notes and sounds nobody else has.
+
+Hold a chord and drag the handle over the landscape: sideways is the place in the sound that is read, upwards the grains get longer. **Density** is how many there are, **Spray** how far they jump, **Scan** lets the place walk by itself, and **Sparkle** adds grains an octave higher. Drop a sound of yours on the window to play with it; the project remembers where the file is.
+
+### AQ Additive
+Keywords: aq additive aq additive partials sine waves spectrum draw harmonics bell pad morph stretch bloom shimmer onde timbro parziali sinusoidali spettro armoniche campana metallo additif partiels spectre harmoniques cloche nappe métal dessin
+Up to 128 pure sine waves make up every note, so two timbres can melt into each other, stretch into bell metal or be drawn by hand on the spectrum.
+
+Try **Dawn Chorus** and hold a chord: it blends **Strings** and **Voice** while the upper waves breathe. Turn **Morph** to go from one spectrum to the other, then **Stretch** to pull the upper waves out of tune until the pad rings like a bell, and **Bloom** to let the highs arrive late. On the spectrum, drag the first sixteen beams to draw your own.
+
+### AQ Acid Bass
+Keywords: aq acid bass aq acid bass line squelch slide accent resonance diode ladder filter basso linea accento risonanza filtro basse glissando grésillement techno electro acido diodi sequenza passi acide filtre grille ligne séquenceur
+A squelchy mono bass with a filter that rings and screams, plus a sixteen-step line of notes, accents and slides for acid, electro and techno.
+
+Start with **First Squelch** and hold a low key: the sixteen-step line starts by itself. Raise **Cutoff** to open the filter and **Resonance** to make it sing, then click the grid to draw notes and the rows below to add accents and slides.
+
+### AQ Linear EQ
+Keywords: aq linear eq aq linear phase mastering eq bell tilt low cut high cut mid side kernel equalizzatore fase lineare campane taglio
+A mastering equaliser that changes the tone without moving anything in time. It delays the track a little, and the song makes up for it.
+
+Drag a bell's **Band 1 Freq** and **Band 1 Gain** handles on the curve to place it, and double-click to flatten it; use **Low Cut** and **High Cut** for the brickwall ends. On the EQ tab choose **Band 1 Channel** among **Stereo**, **Mid** and **Side**, the **Precision** size and **Tilt**; a larger kernel resolves more and delays more, as the header shows.
+
+### AQ Tilt EQ
+Keywords: aq tilt eq aq tilt eq baxandall mastering tone balance bright dark sub air
+Leans the whole sound towards dark or bright around one point, like a seesaw. Two anchors hold the very low and the very high.
+
+Drag the white point sideways to choose the **Pivot**, and a blue one up or down for the **Tilt**: one side rises as the other falls. **Sub** and **Air** are the two ends, moved by themselves.
+
+Start with one or two decibels: on a whole song that is a lot.
+
+### AQ Tube Program EQ
+Keywords: aq tube program eq aq program passive eq equalizzatore valvolare low boost cut high air transformer warm
+An equaliser for whole mixes in the old way: it raises and cuts the same low notes at once, full and clean together, and opens the top softly.
+
+Drag **B** for **Low Boost** and **C** for **Low Cut**. Used together at the same **Low Freq** they leave the bass full and take away the mud above it. **H** is **High Boost**, and **High Freq** says where it begins.
+
+**Color** adds the transformers: a little warmth, more of it the louder you play.
+
+### AQ Console EQ
+Keywords: aq console eq aq console eq channel eq equalizzatore canale proportional q hp lp desk
+The four-band equaliser of a mixing desk. Small moves are wide and gentle, large ones narrow and firm.
+
+Drag the four points: sideways for the frequency, up and down for the gain. The bands get narrower as you push them, so a small move stays gentle and a large one is precise.
+
+**HPF** and **LPF** cut what lies below and above. **Topology** goes from Clean to Warm, which thickens the sound as it gets louder.
+
+### AQ Graphic 31
+Keywords: aq graphic 31 aq graphic eq 31 band equalizzatore grafico iso octave constant q foh
+Thirty-one sliders, a third of an octave each, that you draw in one stroke of the mouse.
+
+Drag across the bars to draw the curve in one stroke. The last one, **OUT**, is the level of everything.
+
+Switch between **A** and **B** to hear whether the new curve is really better, and not only louder.
+
+### AQ Formant Filter
+Keywords: aq formant filter aq formant filter vowel talk wah vocal formanti vocali parlato filtro bocca
+Makes any sound say A, E, I, O, U. Move the mouth by hand, or let it talk in time with the song.
+
+Take the ball from **A** to **U**, or choose a **Vowel**: the mouth says what you hear. **LFO** lets it talk by itself, at **Rate** or in time with **Sync**, and **Env** opens it with the strength of the sound. **Drift** makes the left and the right say different things, **Focus** makes the vowel clearer.
+
+### AQ Tube Comp
+Keywords: aq tube comp aq valve tube compressor mastering soft tube optical glue bus
+A soft valve compressor for the end of a mix. The louder it gets, the firmer it holds.
+
+Drag **T** along the curve for the **Threshold** and **R** for the **Ratio**, which grows by itself with the level. One or two decibels of reduction are enough.
+
+**Link** keeps left and right together, **Matrix** works on the middle and the sides instead. **Ignore Lows** lets the kick through without pulling the whole mix down.
+
+### AQ Diode Comp
+Keywords: aq diode comp aq diode comp compressor bus punchy 1176 fet ratio snap
+A fast bus compressor that grips and adds an edge, for drums and guitars.
+
+Drag **T** and **R** on the curve. With **Release** on Fast it breathes with the rhythm, on Auto it follows the music.
+
+**Drive** adds the harmonics of the diodes, from a little grain to a clear edge.
+
+### AQ Expander
+Keywords: aq expander aq expander gate downward upward dynamics hysteresis sidechain
+Makes quiet parts quieter, or loud ones louder: it cleans the space between words and gives drums their punch back.
+
+**Mode** Down lowers what is below the **Threshold**, Up lifts what is above it, Both does the two. Drag **T** along the diagonal, and **D** or **U** for how much.
+
+**Look Ahead** opens before the sound arrives, so that no beginning is lost. **Steady** keeps it from flickering. With **Key** on Side it listens to the track sent to its sidechain.
+
+### AQ Glue VCA
+Keywords: aq glue vca aq glue vca bus compressor mix mastering parallel sidechain
+The compressor that holds a mix together: gentle, firm, and with steps instead of guesses.
+
+Put it on the Master or on the drums, and drag **T** until the reduction moves two or three decibels on the loudest parts. An **Attack** of 10 ms or more lets the kick through; choose a **Release** that lets it come back before the next beat.
+
+**Detector Tilt** makes it listen less to the bass, and **Mix** blends in the sound as it was.
+
+### AQ Clip Pro
+Keywords: aq clip pro aq clip clipper limiter oversampling hard soft cubic fold delta low high
+Takes the tips off the peaks without any pumping, so that the rest can be louder.
+
+Raise **Drive** until the tips of the peaks reach the bend of the curve. Soft rounds them, Hard cuts them, Cubic lies between, and Fold turns them back for a wild sound.
+
+**Split** treats lows and highs apart; the point under the bars says where they part. **Delta** lets you hear only what is taken off: hits are fine, words are not.
+
+### AQ Envelope Shaper
+Keywords: aq envelope shaper aq transient attack sustain three band look ahead ceiling envelope transitori attacco corpo tre bande anticipo
+More or less attack, more or less body, separately for lows, mids and highs. For drums that must hit harder or ring less.
+
+Drag the **A** and **S** handles of each band on the picture to set its attack and its sustain, and move the **Low / Mid** and **Mid / High** lines to place the bands. **Look Ahead** lets the shape start before the sound arrives and **Ceiling** keeps the output under the top. **Low Attack**, **Mid Attack** and **High Attack** are the same settings in the grid.
+
+### AQ Loudness Rider
+Keywords: aq loudness rider aq loudness rider leveling fader target lufs rms automation mix bus podcast livello fader bersaglio
+A hand on the fader: it keeps a voice or a mix at the loudness you choose, slowly, without squashing it.
+
+Set the **Target**, or drag its line beside the two bars, then turn up **Ride**: the fader moves by itself and the line shows where it has been. **Limit** is how far it may go, **Attack** and **Release** how quickly it goes down and comes back. **Ceiling** stops the peaks.
+
+### AQ Multiband Sat
+Keywords: aq multiband sat aq multiband saturation tape valve transformer clean drive crossover sync modulation saturazione multibanda nastro valvola
+Warmth where you want it: four to six bands, each with its own kind of saturation, so the lows can growl while the highs stay clean.
+
+Choose **Bands** and the five **Crossover** lines on the Mix tab, then open a band's tab to pick **Tape**, **Valve**, **Transformer** or **Clean** and set its drive, dynamics, tone and modulation. **Sync** keeps the modulation on the bar, or **Rate** sets it free; **Mix**, **Output** and **Auto Gain** finish the result. Drag the crossover lines on the picture to move them.
+
+### AQ Preamp
+Keywords: aq preamp aq preamp mic line valve class a transformer fet gain pad phase
+Four microphone preamps in one: valve, class A, transformer and FET.
+
+Choose a **Model** and push **Gain** on the curve: the bars show which harmonics it adds, and **Bias** makes them more even or more odd. **Auto Gain** keeps the loudness, so that you judge the colour and not the volume.
+
+**Pad** lowers a hot signal before it goes in. **Polarity** turns it over when two microphones cancel each other.
+
+### AQ Console Bus
+Keywords: aq console bus aq console bus summing analog color transformer crosstalk saturation hiss calibration mixer somma console calore trasformatori diafonia saturazione fruscio
+What happens to a mix that goes through a big old desk: a little weight below, rounder peaks, and channels that touch.
+
+**Drive** pushes the mix into the desk: the needles show how far it goes over the 0 that **Calibration** sets. Drag the dot on the curve, or turn **Weight**, for more iron in the lows. **Crosstalk** lets the left and the right touch, up to mono. **Hiss** is heard only while something plays.
+
+### AQ Reel Tape
+Keywords: aq reel tape aq reel tape magnetic tape saturation warm wow flutter hiss bias flux head bump mastering nastro magnetico saturazione calore sbobinatura fruscio
+A reel of studio tape: fuller lows, softer highs, rounded peaks, and a pitch that is never quite still.
+
+**Flux** pushes the tape, and **Auto Gain** keeps the loudness where it was. A slower **Speed** is darker and fuller. Drag the two dots on the curve for **Head Bump** in the lows and **Bias** in the highs. **Wow** and **Flutter** make the pitch waver, slowly and quickly; with **Sync** they follow the song.
+
+### AQ Cassette
+Keywords: aq cassette aq cassette compact tape type I II IV warm lofi hiss warble azimuth dropout cassetta nastro saturazione fruscio ondeggiamento
+A cassette in a small player: darker, wobbly, with gaps and hiss if you ask for them. Nothing hisses while nothing plays.
+
+**Type I** is dark and full, **Type II** balanced, **Type IV** open: drag the dot on the curve from one to the next. **Drive** pushes the tape, **Warble** makes the pitch waver and **Azimuth** the highs come and go; with **Sync** both follow the song. **Dropout** makes it skip now and then.
+
+### AQ Vinyl
+Keywords: aq vinyl aq vinyl record turntable dust crackle pop warp wow riaa mono bass rumble lofi giradischi vinile polvere crepitio fruscio ronzio
+A record on a turntable: dust, crackles, a slow wobble and the bass in the middle. The surface is heard only while something plays.
+
+**Crackle** is the dust you see on the record, **Pop** its scratches, **Rumble** the motor. **Warp** bends the pitch once in every turn, or in time with **Sync**. Drag the dots on the curve: **Phono EQ** tilts the tone as a record does, **Mono Bass** puts everything below it in the middle.
+
+### AQ Tube Warmth
+Keywords: aq tube warmth aq tube warmth triode valve saturator harmonics bias sag warmth analog
+Two valves that add the warmth of old recordings, from a breath to a growl.
+
+Drag the points on the curve for **Drive** and **Bias**: bias turns odd harmonics into even ones, which sound rounder. **Sag** lets the supply give way on loud parts, as in an old amplifier.
+
+**Emphasis** keeps the highs clean while the body gets warm. A higher **Oversample** is cleaner and costs more.
+
+### AQ Bitcrush Pro
+Keywords: aq bitcrush pro aq bitcrush bit crusher reduction lo-fi vintage 12 bit sample rate dither jitter
+Early samplers, game consoles and broken radios: fewer bits and fewer samples.
+
+Drag **Bits** for grain and **Rate** for the hollow ring of an early sampler: the stairs show what is left of the wave.
+
+**Anti-Alias** takes away the false notes, **Dither** turns the grain into hiss, **Jitter** makes the clock unsteady. **Filter** and **Resonance** close the top as those machines did.
+
+### AQ Cabinet
+Keywords: aq cabinet aq cabinet guitar bass speaker impulse response cabinet mic room microphone phase distance axis speaker cab cassa chitarra basso microfono stanza cono
+The speaker box and two microphones for a guitar or a bass recorded straight into the interface. Move the microphones with the mouse.
+
+Choose the **Cabinet**, then drag the microphones in front of it: to the side for **Axis**, which is darker, away for **Distance**, which is airier. **Mic A** and **Mic B** are two kinds of microphone and **Blend** goes from one to the other; **Phase** turns the second against the first. **Room** adds the walls.
+
+### AQ Sub Harm
+Keywords: aq sub harm aq sub harm octave twelfth harmonics small speaker kick 808 bass subarmoniche ottava dodicesima armoniche cassa
+Follows a bass and adds an octave below it, and harmonics that make it heard on a phone too.
+
+Put it on a bass or a kick. The light on the keyboard is the note it hears; turn up **Octave** and, if you like, **Twelfth**, and they light up below it. **Harmonics** makes the new bass heard on small speakers. **Track** is the highest note it follows, and **Ceiling** keeps it from going over.
+
+### AQ Vintage Verb
+Keywords: aq vintage verb aq vintage verb reverb hall plate chamber sanctuary 70s 80s modern decay predelay modulation riverbero sala piastra camera santuario
+Halls, plates and rooms with the colour of three ages, from warm and dark to open and clear.
+
+**Space** chooses the place you see: a hall, a steel plate, a chamber or a nave. **Character** is its age, from the dark seventies to today. Drag the dot where the tail ends for **Decay**, and the one where it begins for **Pre-Delay**, which keeps the words clear. **Modulation** makes the tail move.
+
+### AQ Massive Space
+Keywords: aq massive space aq massive space echo delay cosmic wash dense warp freeze stereo tail eco ritardo cosmico nuvola densita gelo stereo
+Echoes that melt into an enormous cloud. Freeze leaves it hanging there while the song plays.
+
+Each light is an echo. **Sync** puts them on the beat; on Free, drag **Time**. **Density** melts them into a cloud, **Decay** is how long it lasts, **Warp** is the height of the wave they ride on and **Damp** makes them darker. **Freeze** holds what is there while the song plays.
+
+### AQ Shimmer
+Keywords: aq shimmer aq shimmer reverb octave pitch shift freeze damp pad riverbero ottava trasposizione coda luccichio
+A reverb whose tail rises like a choir, a fifth or an octave above the sound, or sinks below it.
+
+Drag the first ray up or down for **Pitch**: +12 and +7 rise, −12 sinks. **Shimmer** is how much of the moved sound there is, **Feedback** how many times it moves again, and the other dot is **Decay**. **Size** and **Damping** are the room. **Freeze** holds it while the song plays.
+
+### AQ Plate
+Keywords: aq plate aq plate reverb piastra dense smooth vocal snare ambient
+A sheet of steel that rings: the smooth reverb of countless voices and snares.
+
+Drag the edge of the plate for its **Size**, and the felt on it for **Damping**: more felt is darker and shorter. **Decay** is how long it rings.
+
+**Pre-Delay** leaves a word clear before the reverb answers, **Low Cut** keeps the bass out of it. On a send, set **Mix** to 100 %.
+
+### AQ Room Verb
+Keywords: aq room verb aq room reverb stanza chamber early late natural depth stereo
+A real room, from a closet to a hall, that you feel more than hear.
+
+Drag the wall for the **Size** and the source in front for the **Pre-Delay**. **Early/Late** goes from the first echoes of the walls to the tail behind them: early puts a sound in a place, late sets it far away.
+
+**Depth** is how much room there is, **Width** how far it reaches to the sides.
+
+### AQ Spring
+Keywords: aq spring aq spring reverb molla tank guitar amp surf drip chirp dispersion riverbero sorgente chitarra amplificatore
+The springs of a guitar amplifier: a splash on the attack and a short metal ring after it.
+
+**Springs** chooses one, two or three coils and **Tension** stretches them, making the chirp longer and wilder. **Drip** brings the splash of the attack forward and **Damping** softens it. **Decay** sets how long the tank rings, while **Low Cut** and **High Cut** keep the lows and the top out of the spring. **Mix** and **Output** set how much tank you hear and how loud.
+
+### AQ Reverse Reverb
+Keywords: aq reverse reverb aq reverse reverb swell tempo sync pre delay ducking inverso riverbero rigonfiamento attacco
+A swell that grows before the word or the hit and stops when it arrives. It has to hear ahead, so it delays the track, and the song makes up for it.
+
+**Sync** makes the wave as long as a part of the bar; on Free, **Time** does. **Decay** is how steeply it grows, **Tone** and **Low Cut** its colour. Drag the dot for **Duck**: how much of the wave is left under the sound once it has arrived.
+
+### AQ Crystal Echo
+Keywords: aq crystal echo aq reverse echo backwards slices granular cloud tape riciclo eco rovescio fette granulare nuvola nastro
+Echoes cut into slices and played backwards, higher or lower, until they fade.
+
+Each crystal is an echo played backwards. Drag its tip for **Splice**, how long a piece is, and the second one up or down for **Pitch**: every echo is as much higher or lower than the last. **Recycle** sends them round again. **Sync** keeps them on the beat.
+
+### AQ Grain Delay
+Keywords: aq grain delay aq granular delay grains cloud jitter spray diffuse feedback eco granulare grani nuvola diffusione
+An echo that comes back as a cloud of tiny pieces instead of a copy.
+
+The echo is a cloud: **Density** is how many grains it has, **Size** how long each is. Drag the dot for **Spray**, how far they are thrown, and **Jitter** makes them uneven. **Feedback** makes the next cloud, and **Diffuse** blurs it. The bright grains are the ones you hear now.
+
+### AQ Tape Echo
+Keywords: aq tape echo aq tape echo heads wow flutter spring limiter feedback nastro testine molla limitatore
+An echo machine with three heads on a loop of tape, and a spring behind it.
+
+**Heads** chooses which of the three heads play: each is further along the tape, so it answers later. The bars are the echoes; drag the second one for **Feedback**, and above 100% it begins to sing by itself. **Wow** and **Flutter** are the tape, **Spring** the spring behind it. **Sync** follows the song.
+
+### AQ BBD Delay
+Keywords: aq bbd delay aq bbd bucket brigade analog dark compander clock ping pong secchielli analogico companding rumore
+The dark, soft echo of an analog pedal, darker every time it comes back.
+
+**Mode** sends the echoes to both sides or to and fro. Drag the second echo for **Feedback**. Turn **Tone** down and each is darker than the last. **Clean** keeps the noise of the echo down, and **Clock** adds the whine of an old pedal. **Sync** follows the song; on Free, drag **Time**.
+
+### AQ Formant Shifter
+Keywords: aq formant shifter aq formant shifter pitch vocal voice robot harmony transpose formanti intonazione voce trasposizione
+Moves the pitch of a voice and the size of who sings, each on its own: deeper, younger, or a robot.
+
+Drag the dot to the side for **Pitch** and up or down for **Formant**: lower is a larger body, higher a smaller one. **Mode** Mono takes one voice, Stereo both sides, and Robot puts the same words on one note, an A that **Pitch** moves; **Mod** sways it, in time with **Sync**. It delays the track by 43 ms, and the song makes up for it.
+
+### AQ Micro Width
+Keywords: aq micro width aq micro width widener stereo detune chorus slap focus mono allargatore stereo ampiezza centro
+Opens a mono sound to the sides and leaves its middle where it was: in mono nothing goes missing.
+
+Drag the dot outwards for **Width**: the middle stays where it is. **Algorithm** is how the sides are made, **Cents** how far they are out of tune, **Timing** how late. **Focus** leaves the bass in the middle. The colour is as bright as the sides really are.
+
+### AQ Sweep Filter
+Keywords: aq sweep filter aq sweep filter resonant wah envelope follower lfo steps filter drive analog filtro risonante spazzata inviluppo passo
+A filter that opens and closes in time with the song, or with how hard you play.
+
+Drag the dot to the side for **Cutoff** and up for **Resonance**. **Sweep** is how far the filter walks from there, inside the coloured part, **Pattern** how, and **Sync** or **Rate** how quickly. **Env** opens it when you play harder. **Mode** chooses what passes, **Drive** makes it rougher.
+
+### AQ Auto Pan
+Keywords: aq auto pan aq auto pan autopan pan stereo rhythmic groove swing lfo
+Moves a sound from side to side, at its own speed or with the song, along a curve that you draw.
+
+**Sync** locks it to the song: at 1/4 the sound goes to the other side and back once in every beat. On Free, **Rate** decides. Drag the eight points to shape the way.
+
+**Swing** makes the first half longer, **Offset** begins elsewhere, and **Retrigger** starts again with every new sound.
+
+### AQ Ring Mod
+Keywords: aq ring mod aq ring mod ring modulation carrier sidechain midi pitch follow waveform morph stereo bell metallic anello modulazione portante campana metallico
+Turns a sound into bells, metal or a buzz by multiplying it with another one.
+
+Drag the line in the sound for **Freq**: low is a tremble, high is a bell. **Wave** goes from soft to sharp, **Stereo** moves the right away from the left. With **Pitch Follow** a note you play tunes it; with **Sidechain** another track takes its place. Keep some of the dry sound with **Mix**.
+
+### AQ Vibrato
+Keywords: aq vibrato aq vibrato pitch modulation sync drift stereo quadrature
+Pitch that goes up and down and nothing else: tape, strings or a worried radio.
+
+Drag the points on the picture for **Depth** and **Rate**; with **Sync** the song decides the speed. **Drift** makes it uneven, as a hand or a worn tape.
+
+**Ramp** lets it come in slowly after each sound begins. **Stereo** at 90° moves left and right apart.
+
+### AQ Tremolo
+Keywords: aq tremolo aq tremolo optical valve chop amplitude modulation sync quadrature stereo trémolo
+Optical, valve, sine, triangle and hard-chop tremolo with tempo sync and quadrature stereo.
+
+### AQ Harmonizer
+Keywords: aq harmonizer aq harmonizer harmonizer harmony vocal diatonic key scale voices coro armonia voci diatonico tonalita
+Sings along with you: up to four voices that stay in the key of the song.
+
+Click the key of the song on the keyboard, choose the **Scale**, and sing one note at a time: the light is your note and the arches go to the voices that answer. The **Voices** page chooses them, a third, a fifth, an octave; **Space** puts them left and right, **Time** a little later. It waits on the last note through the consonants.
+
+### AQ Stutter
+Keywords: aq stutter aq stutter beat repeat glitch reverse gate tape stop slice ritmo ripetizione rovescio fetta
+Repeats, reverses, chops or stops a slice of the sound, always in time.
+
+**Sync** is how long a slice is. **Style** is what becomes of it, and you see it: the same again, turned round, cut up, let through in blows, or brought to a stop like a tape. In **Trigger** Latch it goes on with the song; in MIDI it waits for a key. **Fade** softens the joints, **Spread** throws them to the sides.
+
+### AQ Filter Bank
+Keywords: aq filter bank aq filter bank resonant bands sequence steps pan formant comb parallel serial banco filtri risonanti bande sequenza passi
+Eight narrow filters that light up together or one after the other, like a melody made of tone.
+
+Drag the first dot for **Base** and **Resonance**, and the one at the top for **Spread**, how far apart the eight filters stand. Turn up **Seq** and they light up one after the other, at **Rate** or in time with **Sync**. **Type** is what each lets through, **Pan** sends them left and right.
+
+### AQ MidSide
+Keywords: aq midside aq mid side m/s matrix tilt eq stereo width bass mono crossover balance centro lati matrice inclinazione larghezza
+Brightens or darkens the middle and the sides of a mix separately, and makes it wider or narrower.
+
+Drag the dot on the right for **Mid Tilt**, the one on the left for **Side Tilt** and the one between for the **Pivot** they lean around. **Width** goes from mono to twice as broad, and **Bass Mono** keeps the lows in the middle. The shape beside it is as broad as your mix really is.
+
+### AQ Phase Align
+Keywords: aq phase align aq phase align alignment polarity delay allpass correlation mic drums fase allineamento polarita ritardo correlazione microfoni
+Two microphones on the same thing, one on the left and one on the right: it lines them up so that they add instead of cancelling.
+
+Put one microphone on the left and the other on the right. Drag the left one until the grey shape, both together, is at its largest and the needle goes to the green. **Invert** is for a microphone wired the other way round, **Phase** for what is left around **Phase Freq**.
+
+### AQ Sidechain Duck
+Keywords: aq sidechain duck aq sidechain duck ducking pump kick sync midi curve crossover bassi medi alti pompa
+Makes a sound step aside on every beat, with a curve you draw. No kick to connect, unless you want one.
+
+Drag the eight points of the curve on the picture to shape the ducking, and set **Depth** for how far it drops. Choose **Sync** to repeat with the song or **Free**, where the **Trigger** is **Audio** above **Threshold** or **MIDI** with **Length**; **Low / Mid** and **Mid / High** place the bands and **Low**, **Mid** and **High** scale each one.
+
+### AQ Loudness Meter
+Keywords: aq loudness meter aq loudness meter lufs true peak lra plr ebu r128 bs1770 momentary short term integrated misuratore picco
+Tells you how loud your song is, with the numbers that streaming services and radio stations look at. It changes nothing.
+
+Choose the preset of where the song will go, or set **Target**, and play the song from the beginning to the end. The large number is the whole of it: green is right, yellow is quiet, red is too loud. Keep **True peak** below −1 dB. **Tolerance** is how near is near enough.
+
+### AQ Spectrum Lab
+Keywords: aq spectrum lab aq spectrum analyzer fft cqt peak hold tilt waterfall cascade goniometer correlation spettro analizzatore picco cascata goniometro
+Shows what a sound is made of while it plays: the notes, the highs, how wide it is. It changes nothing.
+
+The filled line is the sound now, the other the highest it has been; the two strongest notes are named. Below it is what has passed, each colour over its own frequency, and beside it how broad the sound is. **Tilt** leans the picture, not the sound; **Detail** makes it finer and slower. Clear forgets the highest.
+
+### AQ HalfTime
+Keywords: aq halftime aq halftime half time slow mezzo tempo metà velocità lento rallenta trap drag reverse swell demi vitesse ralenti
+Plays one track at half speed or slower while the song goes on, in loops of one beat to eight bars that catch up with the song, with reverse, swell, and lows and highs that stay in time.
+
+Put it on the Mixer track of a beat or a melody and press Play. **Slower** sets the speed and **Loop** how often the track catches up with the song. **Keep Lows** and **Keep Highs** leave the kick and the hats in time while the rest drags, **Reverse** plays each loop backwards from its start, and **Fade** smooths the seam between two loops. While the song is stopped, everything goes through unchanged.
+
+### AQ Beat Shaper
+Keywords: aq beat shaper aq beat shaper time volume envelope draw stutter scratch tape stop gate glitch trance duck sidechain disegna tempo volume inviluppo
+Draw how time and volume move through one to four bars: stutters, scratches, tape stops, gates and ducking, locked to the song, in thirty-six slots that MIDI notes can play.
+
+The upper lane is time and the lower one is volume, over one loop of the song (**Length**). A level line at the top is normal speed; a slope down is slower, and the steeper it gets the slower, until it runs backwards; a slope up is faster; a step repeats what was played that far back. In the volume lane, the lower the line the softer the sound.
+
+Click a lane to add a point and drag it, drag across the lane to paint steps on the **Grid**, drag the small ring in the middle of a line to bend it, and double-click or right-click a point to remove it. Hold Shift to leave the grid. Below are thirty-six loops: click one to play it, drag it onto another to copy it there, **Reset** brings back the loop it came with and **Clear** empties it. Your loops are saved with the song and Undo takes them back.
+
+To play the loops with notes, add **ML MIDI Out** to the Channel Rack, match its output port to **MIDI In** in the effect's host settings and write the notes in its Piano Roll: MIDI note 48 is the first loop and 83 the last. With **Notes** on Hold a loop plays while its key is down, with Latch until the next key. **Smooth** rounds the steps, and **Time** and **Volume** set how much of each curve is heard. While the song is stopped, everything goes through unchanged.
+
+### AQ Better 1 or 2
+Keywords: aq better 1 or 2 aq assistant ear choose compare versions ab taste learn mix easy beginner tone brightness warm punch distance dirt equalizer compressor reverb saturation
+Plays a track in two versions, equally loud, and asks which one is better. After a dozen answers it sounds the way you like it.
+
+Put it on a track, play the song and press what is playing: a voice, drums, a bass, keys and guitars or a whole song. Two records take turns, a bar each. Press one to stay on it, then press **This one** under the one you like better, or **No difference**. Both are always equally loud, so that you choose the sound and not the volume.
+
+After twelve answers the star shows what you like. **Before** and **After** compare it with the sound as it was, **Ask me more** goes on, and **Back** takes an answer back. The knobs below it are what it has found: **Bright**, **Full**, **Punch**, **Distance** and **Dirt** can be moved by hand at any time.
+
+<!-- AQ-SUITE-END -->
 ## Menus
 Overview: Find commands in the main menus, editor menus, and right-click menus.
 
@@ -3762,7 +4543,7 @@ Keywords: channel strip mixer rack original plugin native EQ strip bypass remove
 Channel Strip view shows the original supported plugin interface above AQUILA's fader, pan, mute/solo and meters. Choose an installed/scanned supported strip from a blank upper panel. The original vendor controls and preset menus remain available. General effect menus can still load other effects.
 The assigned rack processes before that channel's remaining effects and replaces its native strip and dedicated EQ processing while assigned. The native settings are retained. The rack runs independently of the ordinary effects-enable switch; its own slot bypass still works. A free user-effect slot is required, and other effects are not overwritten.
 Remove the strip assignment to restore native strip/EQ processing. The former rack stays as a bypassed effect. Changing racks also keeps the former rack bypassed. Save the project for assignments and plugin states; assignment/removal and batch changes support Undo.
-Fill all insert channels with creates independent plugin instances. Copy this rack and settings to all inserts copies settings as well. These commands apply to insert channels; Master monitoring remains separate. If filling appears to do nothing, confirm an eligible scanned plugin and free slots, check the displayed loading error, and verify the selected view/context. Do not assume a silent failure is successful loading.
+**Fill all insert channels with** creates independent plugin instances. **Copy this rack and settings to all inserts** copies settings as well. These commands apply to insert channels; Master monitoring remains separate. If filling appears to do nothing, confirm an eligible scanned plugin and free slots, check the displayed loading error, and verify the selected view/context. Do not assume a silent failure is successful loading.
 Related: Fill Mixer inserts with a channel strip | Choose a channel strip and use its processors | Use SSL 360 Link in Channel Strip view
 
 ### Page and resize original Channel Strip plugin editors
@@ -3893,8 +4674,8 @@ Related: Search, favorite and manage the plugin picker | Find installed plugins
 Keywords: collaboration shared edits local device zoom layout plugins sample transfer follow host playback
 A collaboration session shares project editing; each computer renders audio using its own installed plugins. Patterns, notes, clips, arrangements, channel settings, Mixer controls/routing, automation and exposed plugin parameter gestures are shared. Full plugin state/preset changes settle while playback is stopped; received instance/state changes can wait until the recipient stops.
 Sample files transfer, but plugin binaries, licences and external plugin libraries do not. Both participants need compatible plugins and libraries. Matching project data does not guarantee matching audio if plugin versions or device settings differ.
-Playback is independent unless a guest enables Follow host playback. Following tracks host start/stop and position with drift correction; it is not sample-accurate internet jamming, audio streaming or voice chat. Audio devices, window layout, zoom/scroll, active editors and Playlist lane folding/heights stay local.
-Conflicting edits pause shared editing for the affected participant. Reopen Collaborate and choose Keep my version or Use shared version deliberately. The host must remain connected; End / leave closes the session, and ending hosting invalidates its invitation. Each participant keeps a local project.
+Playback is independent unless a guest enables Follow the host's playback. Following tracks host start/stop and position with drift correction; it is not sample-accurate internet jamming, audio streaming or voice chat. Audio devices, window layout, zoom/scroll, active editors and Playlist lane folding/heights stay local.
+Conflicting edits pause shared editing for the affected participant. Reopen Collaborate and choose Keep my version or Use the shared version deliberately. The host must remain connected; End the session closes the session, and ending hosting invalidates its invitation. Each participant keeps a local project.
 Related: Collaborate on a project | Resolve collaboration conflicts and recover sessions
 
 ### Keep project formats, versions and recovery files straight
@@ -4213,72 +4994,72 @@ Hide them under **Settings > Visibility > Toolbar extras > Star on GitHub button
 <!-- source-reference-start -->
 ### Visibility: Offer to use saved templates at startup (Project templates)
 Keywords: visibility: offer to use saved templates at startup (project templates) reference controls options settings
-To show or hide **Offer to use saved templates at startup**, open **Settings > Visibility > Project templates > Offer to use saved templates at startup**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Offer to use saved templates at startup**, open **Settings > Visibility > Project templates > Offer to use saved templates at startup**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Project folder favorites (Project file dialogs)
 Keywords: visibility: project folder favorites (project file dialogs) reference controls options settings
-To show or hide **Project folder favorites**, open **Settings > Visibility > Project file dialogs > Project folder favorites**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Project folder favorites**, open **Settings > Visibility > Project file dialogs > Project folder favorites**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Recent unnamed drafts (Project file dialogs)
 Keywords: visibility: recent unnamed drafts (project file dialogs) reference controls options settings
-To show or hide **Recent unnamed drafts**, open **Settings > Visibility > Project file dialogs > Recent unnamed drafts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Recent unnamed drafts**, open **Settings > Visibility > Project file dialogs > Recent unnamed drafts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Merge project (Project import)
 Keywords: visibility: merge project (project import) reference controls options settings
-To show or hide **Merge project**, open **Settings > Visibility > Project import > Merge project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Merge project**, open **Settings > Visibility > Project import > Merge project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Host and join sessions (Collaboration)
 Keywords: visibility: host and join sessions (collaboration) reference controls options settings
-To show or hide **Host and join sessions**, open **Settings > Visibility > Collaboration > Host and join sessions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Host and join sessions**, open **Settings > Visibility > Collaboration > Host and join sessions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Custom category headings (Menu customization)
 Keywords: visibility: custom category headings (menu customization) reference controls options settings
-To show or hide **Custom category headings**, open **Settings > Visibility > Menu customization > Custom category headings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Custom category headings**, open **Settings > Visibility > Menu customization > Custom category headings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Keyboard menu navigation (Menu customization)
 Keywords: visibility: keyboard menu navigation (menu customization) reference controls options settings
-To show or hide **Keyboard menu navigation**, open **Settings > Visibility > Menu customization > Keyboard menu navigation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Keyboard menu navigation**, open **Settings > Visibility > Menu customization > Keyboard menu navigation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel playback delay (Channel timing)
 Keywords: visibility: channel playback delay (channel timing) reference controls options settings
-To show or hide **Channel playback delay**, open **Settings > Visibility > Channel timing > Channel playback delay**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel playback delay**, open **Settings > Visibility > Channel timing > Channel playback delay**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Hex color entry (Color pickers)
 Keywords: visibility: hex color entry (color pickers) reference controls options settings
-To show or hide **Hex color entry**, open **Settings > Visibility > Color pickers > Hex color entry**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Hex color entry**, open **Settings > Visibility > Color pickers > Hex color entry**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Drag from Save menus (Mixer presets)
 Keywords: visibility: drag from save menus (mixer presets) reference controls options settings
-To show or hide **Drag from Save menus**, open **Settings > Visibility > Mixer presets > Drag from Save menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Drag from Save menus**, open **Settings > Visibility > Mixer presets > Drag from Save menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Installed FL Studio factory presets (Mixer presets)
 Keywords: visibility: installed fl studio factory presets (mixer presets) reference controls options settings
-To show or hide **Installed FL Studio factory presets**, open **Settings > Visibility > Mixer presets > Installed FL Studio factory presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Installed FL Studio factory presets**, open **Settings > Visibility > Mixer presets > Installed FL Studio factory presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Colors in rename dialogs (Track naming)
 Keywords: visibility: colors in rename dialogs (track naming) reference controls options settings
-To show or hide **Colors in rename dialogs**, open **Settings > Visibility > Track naming > Colors in rename dialogs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Colors in rename dialogs**, open **Settings > Visibility > Track naming > Colors in rename dialogs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist Auto name from contents (Track naming)
 Keywords: visibility: playlist auto name from contents (track naming) reference controls options settings
-To show or hide **Playlist Auto name from contents**, open **Settings > Visibility > Track naming > Playlist Auto name from contents**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist Auto name from contents**, open **Settings > Visibility > Track naming > Playlist Auto name from contents**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Split by channel (Pattern tools)
 Keywords: visibility: split by channel (pattern tools) reference controls options settings
-To show or hide **Split by channel**, open **Settings > Visibility > Pattern tools > Split by channel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Split by channel**, open **Settings > Visibility > Pattern tools > Split by channel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Link instruments when grouping split patterns (Pattern tools)
@@ -4288,76 +5069,76 @@ Keep this control on to link the new grouped lanes. The original lane is linked 
 
 ### Visibility: Score Editor (Pattern tools)
 Keywords: visibility: score editor (pattern tools) reference controls options settings
-To show or hide **Score Editor**, open **Settings > Visibility > Pattern tools > Score Editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Score Editor**, open **Settings > Visibility > Pattern tools > Score Editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arrangement Score mode (Pattern tools)
 Keywords: visibility: arrangement score mode (pattern tools) reference controls options settings
-To show or hide **Arrangement Score mode**, open **Settings > Visibility > Pattern tools > Arrangement Score mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arrangement Score mode**, open **Settings > Visibility > Pattern tools > Arrangement Score mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Pattern Score playhead and measure seeking (Pattern tools)
 Keywords: visibility: pattern score playhead and measure seeking (pattern tools) reference controls options settings
-To show or hide **Pattern Score playhead and measure seeking**, open **Settings > Visibility > Pattern tools > Pattern Score playhead and measure seeking**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Pattern Score playhead and measure seeking**, open **Settings > Visibility > Pattern tools > Pattern Score playhead and measure seeking**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Staff note entry (Pattern tools)
 Keywords: visibility: staff note entry (pattern tools) reference controls options settings
-To show or hide **Staff note entry**, open **Settings > Visibility > Pattern tools > Staff note entry**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Staff note entry**, open **Settings > Visibility > Pattern tools > Staff note entry**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Score export buttons (Pattern tools)
 Keywords: visibility: score export buttons (pattern tools) reference controls options settings
-To show or hide **Score export buttons**, open **Settings > Visibility > Pattern tools > Score export buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Score export buttons**, open **Settings > Visibility > Pattern tools > Score export buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Score notation tools (Pattern tools)
 Keywords: visibility: score notation tools (pattern tools) reference controls options settings
-To show or hide **Score notation tools**, open **Settings > Visibility > Pattern tools > Score notation tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Score notation tools**, open **Settings > Visibility > Pattern tools > Score notation tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MusicXML import (Pattern tools)
 Keywords: visibility: musicxml import (pattern tools) reference controls options settings
-To show or hide **MusicXML import**, open **Settings > Visibility > Pattern tools > MusicXML import**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MusicXML import**, open **Settings > Visibility > Pattern tools > MusicXML import**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Auto-hide toolbar (Toolbar panels)
 Keywords: visibility: auto-hide toolbar (toolbar panels) reference controls options settings
-To show or hide **Auto-hide toolbar**, open **Settings > Visibility > Toolbar panels > Auto-hide toolbar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Auto-hide toolbar**, open **Settings > Visibility > Toolbar panels > Auto-hide toolbar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Aero folding toolbar (Toolbar panels)
 Keywords: visibility: ml aero folding toolbar (toolbar panels) reference controls options settings
-To show or hide **ML Aero folding toolbar**, open **Settings > Visibility > Toolbar panels > ML Aero folding toolbar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Aero folding toolbar**, open **Settings > Visibility > Toolbar panels > ML Aero folding toolbar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Toolbar separators (Toolbar panels)
 Keywords: visibility: toolbar separators (toolbar panels) reference controls options settings
-To show or hide **Toolbar separators**, open **Settings > Visibility > Toolbar panels > Toolbar separators**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Toolbar separators**, open **Settings > Visibility > Toolbar panels > Toolbar separators**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Hint panel (Toolbar panels)
 Keywords: visibility: hint panel (toolbar panels) reference controls options settings
-To show or hide **Hint panel**, open **Settings > Visibility > Toolbar panels > Hint panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Hint panel**, open **Settings > Visibility > Toolbar panels > Hint panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Project hint bar (Toolbar panels)
 Keywords: project title larger hint bar toolbar panels visibility
-To show or hide **Project hint bar**, open **Settings > Visibility > Toolbar panels > Project hint bar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Project hint bar**, open **Settings > Visibility > Toolbar panels > Project hint bar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 Open **Settings > Visibility > Toolbar panels > Project hint bar** to hide or show the larger bar. It appears once you add it using the toolbar editor, and hiding it preserves its position.
 
 ### Visibility: Scroll long hint text (Toolbar panels)
 Keywords: scrolling hint text project title compact bar toolbar panels visibility
-To show or hide **Scroll long hint text**, open **Settings > Visibility > Toolbar panels > Scroll long hint text**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Scroll long hint text**, open **Settings > Visibility > Toolbar panels > Scroll long hint text**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 Long text in either hint bar pauses briefly before scrolling and repeats while it stays visible. Open **Settings > Visibility > Toolbar panels > Scroll long hint text** to turn scrolling off.
 
 ### Visibility: Hint panel MIDI light (Toolbar panels)
 Keywords: visibility: hint panel midi light (toolbar panels) reference controls options settings
-To show or hide **Hint panel MIDI light**, open **Settings > Visibility > Toolbar panels > Hint panel MIDI light**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Hint panel MIDI light**, open **Settings > Visibility > Toolbar panels > Hint panel MIDI light**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI Activity (Toolbar panels)
@@ -4366,291 +5147,291 @@ Add **MIDI Activity** in the toolbar editor. **Settings > Visibility > Toolbar p
 
 ### Visibility: Time display (Toolbar panels)
 Keywords: visibility: time display (toolbar panels) reference controls options settings
-To show or hide **Time display**, open **Settings > Visibility > Toolbar panels > Time display**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Time display**, open **Settings > Visibility > Toolbar panels > Time display**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Output monitor (Toolbar panels)
 Keywords: visibility: output monitor (toolbar panels) reference controls options settings
-To show or hide **Output monitor**, open **Settings > Visibility > Toolbar panels > Output monitor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Output monitor**, open **Settings > Visibility > Toolbar panels > Output monitor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Recording options (Toolbar panels)
 Keywords: visibility: recording options (toolbar panels) reference controls options settings
-To show or hide **Recording options**, open **Settings > Visibility > Toolbar panels > Recording options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Recording options**, open **Settings > Visibility > Toolbar panels > Recording options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Capture notes held at count-in end (Toolbar panels)
 Keywords: visibility: capture notes held at count-in end (toolbar panels) reference controls options settings
-To show or hide **Capture notes held at count-in end**, open **Settings > Visibility > Toolbar panels > Capture notes held at count-in end**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Capture notes held at count-in end**, open **Settings > Visibility > Toolbar panels > Capture notes held at count-in end**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Audio recording mode (Toolbar panels)
 Keywords: visibility: audio recording mode (toolbar panels) reference controls options settings
-To show or hide **Audio recording mode**, open **Settings > Visibility > Toolbar panels > Audio recording mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Audio recording mode**, open **Settings > Visibility > Toolbar panels > Audio recording mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Instrument auto-arm menu option (Toolbar panels)
 Keywords: visibility: instrument auto-arm menu option (toolbar panels) reference controls options settings
-To show or hide **Instrument auto-arm menu option**, open **Settings > Visibility > Toolbar panels > Instrument auto-arm menu option**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Instrument auto-arm menu option**, open **Settings > Visibility > Toolbar panels > Instrument auto-arm menu option**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Automation recording mode (Toolbar panels)
 Keywords: visibility: automation recording mode (toolbar panels) reference controls options settings
-To show or hide **Automation recording mode**, open **Settings > Visibility > Toolbar panels > Automation recording mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Automation recording mode**, open **Settings > Visibility > Toolbar panels > Automation recording mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Automation clip recording option (Toolbar panels)
 Keywords: visibility: automation clip recording option (toolbar panels) reference controls options settings
-To show or hide **Automation clip recording option**, open **Settings > Visibility > Toolbar panels > Automation clip recording option**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Automation clip recording option**, open **Settings > Visibility > Toolbar panels > Automation clip recording option**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mode buttons (Toolbar panels)
 Keywords: visibility: mode buttons (toolbar panels) reference controls options settings
-To show or hide **Mode buttons**, open **Settings > Visibility > Toolbar panels > Mode buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mode buttons**, open **Settings > Visibility > Toolbar panels > Mode buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Utility buttons (Toolbar panels)
 Keywords: visibility: utility buttons (toolbar panels) reference controls options settings
-To show or hide **Utility buttons**, open **Settings > Visibility > Toolbar panels > Utility buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Utility buttons**, open **Settings > Visibility > Toolbar panels > Utility buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Main volume (Toolbar panels)
 Keywords: visibility: main volume (toolbar panels) reference controls options settings
-To show or hide **Main volume**, open **Settings > Visibility > Toolbar panels > Main volume**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Main volume**, open **Settings > Visibility > Toolbar panels > Main volume**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Varispeed (Toolbar panels)
 Keywords: visibility: varispeed (toolbar panels) reference controls options settings
-To show or hide **Varispeed**, open **Settings > Visibility > Toolbar panels > Varispeed**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Varispeed**, open **Settings > Visibility > Toolbar panels > Varispeed**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Song position (Toolbar panels)
 Keywords: visibility: song position (toolbar panels) reference controls options settings
-To show or hide **Song position**, open **Settings > Visibility > Toolbar panels > Song position**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Song position**, open **Settings > Visibility > Toolbar panels > Song position**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Global snap (Toolbar panels)
 Keywords: visibility: global snap (toolbar panels) reference controls options settings
-To show or hide **Global snap**, open **Settings > Visibility > Toolbar panels > Global snap**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Global snap**, open **Settings > Visibility > Toolbar panels > Global snap**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Pattern picker (Toolbar panels)
 Keywords: visibility: pattern picker (toolbar panels) reference controls options settings
-To show or hide **Pattern picker**, open **Settings > Visibility > Toolbar panels > Pattern picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Pattern picker**, open **Settings > Visibility > Toolbar panels > Pattern picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Toolbar logo (Toolbar panels)
 Keywords: visibility: toolbar logo (toolbar panels) reference controls options settings
-To show or hide **Toolbar logo**, open **Settings > Visibility > Toolbar panels > Toolbar logo**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Toolbar logo**, open **Settings > Visibility > Toolbar panels > Toolbar logo**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Open-window highlights (Toolbar window shortcuts)
 Keywords: visibility: open-window highlights (toolbar window shortcuts) reference controls options settings
-To show or hide **Open-window highlights**, open **Settings > Visibility > Toolbar window shortcuts > Open-window highlights**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Open-window highlights**, open **Settings > Visibility > Toolbar window shortcuts > Open-window highlights**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist shortcut (Toolbar window shortcuts)
 Keywords: visibility: playlist shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Playlist shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Playlist shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Playlist shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Piano Roll shortcut (Toolbar window shortcuts)
 Keywords: visibility: piano roll shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Piano Roll shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Piano Roll shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Piano Roll shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Piano Roll shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel Rack shortcut (Toolbar window shortcuts)
 Keywords: visibility: channel rack shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Channel Rack shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Channel Rack shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel Rack shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Channel Rack shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer shortcut (Toolbar window shortcuts)
 Keywords: visibility: mixer shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Mixer shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Mixer shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Mixer shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Browser shortcut (Toolbar window shortcuts)
 Keywords: visibility: browser shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Browser shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Browser shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Browser shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Browser shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Score Editor shortcut (Toolbar window shortcuts)
 Keywords: visibility: score editor shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Score Editor shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Score Editor shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Project Picker shortcut (Toolbar window shortcuts)
 Keywords: visibility: project picker shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Project Picker shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Project Picker shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Project Picker shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Project Picker shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plugin Picker shortcut (Toolbar window shortcuts)
 Keywords: visibility: plugin picker shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Plugin Picker shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Plugin Picker shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plugin Picker shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Plugin Picker shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tempo Tapper shortcut (Toolbar window shortcuts)
 Keywords: visibility: tempo tapper shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Tempo Tapper shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Tempo Tapper shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tempo Tapper shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Tempo Tapper shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Touch Controller shortcut (Toolbar window shortcuts)
 Keywords: visibility: touch controller shortcut (toolbar window shortcuts) reference controls options settings
-To show or hide **Touch Controller shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Touch Controller shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Touch Controller shortcut**, open **Settings > Visibility > Toolbar window shortcuts > Touch Controller shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Group third-party effects by type (Plugin browser)
 Keywords: visibility: group third-party effects by type (plugin browser) reference controls options settings
-To show or hide **Group third-party effects by type**, open **Settings > Visibility > Plugin browser > Group third-party effects by type**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Group third-party effects by type**, open **Settings > Visibility > Plugin browser > Group third-party effects by type**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Patch in plugin menus (Stock plugins)
 Keywords: visibility: ml patch in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML Patch in plugin menus**, open **Settings > Visibility > Stock plugins > ML Patch in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Patch in plugin menus**, open **Settings > Visibility > Stock plugins > ML Patch in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Arcade in plugin menus (Stock plugins)
 Keywords: visibility: ml arcade in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML Arcade in plugin menus**, open **Settings > Visibility > Stock plugins > ML Arcade in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Arcade in plugin menus**, open **Settings > Visibility > Stock plugins > ML Arcade in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Patch effect rack (Stock plugins)
 Keywords: visibility: ml patch effect rack (stock plugins) reference controls options settings
-To show or hide **ML Patch effect rack**, open **Settings > Visibility > Stock plugins > ML Patch effect rack**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Patch effect rack**, open **Settings > Visibility > Stock plugins > ML Patch effect rack**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Patch factory patch browser (Stock plugins)
 Keywords: visibility: ml patch factory patch browser (stock plugins) reference controls options settings
-To show or hide **ML Patch factory patch browser**, open **Settings > Visibility > Stock plugins > ML Patch factory patch browser**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Patch factory patch browser**, open **Settings > Visibility > Stock plugins > ML Patch factory patch browser**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Gain in plugin menus (Stock plugins)
 Keywords: visibility: ml gain in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML Gain in plugin menus**, open **Settings > Visibility > Stock plugins > ML Gain in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Gain in plugin menus**, open **Settings > Visibility > Stock plugins > ML Gain in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML 11766 in plugin menus (Stock plugins)
 Keywords: visibility: ml 11766 in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML 11766 in plugin menus**, open **Settings > Visibility > Stock plugins > ML 11766 in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML 11766 in plugin menus**, open **Settings > Visibility > Stock plugins > ML 11766 in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML LA2AA in plugin menus (Stock plugins)
 Keywords: visibility: ml la2aa in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML LA2AA in plugin menus**, open **Settings > Visibility > Stock plugins > ML LA2AA in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML LA2AA in plugin menus**, open **Settings > Visibility > Stock plugins > ML LA2AA in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Spacer in plugin menus (Stock plugins)
 Keywords: visibility: ml spacer in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML Spacer in plugin menus**, open **Settings > Visibility > Stock plugins > ML Spacer in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Spacer in plugin menus**, open **Settings > Visibility > Stock plugins > ML Spacer in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Vocal Tune pitch display (Stock plugins)
 Keywords: visibility: ml vocal tune pitch display (stock plugins) reference controls options settings
-To show or hide **ML Vocal Tune pitch display**, open **Settings > Visibility > Stock plugins > ML Vocal Tune pitch display**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Vocal Tune pitch display**, open **Settings > Visibility > Stock plugins > ML Vocal Tune pitch display**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Time Shaper waveform and playhead (Stock plugins)
 Keywords: visibility: ml time shaper waveform and playhead (stock plugins) reference controls options settings
-To show or hide **ML Time Shaper waveform and playhead**, open **Settings > Visibility > Stock plugins > ML Time Shaper waveform and playhead**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Time Shaper waveform and playhead**, open **Settings > Visibility > Stock plugins > ML Time Shaper waveform and playhead**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Time Shaper preset library (Stock plugins)
 Keywords: visibility: ml time shaper preset library (stock plugins) reference controls options settings
-To show or hide **ML Time Shaper preset library**, open **Settings > Visibility > Stock plugins > ML Time Shaper preset library**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Time Shaper preset library**, open **Settings > Visibility > Stock plugins > ML Time Shaper preset library**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Time Shaper Rhythm editor (Stock plugins)
 Keywords: visibility: ml time shaper rhythm editor (stock plugins) reference controls options settings
-To show or hide **ML Time Shaper Rhythm editor**, open **Settings > Visibility > Stock plugins > ML Time Shaper Rhythm editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Time Shaper Rhythm editor**, open **Settings > Visibility > Stock plugins > ML Time Shaper Rhythm editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Reverb mode selector (Stock plugins)
 Keywords: visibility: ml reverb mode selector (stock plugins) reference controls options settings
-To show or hide **ML Reverb mode selector**, open **Settings > Visibility > Stock plugins > ML Reverb mode selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Reverb mode selector**, open **Settings > Visibility > Stock plugins > ML Reverb mode selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Aero five-knob ML Limiter (Stock plugins)
 Keywords: visibility: ml aero five-knob ml limiter (stock plugins) reference controls options settings
-To show or hide **ML Aero five-knob ML Limiter**, open **Settings > Visibility > Stock plugins > ML Aero five-knob ML Limiter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Aero five-knob ML Limiter**, open **Settings > Visibility > Stock plugins > ML Aero five-knob ML Limiter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Advanced DSP controls (Stock plugins)
 Keywords: visibility: advanced dsp controls (stock plugins) reference controls options settings
-To show or hide **Advanced DSP controls**, open **Settings > Visibility > Stock plugins > Advanced DSP controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Advanced DSP controls**, open **Settings > Visibility > Stock plugins > Advanced DSP controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sampler waveform zoom controls (Editor feedback)
 Keywords: visibility: sampler waveform zoom controls (editor feedback) reference controls options settings
-To show or hide **Sampler waveform zoom controls**, open **Settings > Visibility > Editor feedback > Sampler waveform zoom controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sampler waveform zoom controls**, open **Settings > Visibility > Editor feedback > Sampler waveform zoom controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel Rack and Mixer instrument icons (Editor feedback)
 Keywords: visibility: channel rack and mixer instrument icons (editor feedback) reference controls options settings
-To show or hide **Channel Rack and Mixer instrument icons**, open **Settings > Visibility > Editor feedback > Channel Rack and Mixer instrument icons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel Rack and Mixer instrument icons**, open **Settings > Visibility > Editor feedback > Channel Rack and Mixer instrument icons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Live recording notes in Piano Roll (Editor feedback)
 Keywords: visibility: live recording notes in piano roll (editor feedback) reference controls options settings
-To show or hide **Live recording notes in Piano Roll**, open **Settings > Visibility > Editor feedback > Live recording notes in Piano Roll**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Live recording notes in Piano Roll**, open **Settings > Visibility > Editor feedback > Live recording notes in Piano Roll**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 ### Visibility: MCP activity orb (Editor feedback)
 Keywords: visibility: mcp activity orb (editor feedback) reference controls options settings
-To show or hide **MCP activity orb**, open **Settings > Visibility > Editor feedback > MCP activity orb**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MCP activity orb**, open **Settings > Visibility > Editor feedback > MCP activity orb**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Selected effect sidechain source (Editor feedback)
 Keywords: visibility: selected effect sidechain source (editor feedback) reference controls options settings
-To show or hide **Selected effect sidechain source**, open **Settings > Visibility > Editor feedback > Selected effect sidechain source**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Selected effect sidechain source**, open **Settings > Visibility > Editor feedback > Selected effect sidechain source**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Detected sample tempo dialog (Editor feedback)
 Keywords: visibility: detected sample tempo dialog (editor feedback) reference controls options settings
-To show or hide **Detected sample tempo dialog**, open **Settings > Visibility > Editor feedback > Detected sample tempo dialog**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Detected sample tempo dialog**, open **Settings > Visibility > Editor feedback > Detected sample tempo dialog**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Elastic scrollbars (Editor feedback)
 Keywords: visibility: elastic scrollbars (editor feedback) reference controls options settings
-To show or hide **Elastic scrollbars**, open **Settings > Visibility > Editor feedback > Elastic scrollbars**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Elastic scrollbars**, open **Settings > Visibility > Editor feedback > Elastic scrollbars**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Adaptive horizontal scrollbars (Editor feedback)
 Keywords: visibility: adaptive horizontal scrollbars (editor feedback) reference controls options settings
-To show or hide **Adaptive horizontal scrollbars**, open **Settings > Visibility > Editor feedback > Adaptive horizontal scrollbars**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Adaptive horizontal scrollbars**, open **Settings > Visibility > Editor feedback > Adaptive horizontal scrollbars**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Interface language (Language)
 Keywords: visibility: interface language (language) reference controls options settings
-To show or hide **Interface language**, open **Settings > Visibility > Language > Interface language**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Interface language**, open **Settings > Visibility > Language > Interface language**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Theme tools and quick slots (Theme customization)
 Keywords: visibility: theme tools and quick slots (theme customization) reference controls options settings
-To show or hide **Theme tools and quick slots**, open **Settings > Visibility > Theme customization > Theme tools and quick slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Theme tools and quick slots**, open **Settings > Visibility > Theme customization > Theme tools and quick slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Standard theme styles, fonts and featured colors (Theme customization)
 Keywords: visibility: standard theme styles, fonts and featured colors (theme customization) reference controls options settings
-To show or hide **Standard theme styles, fonts and featured colors**, open **Settings > Visibility > Theme customization > Standard theme styles, fonts and featured colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Standard theme styles, fonts and featured colors**, open **Settings > Visibility > Theme customization > Standard theme styles, fonts and featured colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Control sensitivity settings (Theme customization)
 Keywords: visibility: control sensitivity settings (theme customization) reference controls options settings
-To show or hide **Control sensitivity settings**, open **Settings > Visibility > Theme customization > Control sensitivity settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Control sensitivity settings**, open **Settings > Visibility > Theme customization > Control sensitivity settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Appearance context shortcuts (Theme customization)
 Keywords: visibility: appearance context shortcuts (theme customization) reference controls options settings
-To show or hide **Appearance context shortcuts**, open **Settings > Visibility > Theme customization > Appearance context shortcuts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Appearance context shortcuts**, open **Settings > Visibility > Theme customization > Appearance context shortcuts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Studio 3036 (Theme customization)
 Keywords: visibility: ml studio 3036 (theme customization) reference controls options settings
-To show or hide **ML Studio 3036**, open **Settings > Visibility > Theme customization > ML Studio 3036**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Studio 3036**, open **Settings > Visibility > Theme customization > ML Studio 3036**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Clean (Theme customization)
 Keywords: visibility: ml clean (theme customization) reference controls options settings
-To show or hide **ML Clean**, open **Settings > Visibility > Theme customization > ML Clean**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Clean**, open **Settings > Visibility > Theme customization > ML Clean**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 Choose **Settings > Appearance > Overview > ML Clean** to use the skin. **Highlight color** changes selected controls, the playhead and other accents. **Skin color** tints the panels while keeping lighter and darker surfaces distinct. Use the original swatch in the picker to revert an edit, or **Reset colors** to restore both factory colors.
@@ -4663,7 +5444,7 @@ On Linux, open **Settings > Appearance > Overview** and enable **Follow Linux de
 
 ### Visibility: ML Smooth (Theme customization)
 Keywords: ML Smooth Logic Pro appearance tracks playlist attached mixer piano roll step sequencer theme cursors
-To show or hide **ML Smooth**, open **Settings > Visibility > Theme customization > ML Smooth**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Smooth**, open **Settings > Visibility > Theme customization > ML Smooth**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 Choose **Settings > Appearance > Overview > ML Smooth** for the Tracks workspace. The upper bar groups project menus, view buttons, playback controls, position and tempo. Click **New pattern** (+) to name the first empty pattern, or right-click it for the next empty pattern. **Follow playhead** toggles automatic scrolling. Right-click it to choose continuous or paged scrolling. **Settings > Visibility > Toolbar panels > Pattern picker** and **Mode buttons** control these buttons. Its Inspector shows the current track, channel or note selection, and a hint when you point to a control. Use the info button to hide or show it. The download-arrow button opens the AQUILA releases page. Settings > Appearance > Overview > ML Smooth workspace lets you show button labels, set Piano Roll grid contrast, and choose a Full Mixer channel strip. Stock instrument and effect editors follow ML Smooth as soon as you select it, including open editors. Turn off **Use ML Smooth in stock plugin editors** to restore their original artwork. Third-party plugins use the ML Smooth window frame around their own editor. Full Mixer opens with the normal theme’s Clean Modern mixer by default. Its pan indicator lights from center toward the side you choose and clears when you return to center. Choose ML Smooth for the insert-first strips. Traditional Mixer keeps its own layout. Click **Tracks**, **Mixer**, **Piano**, or **Steps** to open the editor or bring it forward. Click the frontmost editor’s button again to hide it. Several editors can stay open together. Choose **Use the customizable toolbar in ML Smooth** from the **Toolbar** gear or the Appearance page to use your saved toolbar panels and pinned shortcuts. Applying a layout preset or saving a toolbar edit also switches to the customizable layout. Choose **Attach to Playlist** in the Mixer to place the Playlist above the Mixer with a channel inspector at the left. The split uses the main workspace when both editors fit. The Piano Roll and Step Sequencer keep their own window positions while Tracks and Mixer are attached. The Piano Roll inspector has instrument, snap, quantize and event-lane controls. In the Step Sequencer the row header selects the instrument and its routing, pan, level, pitch, mute and solo. Detach restores the previous window positions. The attached channel inspector follows the selected channel and its routed output. Choose Apply to keep your appearance edits or Cancel to restore the previous settings. Blue inserts are enabled. In the ML Smooth channel strip, click the overlapping circles beside Input to switch between stereo and a mono sum before the effects. The knob to the right of Pan adjusts stereo separation. Right-click it to enter a value or create automation. Hide the knob under **Settings > Visibility > Mixer > Stereo separation on Full Mixer strips**. Each added effect reveals another insert. In short windows, the FX count opens the entire chain and the adjacent + adds another effect. The left field above the fader shows gain in dB and accepts a typed value. The right field holds the highest measured peak in dBFS. Click it to clear the peak readings. Bypassed inserts turn gray. Uncolored MIDI and audio regions use green and blue. In the Piano Roll, ungrouped notes change color with velocity. Channel colors identify the rows. Step buttons alternate color by beat group, including enabled steps. The Step Sequencer grows to fit added instruments with Auto resize set to Minimum height. Choose Off to keep its current height.
@@ -4671,119 +5452,119 @@ Click **ML Smooth** again to restore your standard theme. **Settings > Visibilit
 
 ### Visibility: ML Aero (Theme customization)
 Keywords: visibility: ml aero (theme customization) reference controls options settings
-To show or hide **ML Aero**, open **Settings > Visibility > Theme customization > ML Aero**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Aero**, open **Settings > Visibility > Theme customization > ML Aero**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Aero accent color (Theme customization)
 Keywords: visibility: ml aero accent color (theme customization) reference controls options settings
-To show or hide **ML Aero accent color**, open **Settings > Visibility > Theme customization > ML Aero accent color**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Aero accent color**, open **Settings > Visibility > Theme customization > ML Aero accent color**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Clear (Theme customization)
 Keywords: visibility: ml clear (theme customization) reference controls options settings
-To show or hide **ML Clear**, open **Settings > Visibility > Theme customization > ML Clear**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Clear**, open **Settings > Visibility > Theme customization > ML Clear**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Global glow (Theme customization)
 Keywords: visibility: global glow (theme customization) reference controls options settings
-To show or hide **Global glow**, open **Settings > Visibility > Theme customization > Global glow**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Global glow**, open **Settings > Visibility > Theme customization > Global glow**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Glow spread (Theme customization)
 Keywords: visibility: glow spread (theme customization) reference controls options settings
-To show or hide **Glow spread**, open **Settings > Visibility > Theme customization > Glow spread**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Glow spread**, open **Settings > Visibility > Theme customization > Glow spread**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Clean highlight and skin colors (Theme customization)
 Keywords: ML Clean accent highlights panel skin color tint workspace visibility
-To show or hide **ML Clean highlight and skin colors**, open **Settings > Visibility > Theme customization > ML Clean highlight and skin colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Clean highlight and skin colors**, open **Settings > Visibility > Theme customization > ML Clean highlight and skin colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 **Settings > Visibility > Theme customization > ML Clean highlight and skin colors** shows or hides the two pickers. The default visibility is **on**. Each profile remembers its colors when the pickers are hidden or another appearance is selected.
 
 ### Visibility: 3036 main colors (Theme customization)
 Keywords: visibility: 3036 main colors (theme customization) reference controls options settings
-To show or hide **3036 main colors**, open **Settings > Visibility > Theme customization > 3036 main colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **3036 main colors**, open **Settings > Visibility > Theme customization > 3036 main colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: 3036 backgrounds (Theme customization)
 Keywords: visibility: 3036 backgrounds (theme customization) reference controls options settings
-To show or hide **3036 backgrounds**, open **Settings > Visibility > Theme customization > 3036 backgrounds**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **3036 backgrounds**, open **Settings > Visibility > Theme customization > 3036 backgrounds**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Synthwave toggle (Theme customization)
 Keywords: visibility: synthwave toggle (theme customization) reference controls options settings
-To show or hide **Synthwave toggle**, open **Settings > Visibility > Theme customization > Synthwave toggle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Synthwave toggle**, open **Settings > Visibility > Theme customization > Synthwave toggle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: 3036 stock plugin appearance (Theme customization)
 Keywords: visibility: 3036 stock plugin appearance (theme customization) reference controls options settings
-To show or hide **3036 stock plugin appearance**, open **Settings > Visibility > Theme customization > 3036 stock plugin appearance**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **3036 stock plugin appearance**, open **Settings > Visibility > Theme customization > 3036 stock plugin appearance**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Traditional insert knob settings (Theme customization)
 Keywords: visibility: traditional insert knob settings (theme customization) reference controls options settings
-To show or hide **Traditional insert knob settings**, open **Settings > Visibility > Theme customization > Traditional insert knob settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Traditional insert knob settings**, open **Settings > Visibility > Theme customization > Traditional insert knob settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Traditional peak meter settings (Theme customization)
 Keywords: visibility: traditional peak meter settings (theme customization) reference controls options settings
-To show or hide **Traditional peak meter settings**, open **Settings > Visibility > Theme customization > Traditional peak meter settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Traditional peak meter settings**, open **Settings > Visibility > Theme customization > Traditional peak meter settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Record light customization (Theme customization)
 Keywords: visibility: record light customization (theme customization) reference controls options settings
-To show or hide **Record light customization**, open **Settings > Visibility > Theme customization > Record light customization**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Record light customization**, open **Settings > Visibility > Theme customization > Record light customization**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Common color controls (Theme customization)
 Keywords: visibility: common color controls (theme customization) reference controls options settings
-To show or hide **Common color controls**, open **Settings > Visibility > Theme customization > Common color controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Common color controls**, open **Settings > Visibility > Theme customization > Common color controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Area color adjustments (Theme customization)
 Keywords: visibility: area color adjustments (theme customization) reference controls options settings
-To show or hide **Area color adjustments**, open **Settings > Visibility > Theme customization > Area color adjustments**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Area color adjustments**, open **Settings > Visibility > Theme customization > Area color adjustments**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Track & clip colors (Theme customization)
 Keywords: visibility: track & clip colors (theme customization) reference controls options settings
-To show or hide **Track & clip colors**, open **Settings > Visibility > Theme customization > Track & clip colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Track & clip colors**, open **Settings > Visibility > Theme customization > Track & clip colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Typing keyboard octave menu (Input customization)
 Keywords: visibility: typing keyboard octave menu (input customization) reference controls options settings
-To show or hide **Typing keyboard octave menu**, open **Settings > Visibility > Input customization > Typing keyboard octave menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Typing keyboard octave menu**, open **Settings > Visibility > Input customization > Typing keyboard octave menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI controller setup (Input customization)
 Keywords: visibility: midi controller setup (input customization) reference controls options settings
-To show or hide **MIDI controller setup**, open **Settings > Visibility > Input customization > MIDI controller setup**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MIDI controller setup**, open **Settings > Visibility > Input customization > MIDI controller setup**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Smart disable setting (Input customization)
 Keywords: visibility: smart disable setting (input customization) reference controls options settings
-To show or hide **Smart disable setting**, open **Settings > Visibility > Input customization > Smart disable setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Smart disable setting**, open **Settings > Visibility > Input customization > Smart disable setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mix in ASIO callback (Input customization)
 Keywords: visibility: mix in asio callback (input customization) reference controls options settings
-To show or hide **Mix in ASIO callback**, open **Settings > Visibility > Input customization > Mix in ASIO callback**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mix in ASIO callback**, open **Settings > Visibility > Input customization > Mix in ASIO callback**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Advanced audio settings (Input customization)
 Keywords: visibility: advanced audio settings (input customization) reference controls options settings
-To show or hide **Advanced audio settings**, open **Settings > Visibility > Input customization > Advanced audio settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Advanced audio settings**, open **Settings > Visibility > Input customization > Advanced audio settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Custom action buttons (Input customization)
 Keywords: visibility: custom action buttons (input customization) reference controls options settings
-To show or hide **Custom action buttons**, open **Settings > Visibility > Input customization > Custom action buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Custom action buttons**, open **Settings > Visibility > Input customization > Custom action buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Ctrl/Cmd+Shift drag range selection (Input customization)
 Keywords: visibility: ctrl/cmd+shift drag range selection (input customization) reference controls options settings
-To show or hide **Ctrl/Cmd+Shift drag range selection**, open **Settings > Visibility > Input customization > Ctrl/Cmd+Shift drag range selection**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Ctrl/Cmd+Shift drag range selection**, open **Settings > Visibility > Input customization > Ctrl/Cmd+Shift drag range selection**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Star on GitHub button (Toolbar extras)
@@ -4798,492 +5579,492 @@ The button opens AQUILA's page on Ko-fi. A customized toolbar layout can also hi
 
 ### Visibility: Report a Bug button (Toolbar extras)
 Keywords: visibility: report a bug button (toolbar extras) reference controls options settings
-To show or hide **Report a Bug button**, open **Settings > Visibility > Toolbar extras > Report a Bug button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Report a Bug button**, open **Settings > Visibility > Toolbar extras > Report a Bug button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Browser refresh button (Browser)
 Keywords: visibility: browser refresh button (browser) reference controls options settings
-To show or hide **Browser refresh button**, open **Settings > Visibility > Browser > Browser refresh button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Browser refresh button**, open **Settings > Visibility > Browser > Browser refresh button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: CPU and live monitor (Toolbar extras)
 Keywords: visibility: cpu and live monitor (toolbar extras) reference controls options settings
-To show or hide **CPU and live monitor**, open **Settings > Visibility > Toolbar extras > CPU and live monitor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **CPU and live monitor**, open **Settings > Visibility > Toolbar extras > CPU and live monitor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vintage CPU meter (Toolbar extras)
 Keywords: visibility: vintage cpu meter (toolbar extras) reference controls options settings
-To show or hide **Vintage CPU meter**, open **Settings > Visibility > Toolbar extras > Vintage CPU meter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vintage CPU meter**, open **Settings > Visibility > Toolbar extras > Vintage CPU meter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vintage output scope (Toolbar extras)
 Keywords: visibility: vintage output scope (toolbar extras) reference controls options settings
-To show or hide **Vintage output scope**, open **Settings > Visibility > Toolbar extras > Vintage output scope**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vintage output scope**, open **Settings > Visibility > Toolbar extras > Vintage output scope**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vintage sync and MIDI lights (Toolbar extras)
 Keywords: visibility: vintage sync and midi lights (toolbar extras) reference controls options settings
-To show or hide **Vintage sync and MIDI lights**, open **Settings > Visibility > Toolbar extras > Vintage sync and MIDI lights**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vintage sync and MIDI lights**, open **Settings > Visibility > Toolbar extras > Vintage sync and MIDI lights**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: AI control button when inactive (Toolbar extras)
 Keywords: visibility: ai control button when inactive (toolbar extras) reference controls options settings
-To show or hide **AI control button when inactive**, open **Settings > Visibility > Toolbar extras > AI control button when inactive**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **AI control button when inactive**, open **Settings > Visibility > Toolbar extras > AI control button when inactive**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Advanced AI editing and mix analysis tools (Toolbar extras)
 Keywords: visibility: advanced ai editing and mix analysis tools (toolbar extras) reference controls options settings
-To show or hide **Advanced AI editing and mix analysis tools**, open **Settings > Visibility > Toolbar extras > Advanced AI editing and mix analysis tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Advanced AI editing and mix analysis tools**, open **Settings > Visibility > Toolbar extras > Advanced AI editing and mix analysis tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Local Voice Assistant (Toolbar extras)
 Keywords: visibility: local voice assistant (toolbar extras) reference controls options settings
-To show or hide **Local Voice Assistant**, open **Settings > Visibility > Toolbar extras > Local Voice Assistant**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Local Voice Assistant**, open **Settings > Visibility > Toolbar extras > Local Voice Assistant**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tesla shortcut (Toolbar extras)
 Keywords: visibility: tesla shortcut (toolbar extras) reference controls options settings
-To show or hide **Tesla shortcut**, open **Settings > Visibility > Toolbar extras > Tesla shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tesla shortcut**, open **Settings > Visibility > Toolbar extras > Tesla shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Tape in plugin menus (Toolbar extras)
 Keywords: visibility: ml tape in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Tape in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Tape in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Tape in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Tape in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Hall in plugin menus (Toolbar extras)
 Keywords: visibility: ml hall in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Hall in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Hall in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Hall in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Hall in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Video Player in plugin menus (Toolbar extras)
 Keywords: visibility: ml video player in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Video Player in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Video Player in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Video Player in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Video Player in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Video soundtrack controls (Toolbar extras)
 Keywords: visibility: video soundtrack controls (toolbar extras) reference controls options settings
-To show or hide **Video soundtrack controls**, open **Settings > Visibility > Toolbar extras > Video soundtrack controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Video soundtrack controls**, open **Settings > Visibility > Toolbar extras > Video soundtrack controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Video clip level control (Toolbar extras)
 Keywords: visibility: video clip level control (toolbar extras) reference controls options settings
-To show or hide **Video clip level control**, open **Settings > Visibility > Toolbar extras > Video clip level control**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Video clip level control**, open **Settings > Visibility > Toolbar extras > Video clip level control**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Drums in plugin menus (Toolbar extras)
 Keywords: visibility: ml drums in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Drums in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Drums in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Drums in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Drums in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML 12 Bit in plugin menus (Toolbar extras)
 Keywords: visibility: ml 12 bit in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML 12 Bit in plugin menus**, open **Settings > Visibility > Toolbar extras > ML 12 Bit in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML 12 Bit in plugin menus**, open **Settings > Visibility > Toolbar extras > ML 12 Bit in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML 12 Bit FX in plugin menus (Toolbar extras)
 Keywords: visibility: ml 12 bit fx in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML 12 Bit FX in plugin menus**, open **Settings > Visibility > Toolbar extras > ML 12 Bit FX in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML 12 Bit FX in plugin menus**, open **Settings > Visibility > Toolbar extras > ML 12 Bit FX in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML OTT in plugin menus (Toolbar extras)
 Keywords: visibility: ml ott in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML OTT in plugin menus**, open **Settings > Visibility > Toolbar extras > ML OTT in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML OTT in plugin menus**, open **Settings > Visibility > Toolbar extras > ML OTT in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Vocals in plugin menus (Toolbar extras)
 Keywords: visibility: ml vocals in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Vocals in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Vocals in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Vocals in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Vocals in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Guitars in plugin menus (Toolbar extras)
 Keywords: visibility: ml guitars in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Guitars in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Guitars in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Guitars in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Guitars in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Drum Mix in plugin menus (Toolbar extras)
 Keywords: visibility: ml drum mix in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Drum Mix in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Drum Mix in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Drum Mix in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Drum Mix in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Drums pad editor (Toolbar extras)
 Keywords: visibility: ml drums pad editor (toolbar extras) reference controls options settings
-To show or hide **ML Drums pad editor**, open **Settings > Visibility > Toolbar extras > ML Drums pad editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Drums pad editor**, open **Settings > Visibility > Toolbar extras > ML Drums pad editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Plasma in plugin menus (Toolbar extras)
 Keywords: visibility: ml plasma in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Plasma in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Plasma in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Plasma in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Plasma in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tesla time stretch and pitch shift (Toolbar extras)
 Keywords: visibility: tesla time stretch and pitch shift (toolbar extras) reference controls options settings
-To show or hide **Tesla time stretch and pitch shift**, open **Settings > Visibility > Toolbar extras > Tesla time stretch and pitch shift**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tesla time stretch and pitch shift**, open **Settings > Visibility > Toolbar extras > Tesla time stretch and pitch shift**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tesla Repair / Playlist Repair action (Toolbar extras)
 Keywords: visibility: tesla repair / playlist repair action (toolbar extras) reference controls options settings
-To show or hide **Tesla Repair / Playlist Repair action**, open **Settings > Visibility > Toolbar extras > Tesla Repair / Playlist Repair action**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tesla Repair / Playlist Repair action**, open **Settings > Visibility > Toolbar extras > Tesla Repair / Playlist Repair action**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Create ARA shortcuts in Mixer (Toolbar extras)
 Keywords: visibility: create ara shortcuts in mixer (toolbar extras) reference controls options settings
-To show or hide **Create ARA shortcuts in Mixer**, open **Settings > Visibility > Toolbar extras > Create ARA shortcuts in Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Create ARA shortcuts in Mixer**, open **Settings > Visibility > Toolbar extras > Create ARA shortcuts in Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: 32-bit VST2 bridge setup (Toolbar extras)
 Keywords: visibility: 32-bit vst2 bridge setup (toolbar extras) reference controls options settings
-To show or hide **32-bit VST2 bridge setup**, open **Settings > Visibility > Toolbar extras > 32-bit VST2 bridge setup**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **32-bit VST2 bridge setup**, open **Settings > Visibility > Toolbar extras > 32-bit VST2 bridge setup**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Update button (Toolbar extras)
 Keywords: visibility: update button (toolbar extras) reference controls options settings
-To show or hide **Update button**, open **Settings > Visibility > Toolbar extras > Update button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Update button**, open **Settings > Visibility > Toolbar extras > Update button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: File filter controls (Browser)
 Keywords: visibility: file filter controls (browser) reference controls options settings
-To show or hide **File filter controls**, open **Settings > Visibility > Browser > File filter controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **File filter controls**, open **Settings > Visibility > Browser > File filter controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clone Browser tabs (Browser)
 Keywords: visibility: clone browser tabs (browser) reference controls options settings
-To show or hide **Clone Browser tabs**, open **Settings > Visibility > Browser > Clone Browser tabs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clone Browser tabs**, open **Settings > Visibility > Browser > Clone Browser tabs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Drag and reset generic plug-in values (Browser)
 Keywords: visibility: drag and reset generic plug-in values (browser) reference controls options settings
-To show or hide **Drag and reset generic plug-in values**, open **Settings > Visibility > Browser > Drag and reset generic plug-in values**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Drag and reset generic plug-in values**, open **Settings > Visibility > Browser > Drag and reset generic plug-in values**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Switch views while dragging samples (Browser)
 Keywords: visibility: switch views while dragging samples (browser) reference controls options settings
-To show or hide **Switch views while dragging samples**, open **Settings > Visibility > Browser > Switch views while dragging samples**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Switch views while dragging samples**, open **Settings > Visibility > Browser > Switch views while dragging samples**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Place in Playlist sequence (Browser)
 Keywords: visibility: place in playlist sequence (browser) reference controls options settings
-To show or hide **Place in Playlist sequence**, open **Settings > Visibility > Browser > Place in Playlist sequence**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Place in Playlist sequence**, open **Settings > Visibility > Browser > Place in Playlist sequence**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Browser layout setting (Browser)
 Keywords: visibility: browser layout setting (browser) reference controls options settings
-To show or hide **Browser layout setting**, open **Settings > Visibility > Browser > Browser layout setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Browser layout setting**, open **Settings > Visibility > Browser > Browser layout setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Function search button (Toolbar extras)
 Keywords: visibility: function search button (toolbar extras) reference controls options settings
-To show or hide **Function search button**, open **Settings > Visibility > Toolbar extras > Function search button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Function search button**, open **Settings > Visibility > Toolbar extras > Function search button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Empty-space file actions (Browser)
 Keywords: visibility: empty-space file actions (browser) reference controls options settings
-To show or hide **Empty-space file actions**, open **Settings > Visibility > Browser > Empty-space file actions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Empty-space file actions**, open **Settings > Visibility > Browser > Empty-space file actions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plugin Downloads tab (Browser)
 Keywords: visibility: plugin downloads tab (browser) reference controls options settings
-To show or hide **Plugin Downloads tab**, open **Settings > Visibility > Browser > Plugin Downloads tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plugin Downloads tab**, open **Settings > Visibility > Browser > Plugin Downloads tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plugin Downloads filters and favorites (Browser)
 Keywords: visibility: plugin downloads filters and favorites (browser) reference controls options settings
-To show or hide **Plugin Downloads filters and favorites**, open **Settings > Visibility > Browser > Plugin Downloads filters and favorites**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plugin Downloads filters and favorites**, open **Settings > Visibility > Browser > Plugin Downloads filters and favorites**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Favorites tab (Browser)
 Keywords: visibility: favorites tab (browser) reference controls options settings
-To show or hide **Favorites tab**, open **Settings > Visibility > Browser > Favorites tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Favorites tab**, open **Settings > Visibility > Browser > Favorites tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Collection folder controls (Browser)
 Keywords: visibility: collection folder controls (browser) reference controls options settings
-To show or hide **Collection folder controls**, open **Settings > Visibility > Browser > Collection folder controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Collection folder controls**, open **Settings > Visibility > Browser > Collection folder controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Browser preview routing control (Browser)
 Keywords: visibility: browser preview routing control (browser) reference controls options settings
-To show or hide **Browser preview routing control**, open **Settings > Visibility > Browser > Browser preview routing control**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Browser preview routing control**, open **Settings > Visibility > Browser > Browser preview routing control**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sample preview panel (Browser)
 Keywords: visibility: sample preview panel (browser) reference controls options settings
-To show or hide **Sample preview panel**, open **Settings > Visibility > Browser > Sample preview panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sample preview panel**, open **Settings > Visibility > Browser > Sample preview panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: File information panel (Browser)
 Keywords: visibility: file information panel (browser) reference controls options settings
-To show or hide **File information panel**, open **Settings > Visibility > Browser > File information panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **File information panel**, open **Settings > Visibility > Browser > File information panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Shared themes tab and Share theme button (Browser)
 Keywords: visibility: shared themes tab and share theme button (browser) reference controls options settings
-To show or hide **Shared themes tab and Share theme button**, open **Settings > Visibility > Browser > Shared themes tab and Share theme button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Shared themes tab and Share theme button**, open **Settings > Visibility > Browser > Shared themes tab and Share theme button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector EQ (Attached mixer inspector)
 Keywords: visibility: inspector eq (attached mixer inspector) reference controls options settings
-To show or hide **Inspector EQ**, open **Settings > Visibility > Attached mixer inspector > Inspector EQ**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector EQ**, open **Settings > Visibility > Attached mixer inspector > Inspector EQ**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector insert effects (Attached mixer inspector)
 Keywords: visibility: inspector insert effects (attached mixer inspector) reference controls options settings
-To show or hide **Inspector insert effects**, open **Settings > Visibility > Attached mixer inspector > Inspector insert effects**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector insert effects**, open **Settings > Visibility > Attached mixer inspector > Inspector insert effects**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector sends (Attached mixer inspector)
 Keywords: visibility: inspector sends (attached mixer inspector) reference controls options settings
-To show or hide **Inspector sends**, open **Settings > Visibility > Attached mixer inspector > Inspector sends**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector sends**, open **Settings > Visibility > Attached mixer inspector > Inspector sends**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector fader and strip (Attached mixer inspector)
 Keywords: visibility: inspector fader and strip (attached mixer inspector) reference controls options settings
-To show or hide **Inspector fader and strip**, open **Settings > Visibility > Attached mixer inspector > Inspector fader and strip**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector fader and strip**, open **Settings > Visibility > Attached mixer inspector > Inspector fader and strip**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector input selector (Attached mixer inspector)
 Keywords: visibility: inspector input selector (attached mixer inspector) reference controls options settings
-To show or hide **Inspector input selector**, open **Settings > Visibility > Attached mixer inspector > Inspector input selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector input selector**, open **Settings > Visibility > Attached mixer inspector > Inspector input selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector add slot button (Attached mixer inspector)
 Keywords: visibility: inspector add slot button (attached mixer inspector) reference controls options settings
-To show or hide **Inspector add slot button**, open **Settings > Visibility > Attached mixer inspector > Inspector add slot button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector add slot button**, open **Settings > Visibility > Attached mixer inspector > Inspector add slot button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector routing button (Attached mixer inspector)
 Keywords: visibility: inspector routing button (attached mixer inspector) reference controls options settings
-To show or hide **Inspector routing button**, open **Settings > Visibility > Attached mixer inspector > Inspector routing button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector routing button**, open **Settings > Visibility > Attached mixer inspector > Inspector routing button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Inspector FX bypass button (Attached mixer inspector)
 Keywords: visibility: inspector fx bypass button (attached mixer inspector) reference controls options settings
-To show or hide **Inspector FX bypass button**, open **Settings > Visibility > Attached mixer inspector > Inspector FX bypass button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Inspector FX bypass button**, open **Settings > Visibility > Attached mixer inspector > Inspector FX bypass button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Switch patterns with plus and minus (Playlist)
 Keywords: visibility: switch patterns with plus and minus (playlist) reference controls options settings
-To show or hide **Switch patterns with plus and minus**, open **Settings > Visibility > Playlist > Switch patterns with plus and minus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Switch patterns with plus and minus**, open **Settings > Visibility > Playlist > Switch patterns with plus and minus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Export and drag pattern MIDI files (Playlist)
 Keywords: visibility: export and drag pattern midi files (playlist) reference controls options settings
-To show or hide **Export and drag pattern MIDI files**, open **Settings > Visibility > Playlist > Export and drag pattern MIDI files**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Export and drag pattern MIDI files**, open **Settings > Visibility > Playlist > Export and drag pattern MIDI files**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Processed waveform preview (Playlist)
 Keywords: visibility: processed waveform preview (playlist) reference controls options settings
-To show or hide **Processed waveform preview**, open **Settings > Visibility > Playlist > Processed waveform preview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Processed waveform preview**, open **Settings > Visibility > Playlist > Processed waveform preview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Bounce FX delta only (Playlist)
 Keywords: visibility: bounce fx delta only (playlist) reference controls options settings
-To show or hide **Bounce FX delta only**, open **Settings > Visibility > Playlist > Bounce FX delta only**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Bounce FX delta only**, open **Settings > Visibility > Playlist > Bounce FX delta only**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Always display automation point values (Playlist)
 Keywords: visibility: always display automation point values (playlist) reference controls options settings
-To show or hide **Always display automation point values**, open **Settings > Visibility > Playlist > Always display automation point values**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Always display automation point values**, open **Settings > Visibility > Playlist > Always display automation point values**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tempo track and Time Warp (Playlist)
 Keywords: visibility: tempo track and time warp (playlist) reference controls options settings
-To show or hide **Tempo track and Time Warp**, open **Settings > Visibility > Playlist > Tempo track and Time Warp**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tempo track and Time Warp**, open **Settings > Visibility > Playlist > Tempo track and Time Warp**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Chord chart and extraction (Playlist)
 Keywords: visibility: chord chart and extraction (playlist) reference controls options settings
-To show or hide **Chord chart and extraction**, open **Settings > Visibility > Playlist > Chord chart and extraction**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Chord chart and extraction**, open **Settings > Visibility > Playlist > Chord chart and extraction**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Send chords to Piano Roll (Playlist)
 Keywords: visibility: send chords to piano roll (playlist) reference controls options settings
-To show or hide **Send chords to Piano Roll**, open **Settings > Visibility > Playlist > Send chords to Piano Roll**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Send chords to Piano Roll**, open **Settings > Visibility > Playlist > Send chords to Piano Roll**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Reference video track (Playlist)
 Keywords: visibility: reference video track (playlist) reference controls options settings
-To show or hide **Reference video track**, open **Settings > Visibility > Playlist > Reference video track**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Reference video track**, open **Settings > Visibility > Playlist > Reference video track**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Extract reference video soundtrack (Playlist)
 Keywords: visibility: extract reference video soundtrack (playlist) reference controls options settings
-To show or hide **Extract reference video soundtrack**, open **Settings > Visibility > Playlist > Extract reference video soundtrack**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Extract reference video soundtrack**, open **Settings > Visibility > Playlist > Extract reference video soundtrack**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Visuals lane (Playlist)
 Keywords: visibility: visuals lane (playlist) reference controls options settings
-To show or hide **Visuals lane**, open **Settings > Visibility > Playlist > Visuals lane**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Visuals lane**, open **Settings > Visibility > Playlist > Visuals lane**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Visual scene fade handles (Playlist)
 Keywords: visibility: visual scene fade handles (playlist) reference controls options settings
-To show or hide **Visual scene fade handles**, open **Settings > Visibility > Playlist > Visual scene fade handles**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Visual scene fade handles**, open **Settings > Visibility > Playlist > Visual scene fade handles**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Visual scene automation controls (Playlist)
 Keywords: visibility: visual scene automation controls (playlist) reference controls options settings
-To show or hide **Visual scene automation controls**, open **Settings > Visibility > Playlist > Visual scene automation controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Visual scene automation controls**, open **Settings > Visibility > Playlist > Visual scene automation controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist Tracks menu (Playlist)
 Keywords: visibility: playlist tracks menu (playlist) reference controls options settings
-To show or hide **Playlist Tracks menu**, open **Settings > Visibility > Playlist > Playlist Tracks menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist Tracks menu**, open **Settings > Visibility > Playlist > Playlist Tracks menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Marker timebase controls (Playlist)
 Keywords: visibility: marker timebase controls (playlist) reference controls options settings
-To show or hide **Marker timebase controls**, open **Settings > Visibility > Playlist > Marker timebase controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Marker timebase controls**, open **Settings > Visibility > Playlist > Marker timebase controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Instrument keyboard and note activity (Playlist)
 Keywords: visibility: instrument keyboard and note activity (playlist) reference controls options settings
-To show or hide **Instrument keyboard and note activity**, open **Settings > Visibility > Playlist > Instrument keyboard and note activity**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Instrument keyboard and note activity**, open **Settings > Visibility > Playlist > Instrument keyboard and note activity**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sample drop choices (Playlist)
 Keywords: visibility: sample drop choices (playlist) reference controls options settings
-To show or hide **Sample drop choices**, open **Settings > Visibility > Playlist > Sample drop choices**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sample drop choices**, open **Settings > Visibility > Playlist > Sample drop choices**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Add button below Playlist tracks (Playlist)
 Keywords: visibility: add button below playlist tracks (playlist) reference controls options settings
-To show or hide **Add button below Playlist tracks**, open **Settings > Visibility > Playlist > Add button below Playlist tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Add button below Playlist tracks**, open **Settings > Visibility > Playlist > Add button below Playlist tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Aero full-height clip previews (Playlist)
 Keywords: visibility: ml aero full-height clip previews (playlist) reference controls options settings
-To show or hide **ML Aero full-height clip previews**, open **Settings > Visibility > Playlist > ML Aero full-height clip previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Aero full-height clip previews**, open **Settings > Visibility > Playlist > ML Aero full-height clip previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Track drag destination (Playlist)
 Keywords: visibility: track drag destination (playlist) reference controls options settings
-To show or hide **Track drag destination**, open **Settings > Visibility > Playlist > Track drag destination**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Track drag destination**, open **Settings > Visibility > Playlist > Track drag destination**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Right Alt-click to mute clips (Playlist)
 Keywords: visibility: right alt-click to mute clips (playlist) reference controls options settings
-To show or hide **Right Alt-click to mute clips**, open **Settings > Visibility > Playlist > Right Alt-click to mute clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Right Alt-click to mute clips**, open **Settings > Visibility > Playlist > Right Alt-click to mute clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist clip preview (Playlist)
 Keywords: visibility: playlist clip preview (playlist) reference controls options settings
-To show or hide **Playlist clip preview**, open **Settings > Visibility > Playlist > Playlist clip preview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist clip preview**, open **Settings > Visibility > Playlist > Playlist clip preview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Select clips in Playlist time range (Playlist)
 Keywords: visibility: select clips in playlist time range (playlist) reference controls options settings
-To show or hide **Select clips in Playlist time range**, open **Settings > Visibility > Playlist > Select clips in Playlist time range**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Select clips in Playlist time range**, open **Settings > Visibility > Playlist > Select clips in Playlist time range**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist clip brightness (Playlist)
 Keywords: visibility: playlist clip brightness (playlist) reference controls options settings
-To show or hide **Playlist clip brightness**, open **Settings > Visibility > Playlist > Playlist clip brightness**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist clip brightness**, open **Settings > Visibility > Playlist > Playlist clip brightness**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vocal tuning button (Playlist)
 Keywords: visibility: vocal tuning button (playlist) reference controls options settings
-To show or hide **Vocal tuning button**, open **Settings > Visibility > Playlist > Vocal tuning button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vocal tuning button**, open **Settings > Visibility > Playlist > Vocal tuning button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vocal editor resize grip (Playlist)
 Keywords: visibility: vocal editor resize grip (playlist) reference controls options settings
-To show or hide **Vocal editor resize grip**, open **Settings > Visibility > Playlist > Vocal editor resize grip**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vocal editor resize grip**, open **Settings > Visibility > Playlist > Vocal editor resize grip**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Audio warp editor (Playlist)
 Keywords: visibility: audio warp editor (playlist) reference controls options settings
-To show or hide **Audio warp editor**, open **Settings > Visibility > Playlist > Audio warp editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Audio warp editor**, open **Settings > Visibility > Playlist > Audio warp editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Audio timing detection sensitivity (Playlist)
 Keywords: visibility: audio timing detection sensitivity (playlist) reference controls options settings
-To show or hide **Audio timing detection sensitivity**, open **Settings > Visibility > Playlist > Audio timing detection sensitivity**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Audio timing detection sensitivity**, open **Settings > Visibility > Playlist > Audio timing detection sensitivity**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Attached mixer inspector (Playlist)
 Keywords: visibility: attached mixer inspector (playlist) reference controls options settings
-To show or hide **Attached mixer inspector**, open **Settings > Visibility > Playlist > Attached mixer inspector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Attached mixer inspector**, open **Settings > Visibility > Playlist > Attached mixer inspector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Attach to Playlist button in Mixer (Playlist)
 Keywords: visibility: attach to playlist button in mixer (playlist) reference controls options settings
-To show or hide **Attach to Playlist button in Mixer**, open **Settings > Visibility > Playlist > Attach to Playlist button in Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Attach to Playlist button in Mixer**, open **Settings > Visibility > Playlist > Attach to Playlist button in Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Attached track record buttons (Playlist)
 Keywords: visibility: attached track record buttons (playlist) reference controls options settings
-To show or hide **Attached track record buttons**, open **Settings > Visibility > Playlist > Attached track record buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Attached track record buttons**, open **Settings > Visibility > Playlist > Attached track record buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist record and instrument buttons (Playlist)
 Keywords: visibility: playlist record and instrument buttons (playlist) reference controls options settings
-To show or hide **Playlist record and instrument buttons**, open **Settings > Visibility > Playlist > Playlist record and instrument buttons**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist record and instrument buttons**, open **Settings > Visibility > Playlist > Playlist record and instrument buttons**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip pitch and timing history (Playlist)
 Keywords: visibility: clip pitch and timing history (playlist) reference controls options settings
-To show or hide **Clip pitch and timing history**, open **Settings > Visibility > Playlist > Clip pitch and timing history**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip pitch and timing history**, open **Settings > Visibility > Playlist > Clip pitch and timing history**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Merge pattern and automation clips (Playlist)
 Keywords: visibility: merge pattern and automation clips (playlist) reference controls options settings
-To show or hide **Merge pattern and automation clips**, open **Settings > Visibility > Playlist > Merge pattern and automation clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Merge pattern and automation clips**, open **Settings > Visibility > Playlist > Merge pattern and automation clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Transpose selected clips menu (Playlist)
 Keywords: visibility: transpose selected clips menu (playlist) reference controls options settings
-To show or hide **Transpose selected clips menu**, open **Settings > Visibility > Playlist > Transpose selected clips menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Transpose selected clips menu**, open **Settings > Visibility > Playlist > Transpose selected clips menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI clip fades and gain (Playlist)
 Keywords: visibility: midi clip fades and gain (playlist) reference controls options settings
-To show or hide **MIDI clip fades and gain**, open **Settings > Visibility > Playlist > MIDI clip fades and gain**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MIDI clip fades and gain**, open **Settings > Visibility > Playlist > MIDI clip fades and gain**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip position lock (Playlist)
 Keywords: visibility: clip position lock (playlist) reference controls options settings
-To show or hide **Clip position lock**, open **Settings > Visibility > Playlist > Clip position lock**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip position lock**, open **Settings > Visibility > Playlist > Clip position lock**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Linked clip pitch (Playlist)
 Keywords: visibility: linked clip pitch (playlist) reference controls options settings
-To show or hide **Linked clip pitch**, open **Settings > Visibility > Playlist > Linked clip pitch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Linked clip pitch**, open **Settings > Visibility > Playlist > Linked clip pitch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist track lock buttons (Playlist)
 Keywords: visibility: playlist track lock buttons (playlist) reference controls options settings
-To show or hide **Playlist track lock buttons**, open **Settings > Visibility > Playlist > Playlist track lock buttons**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist track lock buttons**, open **Settings > Visibility > Playlist > Playlist track lock buttons**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Bounce Master mix to Playlist (Playlist)
 Keywords: visibility: bounce master mix to playlist (playlist) reference controls options settings
-To show or hide **Bounce Master mix to Playlist**, open **Settings > Visibility > Playlist > Bounce Master mix to Playlist**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Bounce Master mix to Playlist**, open **Settings > Visibility > Playlist > Bounce Master mix to Playlist**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Audio clip gain readout (Playlist)
 Keywords: visibility: audio clip gain readout (playlist) reference controls options settings
-To show or hide **Audio clip gain readout**, open **Settings > Visibility > Playlist > Audio clip gain readout**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Audio clip gain readout**, open **Settings > Visibility > Playlist > Audio clip gain readout**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Right-click gain and point menus (Playlist)
 Keywords: visibility: right-click gain and point menus (playlist) reference controls options settings
-To show or hide **Right-click gain and point menus**, open **Settings > Visibility > Playlist > Right-click gain and point menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Right-click gain and point menus**, open **Settings > Visibility > Playlist > Right-click gain and point menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Drag audio clip routing to Mixer (Playlist)
 Keywords: visibility: drag audio clip routing to mixer (playlist) reference controls options settings
-To show or hide **Drag audio clip routing to Mixer**, open **Settings > Visibility > Playlist > Drag audio clip routing to Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Drag audio clip routing to Mixer**, open **Settings > Visibility > Playlist > Drag audio clip routing to Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Preview audio timing in Playlist playback (Playlist)
 Keywords: visibility: preview audio timing in playlist playback (playlist) reference controls options settings
-To show or hide **Preview audio timing in Playlist playback**, open **Settings > Visibility > Playlist > Preview audio timing in Playlist playback**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Preview audio timing in Playlist playback**, open **Settings > Visibility > Playlist > Preview audio timing in Playlist playback**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arrangement mini-map (Playlist)
 Keywords: visibility: arrangement mini-map (playlist) reference controls options settings
-To show or hide **Arrangement mini-map**, open **Settings > Visibility > Playlist > Arrangement mini-map**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arrangement mini-map**, open **Settings > Visibility > Playlist > Arrangement mini-map**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Detailed grid settings (Playlist)
@@ -5292,7 +6073,7 @@ Use **Settings > Visibility > Playlist > Detailed grid settings** to hide or res
 
 ### Visibility: Grid and swing presets (Playlist)
 Keywords: visibility: grid and swing presets (playlist) reference controls options settings
-To show or hide **Grid and swing presets**, open **Settings > Visibility > Playlist > Grid and swing presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Grid and swing presets**, open **Settings > Visibility > Playlist > Grid and swing presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist regions (Playlist)
@@ -5306,65 +6087,65 @@ The project filename appears beside the Playlist tools when there is enough room
 
 ### Visibility: Playlist grid line controls (Playlist)
 Keywords: visibility: playlist grid line controls (playlist) reference controls options settings
-To show or hide **Playlist grid line controls**, open **Settings > Visibility > Playlist > Playlist grid line controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist grid line controls**, open **Settings > Visibility > Playlist > Playlist grid line controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stopped song position line (Playlist)
 Keywords: visibility: stopped song position line (playlist) reference controls options settings
-To show or hide **Stopped song position line**, open **Settings > Visibility > Playlist > Stopped song position line**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stopped song position line**, open **Settings > Visibility > Playlist > Stopped song position line**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Metronome routing shortcut (Playlist)
 Keywords: visibility: metronome routing shortcut (playlist) reference controls options settings
-To show or hide **Metronome routing shortcut**, open **Settings > Visibility > Playlist > Metronome routing shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Metronome routing shortcut**, open **Settings > Visibility > Playlist > Metronome routing shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist playhead actions in Controls (Playlist)
 Keywords: visibility: playlist playhead actions in controls (playlist) reference controls options settings
-To show or hide **Playlist playhead actions in Controls**, open **Settings > Visibility > Playlist > Playlist playhead actions in Controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist playhead actions in Controls**, open **Settings > Visibility > Playlist > Playlist playhead actions in Controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Snap trimmed edges to the grid (Playlist)
 Keywords: visibility: snap trimmed edges to the grid (playlist) reference controls options settings
-To show or hide **Snap trimmed edges to the grid**, open **Settings > Visibility > Playlist > Snap trimmed edges to the grid**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Snap trimmed edges to the grid**, open **Settings > Visibility > Playlist > Snap trimmed edges to the grid**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Slice right-click removes the shorter side (Playlist)
 Keywords: visibility: slice right-click removes the shorter side (playlist) reference controls options settings
-To show or hide **Slice right-click removes the shorter side**, open **Settings > Visibility > Playlist > Slice right-click removes the shorter side**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Slice right-click removes the shorter side**, open **Settings > Visibility > Playlist > Slice right-click removes the shorter side**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip snap animation (Playlist)
 Keywords: visibility: clip snap animation (playlist) reference controls options settings
-To show or hide **Clip snap animation**, open **Settings > Visibility > Playlist > Clip snap animation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip snap animation**, open **Settings > Visibility > Playlist > Clip snap animation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Follow new clips at the timeline end (Playlist)
 Keywords: visibility: follow new clips at the timeline end (playlist) reference controls options settings
-To show or hide **Follow new clips at the timeline end**, open **Settings > Visibility > Playlist > Follow new clips at the timeline end**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Follow new clips at the timeline end**, open **Settings > Visibility > Playlist > Follow new clips at the timeline end**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist scrollbar style (Playlist)
 Keywords: visibility: playlist scrollbar style (playlist) reference controls options settings
-To show or hide **Playlist scrollbar style**, open **Settings > Visibility > Playlist > Playlist scrollbar style**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist scrollbar style**, open **Settings > Visibility > Playlist > Playlist scrollbar style**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Bounce audio menu (Playlist)
 Keywords: visibility: bounce audio menu (playlist) reference controls options settings
-To show or hide **Bounce audio menu**, open **Settings > Visibility > Playlist > Bounce audio menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Bounce audio menu**, open **Settings > Visibility > Playlist > Bounce audio menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Bounce routing preference (Playlist)
 Keywords: visibility: bounce routing preference (playlist) reference controls options settings
-To show or hide **Bounce routing preference**, open **Settings > Visibility > Playlist > Bounce routing preference**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Bounce routing preference**, open **Settings > Visibility > Playlist > Bounce routing preference**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist and Mixer link settings (Playlist)
 Keywords: visibility: playlist and mixer link settings (playlist) reference controls options settings
-To show or hide **Playlist and Mixer link settings**, open **Settings > Visibility > Playlist > Playlist and Mixer link settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist and Mixer link settings**, open **Settings > Visibility > Playlist > Playlist and Mixer link settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
-The default visibility is **on**. Open **Settings > Visibility > Playlist > Playlist and Mixer link settings** to show or hide the controls in **Settings > General > Playlist and Mixer linking**. Hiding them preserves the choices for your profile.
+Open **Settings > Visibility > Playlist > Playlist and Mixer link settings** to show or hide the controls in **Settings > General > Playlist and Mixer linking**. Hiding them preserves the choices for your profile.
 With the Mixer attached, ordinary Playlist tracks pair with same-numbered inserts. Existing explicit audio and instrument links take priority. Four options start on.
 - **Link track names while attached** updates the paired name from either editor.
 - **Route dropped samples to the attached insert** sends timeline drops from the Browser or File Explorer to the destination lane's insert. An explicitly assigned audio track keeps its assigned output.
@@ -5374,466 +6155,466 @@ With the Mixer detached, unassigned tracks keep independent names and timeline d
 
 ### Visibility: Fit dropped samples preference (Playlist)
 Keywords: visibility: fit dropped samples preference (playlist) reference controls options settings
-To show or hide **Fit dropped samples preference**, open **Settings > Visibility > Playlist > Fit dropped samples preference**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Fit dropped samples preference**, open **Settings > Visibility > Playlist > Fit dropped samples preference**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Audio clip waveforms (Playlist)
 Keywords: visibility: audio clip waveforms (playlist) reference controls options settings
-To show or hide **Audio clip waveforms**, open **Settings > Visibility > Playlist > Audio clip waveforms**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Audio clip waveforms**, open **Settings > Visibility > Playlist > Audio clip waveforms**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist waveform colors (Playlist)
 Keywords: visibility: playlist waveform colors (playlist) reference controls options settings
-To show or hide **Playlist waveform colors**, open **Settings > Visibility > Playlist > Playlist waveform colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist waveform colors**, open **Settings > Visibility > Playlist > Playlist waveform colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Slice audio at transients (Playlist)
 Keywords: visibility: slice audio at transients (playlist) reference controls options settings
-To show or hide **Slice audio at transients**, open **Settings > Visibility > Playlist > Slice audio at transients**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Slice audio at transients**, open **Settings > Visibility > Playlist > Slice audio at transients**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Move slices to separate tracks (Playlist)
 Keywords: visibility: move slices to separate tracks (playlist) reference controls options settings
-To show or hide **Move slices to separate tracks**, open **Settings > Visibility > Playlist > Move slices to separate tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Move slices to separate tracks**, open **Settings > Visibility > Playlist > Move slices to separate tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Enlarge lanes while recording (Playlist)
 Keywords: visibility: enlarge lanes while recording (playlist) reference controls options settings
-To show or hide **Enlarge lanes while recording**, open **Settings > Visibility > Playlist > Enlarge lanes while recording**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Enlarge lanes while recording**, open **Settings > Visibility > Playlist > Enlarge lanes while recording**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Toolbar layout editing (Playlist)
 Keywords: visibility: toolbar layout editing (playlist) reference controls options settings
-To show or hide **Toolbar layout editing**, open **Settings > Visibility > Playlist > Toolbar layout editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Toolbar layout editing**, open **Settings > Visibility > Playlist > Toolbar layout editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stretch button (Playlist)
 Keywords: visibility: stretch button (playlist) reference controls options settings
-To show or hide **Stretch button**, open **Settings > Visibility > Playlist > Stretch button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stretch button**, open **Settings > Visibility > Playlist > Stretch button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Arranger (Playlist)
 Keywords: visibility: ml arranger (playlist) reference controls options settings
-To show or hide **ML Arranger**, open **Settings > Visibility > Playlist > ML Arranger**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Arranger**, open **Settings > Visibility > Playlist > ML Arranger**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger bands and section editing (Playlist)
 Keywords: visibility: arranger bands and section editing (playlist) reference controls options settings
-To show or hide **Arranger bands and section editing**, open **Settings > Visibility > Playlist > Arranger bands and section editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger bands and section editing**, open **Settings > Visibility > Playlist > Arranger bands and section editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Add Arranger parts directly from clips (Playlist)
 Keywords: visibility: add arranger parts directly from clips (playlist) reference controls options settings
-To show or hide **Add Arranger parts directly from clips**, open **Settings > Visibility > Playlist > Add Arranger parts directly from clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Add Arranger parts directly from clips**, open **Settings > Visibility > Playlist > Add Arranger parts directly from clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger Styles browser and MIDI import (Playlist)
 Keywords: visibility: arranger styles browser and midi import (playlist) reference controls options settings
-To show or hide **Arranger Styles browser and MIDI import**, open **Settings > Visibility > Playlist > Arranger Styles browser and MIDI import**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger Styles browser and MIDI import**, open **Settings > Visibility > Playlist > Arranger Styles browser and MIDI import**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger multi-bar note editor (Playlist)
 Keywords: visibility: arranger multi-bar note editor (playlist) reference controls options settings
-To show or hide **Arranger multi-bar note editor**, open **Settings > Visibility > Playlist > Arranger multi-bar note editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger multi-bar note editor**, open **Settings > Visibility > Playlist > Arranger multi-bar note editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger performance tools (Playlist)
 Keywords: visibility: arranger performance tools (playlist) reference controls options settings
-To show or hide **Arranger performance tools**, open **Settings > Visibility > Playlist > Arranger performance tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger performance tools**, open **Settings > Visibility > Playlist > Arranger performance tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger clip tools and reset (Playlist)
 Keywords: visibility: arranger clip tools and reset (playlist) reference controls options settings
-To show or hide **Arranger clip tools and reset**, open **Settings > Visibility > Playlist > Arranger clip tools and reset**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger clip tools and reset**, open **Settings > Visibility > Playlist > Arranger clip tools and reset**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger Playlist playback switch (Playlist)
 Keywords: visibility: arranger playlist playback switch (playlist) reference controls options settings
-To show or hide **Arranger Playlist playback switch**, open **Settings > Visibility > Playlist > Arranger Playlist playback switch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger Playlist playback switch**, open **Settings > Visibility > Playlist > Arranger Playlist playback switch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger drum parts (Playlist)
 Keywords: visibility: arranger drum parts (playlist) reference controls options settings
-To show or hide **Arranger drum parts**, open **Settings > Visibility > Playlist > Arranger drum parts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger drum parts**, open **Settings > Visibility > Playlist > Arranger drum parts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger player volume and routing (Playlist)
 Keywords: visibility: arranger player volume and routing (playlist) reference controls options settings
-To show or hide **Arranger player volume and routing**, open **Settings > Visibility > Playlist > Arranger player volume and routing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger player volume and routing**, open **Settings > Visibility > Playlist > Arranger player volume and routing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger harmony source (Playlist)
 Keywords: visibility: arranger harmony source (playlist) reference controls options settings
-To show or hide **Arranger harmony source**, open **Settings > Visibility > Playlist > Arranger harmony source**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger harmony source**, open **Settings > Visibility > Playlist > Arranger harmony source**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger shared chord chart (Playlist)
 Keywords: visibility: arranger shared chord chart (playlist) reference controls options settings
-To show or hide **Arranger shared chord chart**, open **Settings > Visibility > Playlist > Arranger shared chord chart**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger shared chord chart**, open **Settings > Visibility > Playlist > Arranger shared chord chart**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Versilian strings library (Playlist)
 Keywords: visibility: versilian strings library (playlist) reference controls options settings
-To show or hide **Versilian strings library**, open **Settings > Visibility > Playlist > Versilian strings library**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Versilian strings library**, open **Settings > Visibility > Playlist > Versilian strings library**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arrangement lane in ML Arranger (Playlist)
 Keywords: visibility: arrangement lane in ml arranger (playlist) reference controls options settings
-To show or hide **Arrangement lane in ML Arranger**, open **Settings > Visibility > Playlist > Arrangement lane in ML Arranger**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arrangement lane in ML Arranger**, open **Settings > Visibility > Playlist > Arrangement lane in ML Arranger**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Arranger Song Overview (Playlist)
 Keywords: visibility: arranger song overview (playlist) reference controls options settings
-To show or hide **Arranger Song Overview**, open **Settings > Visibility > Playlist > Arranger Song Overview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Arranger Song Overview**, open **Settings > Visibility > Playlist > Arranger Song Overview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Comping button (Playlist)
 Keywords: visibility: comping button (playlist) reference controls options settings
-To show or hide **Comping button**, open **Settings > Visibility > Playlist > Comping button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Comping button**, open **Settings > Visibility > Playlist > Comping button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip picker preview buttons (Playlist)
 Keywords: visibility: clip picker preview buttons (playlist) reference controls options settings
-To show or hide **Clip picker preview buttons**, open **Settings > Visibility > Playlist > Clip picker preview buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip picker preview buttons**, open **Settings > Visibility > Playlist > Clip picker preview buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip Picker preview loop switch (Playlist)
 Keywords: visibility: clip picker preview loop switch (playlist) reference controls options settings
-To show or hide **Clip Picker preview loop switch**, open **Settings > Visibility > Playlist > Clip Picker preview loop switch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip Picker preview loop switch**, open **Settings > Visibility > Playlist > Clip Picker preview loop switch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip Picker resize handle (Playlist)
 Keywords: visibility: clip picker resize handle (playlist) reference controls options settings
-To show or hide **Clip Picker resize handle**, open **Settings > Visibility > Playlist > Clip Picker resize handle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip Picker resize handle**, open **Settings > Visibility > Playlist > Clip Picker resize handle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Group audio slices in Clip Picker (Playlist)
 Keywords: visibility: group audio slices in clip picker (playlist) reference controls options settings
-To show or hide **Group audio slices in Clip Picker**, open **Settings > Visibility > Playlist > Group audio slices in Clip Picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Group audio slices in Clip Picker**, open **Settings > Visibility > Playlist > Group audio slices in Clip Picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip picker usage filters (Playlist)
 Keywords: visibility: clip picker usage filters (playlist) reference controls options settings
-To show or hide **Clip picker usage filters**, open **Settings > Visibility > Playlist > Clip picker usage filters**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip picker usage filters**, open **Settings > Visibility > Playlist > Clip picker usage filters**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip picker color strips (Playlist)
 Keywords: visibility: clip picker color strips (playlist) reference controls options settings
-To show or hide **Clip picker color strips**, open **Settings > Visibility > Playlist > Clip picker color strips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip picker color strips**, open **Settings > Visibility > Playlist > Clip picker color strips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clips picker button (Playlist)
 Keywords: visibility: clips picker button (playlist) reference controls options settings
-To show or hide **Clips picker button**, open **Settings > Visibility > Playlist > Clips picker button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clips picker button**, open **Settings > Visibility > Playlist > Clips picker button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Solo selected tracks button (Playlist)
 Keywords: visibility: solo selected tracks button (playlist) reference controls options settings
-To show or hide **Solo selected tracks button**, open **Settings > Visibility > Playlist > Solo selected tracks button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Solo selected tracks button**, open **Settings > Visibility > Playlist > Solo selected tracks button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Add instrument button (Playlist)
 Keywords: visibility: add instrument button (playlist) reference controls options settings
-To show or hide **Add instrument button**, open **Settings > Visibility > Playlist > Add instrument button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Add instrument button**, open **Settings > Visibility > Playlist > Add instrument button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip color picker and custom swatches (Playlist)
 Keywords: visibility: clip color picker and custom swatches (playlist) reference controls options settings
-To show or hide **Clip color picker and custom swatches**, open **Settings > Visibility > Playlist > Clip color picker and custom swatches**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip color picker and custom swatches**, open **Settings > Visibility > Playlist > Clip color picker and custom swatches**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Add instrument in the track menu (Playlist)
 Keywords: visibility: add instrument in the track menu (playlist) reference controls options settings
-To show or hide **Add instrument in the track menu**, open **Settings > Visibility > Playlist > Add instrument in the track menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Add instrument in the track menu**, open **Settings > Visibility > Playlist > Add instrument in the track menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Playlist instrument clone and delete menu (Playlist)
 Keywords: visibility: playlist instrument clone and delete menu (playlist) reference controls options settings
-To show or hide **Playlist instrument clone and delete menu**, open **Settings > Visibility > Playlist > Playlist instrument clone and delete menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Playlist instrument clone and delete menu**, open **Settings > Visibility > Playlist > Playlist instrument clone and delete menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Custom track header color command (Playlist)
 Keywords: visibility: custom track header color command (playlist) reference controls options settings
-To show or hide **Custom track header color command**, open **Settings > Visibility > Playlist > Custom track header color command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Custom track header color command**, open **Settings > Visibility > Playlist > Custom track header color command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vocal Align command (Playlist)
 Keywords: visibility: vocal align command (playlist) reference controls options settings
-To show or hide **Vocal Align command**, open **Settings > Visibility > Playlist > Vocal Align command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vocal Align command**, open **Settings > Visibility > Playlist > Vocal Align command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Adjust clip gain in time selection (Playlist)
 Keywords: visibility: adjust clip gain in time selection (playlist) reference controls options settings
-To show or hide **Adjust clip gain in time selection**, open **Settings > Visibility > Playlist > Adjust clip gain in time selection**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Adjust clip gain in time selection**, open **Settings > Visibility > Playlist > Adjust clip gain in time selection**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Compound clip creation and brush (Playlist)
 Keywords: visibility: compound clip creation and brush (playlist) reference controls options settings
-To show or hide **Compound clip creation and brush**, open **Settings > Visibility > Playlist > Compound clip creation and brush**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Compound clip creation and brush**, open **Settings > Visibility > Playlist > Compound clip creation and brush**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mix Prep (Playlist)
 Keywords: visibility: mix prep (playlist) reference controls options settings
-To show or hide **Mix Prep**, open **Settings > Visibility > Playlist > Mix Prep**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mix Prep**, open **Settings > Visibility > Playlist > Mix Prep**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mix Prep routing options (Playlist)
 Keywords: visibility: mix prep routing options (playlist) reference controls options settings
-To show or hide **Mix Prep routing options**, open **Settings > Visibility > Playlist > Mix Prep routing options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mix Prep routing options**, open **Settings > Visibility > Playlist > Mix Prep routing options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stem separation clip command (Playlist)
 Keywords: visibility: stem separation clip command (playlist) reference controls options settings
-To show or hide **Stem separation clip command**, open **Settings > Visibility > Playlist > Stem separation clip command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stem separation clip command**, open **Settings > Visibility > Playlist > Stem separation clip command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Drum separation (Playlist)
 Keywords: visibility: drum separation (playlist) reference controls options settings
-To show or hide **Drum separation**, open **Settings > Visibility > Playlist > Drum separation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Drum separation**, open **Settings > Visibility > Playlist > Drum separation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Extract MIDI clip command (Playlist)
 Keywords: visibility: extract midi clip command (playlist) reference controls options settings
-To show or hide **Extract MIDI clip command**, open **Settings > Visibility > Playlist > Extract MIDI clip command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Extract MIDI clip command**, open **Settings > Visibility > Playlist > Extract MIDI clip command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Send source to ML Chop (Playlist)
 Keywords: visibility: send source to ml chop (playlist) reference controls options settings
-To show or hide **Send source to ML Chop**, open **Settings > Visibility > Playlist > Send source to ML Chop**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Send source to ML Chop**, open **Settings > Visibility > Playlist > Send source to ML Chop**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vocal Align review markers (Playlist)
 Keywords: visibility: vocal align review markers (playlist) reference controls options settings
-To show or hide **Vocal Align review markers**, open **Settings > Visibility > Playlist > Vocal Align review markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vocal Align review markers**, open **Settings > Visibility > Playlist > Vocal Align review markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tune to Reference (Playlist)
 Keywords: visibility: tune to reference (playlist) reference controls options settings
-To show or hide **Tune to Reference**, open **Settings > Visibility > Playlist > Tune to Reference**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tune to Reference**, open **Settings > Visibility > Playlist > Tune to Reference**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Auto Vocal clip command (Playlist)
 Keywords: visibility: auto vocal clip command (playlist) reference controls options settings
-To show or hide **Auto Vocal clip command**, open **Settings > Visibility > Playlist > Auto Vocal clip command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Auto Vocal clip command**, open **Settings > Visibility > Playlist > Auto Vocal clip command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Open pattern at double-click position (Piano Roll)
 Keywords: visibility: open pattern at double-click position (piano roll) reference controls options settings
-To show or hide **Open pattern at double-click position**, open **Settings > Visibility > Piano Roll > Open pattern at double-click position**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Open pattern at double-click position**, open **Settings > Visibility > Piano Roll > Open pattern at double-click position**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Open selected Playlist clips from the Piano Roll button (Piano Roll)
 Keywords: visibility: open selected playlist clips from the piano roll button (piano roll) reference controls options settings
-To show or hide **Open selected Playlist clips from the Piano Roll button**, open **Settings > Visibility > Piano Roll > Open selected Playlist clips from the Piano Roll button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Open selected Playlist clips from the Piano Roll button**, open **Settings > Visibility > Piano Roll > Open selected Playlist clips from the Piano Roll button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Event panel ramps and note-property tilt gestures (Piano Roll)
 Keywords: visibility: event panel ramps and note-property tilt gestures (piano roll) reference controls options settings
-To show or hide **Event panel ramps and note-property tilt gestures**, open **Settings > Visibility > Piano Roll > Event panel ramps and note-property tilt gestures**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Event panel ramps and note-property tilt gestures**, open **Settings > Visibility > Piano Roll > Event panel ramps and note-property tilt gestures**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Keyboard width menu (Piano Roll)
 Keywords: visibility: keyboard width menu (piano roll) reference controls options settings
-To show or hide **Keyboard width menu**, open **Settings > Visibility > Piano Roll > Keyboard width menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Keyboard width menu**, open **Settings > Visibility > Piano Roll > Keyboard width menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vertical zoom control (Piano Roll)
 Keywords: visibility: vertical zoom control (piano roll) reference controls options settings
-To show or hide **Vertical zoom control**, open **Settings > Visibility > Piano Roll > Vertical zoom control**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vertical zoom control**, open **Settings > Visibility > Piano Roll > Vertical zoom control**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Zoom shortcut setting (Piano Roll)
 Keywords: visibility: zoom shortcut setting (piano roll) reference controls options settings
-To show or hide **Zoom shortcut setting**, open **Settings > Visibility > Piano Roll > Zoom shortcut setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Zoom shortcut setting**, open **Settings > Visibility > Piano Roll > Zoom shortcut setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Note mini-map (Piano Roll)
 Keywords: visibility: note mini-map (piano roll) reference controls options settings
-To show or hide **Note mini-map**, open **Settings > Visibility > Piano Roll > Note mini-map**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Note mini-map**, open **Settings > Visibility > Piano Roll > Note mini-map**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mini preview height choices (Piano Roll)
 Keywords: visibility: mini preview height choices (piano roll) reference controls options settings
-To show or hide **Mini preview height choices**, open **Settings > Visibility > Piano Roll > Mini preview height choices**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mini preview height choices**, open **Settings > Visibility > Piano Roll > Mini preview height choices**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Match note colors in Piano Roll controls (Piano Roll)
 Keywords: visibility: match note colors in piano roll controls (piano roll) reference controls options settings
-To show or hide **Match note colors in Piano Roll controls**, open **Settings > Visibility > Piano Roll > Match note colors in Piano Roll controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Match note colors in Piano Roll controls**, open **Settings > Visibility > Piano Roll > Match note colors in Piano Roll controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Note group gradient settings (Piano Roll)
 Keywords: visibility: note group gradient settings (piano roll) reference controls options settings
-To show or hide **Note group gradient settings**, open **Settings > Visibility > Piano Roll > Note group gradient settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Note group gradient settings**, open **Settings > Visibility > Piano Roll > Note group gradient settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Show same-instrument notes as solid in Group Piano Roll (Piano Roll)
 Keywords: visibility: show same-instrument notes as solid in group piano roll (piano roll) reference controls options settings
-To show or hide **Show same-instrument notes as solid in Group Piano Roll**, open **Settings > Visibility > Piano Roll > Show same-instrument notes as solid in Group Piano Roll**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Show same-instrument notes as solid in Group Piano Roll**, open **Settings > Visibility > Piano Roll > Show same-instrument notes as solid in Group Piano Roll**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Shared Piano Roll part colors and note names (Piano Roll)
 Keywords: visibility: shared piano roll part colors and note names (piano roll) reference controls options settings
-To show or hide **Shared Piano Roll part colors and note names**, open **Settings > Visibility > Piano Roll > Shared Piano Roll part colors and note names**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Shared Piano Roll part colors and note names**, open **Settings > Visibility > Piano Roll > Shared Piano Roll part colors and note names**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI warp markers (Piano Roll)
 Keywords: visibility: midi warp markers (piano roll) reference controls options settings
-To show or hide **MIDI warp markers**, open **Settings > Visibility > Piano Roll > MIDI warp markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MIDI warp markers**, open **Settings > Visibility > Piano Roll > MIDI warp markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Pitch labels inside notes (ML Clean) (Piano Roll)
 Keywords: ML Clean Piano Roll note labels pitch G4 F4 B4
-To show or hide **Pitch labels inside notes (ML Clean)**, open **Settings > Visibility > Piano Roll > Pitch labels inside notes (ML Clean)**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Pitch labels inside notes (ML Clean)**, open **Settings > Visibility > Piano Roll > Pitch labels inside notes (ML Clean)**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
-Open **Settings > Visibility > Piano Roll > Pitch labels inside notes (ML Clean)** to show or hide pitch names inside notes. The default visibility is **off**. Each profile remembers its choice.
+Open **Settings > Visibility > Piano Roll > Pitch labels inside notes (ML Clean)** to show or hide pitch names inside notes.
 
 ### Visibility: Ghost notes from other channels (Piano Roll)
 Keywords: visibility: ghost notes from other channels (piano roll) reference controls options settings
-To show or hide **Ghost notes from other channels**, open **Settings > Visibility > Piano Roll > Ghost notes from other channels**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Ghost notes from other channels**, open **Settings > Visibility > Piano Roll > Ghost notes from other channels**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Double right-click jumps to a ghost note’s channel (Piano Roll)
 Keywords: visibility: double right-click jumps to a ghost note’s channel (piano roll) reference controls options settings
-To show or hide **Double right-click jumps to a ghost note’s channel**, open **Settings > Visibility > Piano Roll > Double right-click jumps to a ghost note’s channel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Double right-click jumps to a ghost note’s channel**, open **Settings > Visibility > Piano Roll > Double right-click jumps to a ghost note’s channel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Resize notes from left edge (Piano Roll)
 Keywords: visibility: resize notes from left edge (piano roll) reference controls options settings
-To show or hide **Resize notes from left edge**, open **Settings > Visibility > Piano Roll > Resize notes from left edge**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Resize notes from left edge**, open **Settings > Visibility > Piano Roll > Resize notes from left edge**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Slice right-click removes the shorter side (Piano Roll)
 Keywords: visibility: slice right-click removes the shorter side (piano roll) reference controls options settings
-To show or hide **Slice right-click removes the shorter side**, open **Settings > Visibility > Piano Roll > Slice right-click removes the shorter side**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Slice right-click removes the shorter side**, open **Settings > Visibility > Piano Roll > Slice right-click removes the shorter side**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Toolbar layout editing (Piano Roll)
 Keywords: visibility: toolbar layout editing (piano roll) reference controls options settings
-To show or hide **Toolbar layout editing**, open **Settings > Visibility > Piano Roll > Toolbar layout editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Toolbar layout editing**, open **Settings > Visibility > Piano Roll > Toolbar layout editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tools menu shortcut (Piano Roll)
 Keywords: visibility: tools menu shortcut (piano roll) reference controls options settings
-To show or hide **Tools menu shortcut**, open **Settings > Visibility > Piano Roll > Tools menu shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tools menu shortcut**, open **Settings > Visibility > Piano Roll > Tools menu shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Pitch Draw button (Piano Roll)
 Keywords: visibility: pitch draw button (piano roll) reference controls options settings
-To show or hide **Pitch Draw button**, open **Settings > Visibility > Piano Roll > Pitch Draw button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Pitch Draw button**, open **Settings > Visibility > Piano Roll > Pitch Draw button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI CC lanes (Piano Roll)
 Keywords: visibility: midi cc lanes (piano roll) reference controls options settings
-To show or hide **MIDI CC lanes**, open **Settings > Visibility > Piano Roll > MIDI CC lanes**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MIDI CC lanes**, open **Settings > Visibility > Piano Roll > MIDI CC lanes**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stacked MIDI CC lanes (Piano Roll)
 Keywords: visibility: stacked midi cc lanes (piano roll) reference controls options settings
-To show or hide **Stacked MIDI CC lanes**, open **Settings > Visibility > Piano Roll > Stacked MIDI CC lanes**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stacked MIDI CC lanes**, open **Settings > Visibility > Piano Roll > Stacked MIDI CC lanes**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI pitch bend lane (Piano Roll)
 Keywords: visibility: midi pitch bend lane (piano roll) reference controls options settings
-To show or hide **MIDI pitch bend lane**, open **Settings > Visibility > Piano Roll > MIDI pitch bend lane**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MIDI pitch bend lane**, open **Settings > Visibility > Piano Roll > MIDI pitch bend lane**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Project key and scale controls (Piano Roll)
 Keywords: visibility: project key and scale controls (piano roll) reference controls options settings
-To show or hide **Project key and scale controls**, open **Settings > Visibility > Piano Roll > Project key and scale controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Project key and scale controls**, open **Settings > Visibility > Piano Roll > Project key and scale controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Alt-drag pitch curves (Piano Roll)
 Keywords: visibility: alt-drag pitch curves (piano roll) reference controls options settings
-To show or hide **Alt-drag pitch curves**, open **Settings > Visibility > Piano Roll > Alt-drag pitch curves**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Alt-drag pitch curves**, open **Settings > Visibility > Piano Roll > Alt-drag pitch curves**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Saved progression categories (Piano Roll)
 Keywords: visibility: saved progression categories (piano roll) reference controls options settings
-To show or hide **Saved progression categories**, open **Settings > Visibility > Piano Roll > Saved progression categories**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Saved progression categories**, open **Settings > Visibility > Piano Roll > Saved progression categories**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Pitch Points button (Piano Roll)
 Keywords: visibility: pitch points button (piano roll) reference controls options settings
-To show or hide **Pitch Points button**, open **Settings > Visibility > Piano Roll > Pitch Points button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Pitch Points button**, open **Settings > Visibility > Piano Roll > Pitch Points button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Note Properties dials (Piano Roll)
 Keywords: visibility: note properties dials (piano roll) reference controls options settings
-To show or hide **Note Properties dials**, open **Settings > Visibility > Piano Roll > Note Properties dials**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Note Properties dials**, open **Settings > Visibility > Piano Roll > Note Properties dials**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Chord Workspace shortcut (Piano Roll)
 Keywords: visibility: chord workspace shortcut (piano roll) reference controls options settings
-To show or hide **Chord Workspace shortcut**, open **Settings > Visibility > Piano Roll > Chord Workspace shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Chord Workspace shortcut**, open **Settings > Visibility > Piano Roll > Chord Workspace shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Type chords button (Piano Roll)
 Keywords: visibility: type chords button (piano roll) reference controls options settings
-To show or hide **Type chords button**, open **Settings > Visibility > Piano Roll > Type chords button**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Type chords button**, open **Settings > Visibility > Piano Roll > Type chords button**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Neo-soul / R&B chord presets (Piano Roll)
 Keywords: visibility: neo-soul / r&b chord presets (piano roll) reference controls options settings
-To show or hide **Neo-soul / R&B chord presets**, open **Settings > Visibility > Piano Roll > Neo-soul / R&B chord presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Neo-soul / R&B chord presets**, open **Settings > Visibility > Piano Roll > Neo-soul / R&B chord presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Undo button (Piano Roll)
 Keywords: visibility: undo button (piano roll) reference controls options settings
-To show or hide **Undo button**, open **Settings > Visibility > Piano Roll > Undo button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Undo button**, open **Settings > Visibility > Piano Roll > Undo button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Place Pattern to Playlist button (Piano Roll)
 Keywords: visibility: place pattern to playlist button (piano roll) reference controls options settings
-To show or hide **Place Pattern to Playlist button**, open **Settings > Visibility > Piano Roll > Place Pattern to Playlist button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Place Pattern to Playlist button**, open **Settings > Visibility > Piano Roll > Place Pattern to Playlist button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Pure Player option in MIDI import (Channel Rack)
 Keywords: visibility: ml pure player option in midi import (channel rack) reference controls options settings
-To show or hide **ML Pure Player option in MIDI import**, open **Settings > Visibility > Channel Rack > ML Pure Player option in MIDI import**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Pure Player option in MIDI import**, open **Settings > Visibility > Channel Rack > ML Pure Player option in MIDI import**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Replace instruments dropped on a Rack row (Channel Rack)
 Keywords: visibility: replace instruments dropped on a rack row (channel rack) reference controls options settings
-To show or hide **Replace instruments dropped on a Rack row**, open **Settings > Visibility > Channel Rack > Replace instruments dropped on a Rack row**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Replace instruments dropped on a Rack row**, open **Settings > Visibility > Channel Rack > Replace instruments dropped on a Rack row**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Step grid (Channel Rack)
 Keywords: visibility: step grid (channel rack) reference controls options settings
-To show or hide **Step grid**, open **Settings > Visibility > Channel Rack > Step grid**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Step grid**, open **Settings > Visibility > Channel Rack > Step grid**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Enabled step color settings (Channel Rack)
 Keywords: visibility: enabled step color settings (channel rack) reference controls options settings
-To show or hide **Enabled step color settings**, open **Settings > Visibility > Channel Rack > Enabled step color settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Enabled step color settings**, open **Settings > Visibility > Channel Rack > Enabled step color settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 Enabled steps keep the color family of their beat group in modern Channel Rack layouts. Open **Settings > Appearance > Channel Rack > Enabled step colors** to pick an **Even group** or **Odd group** color. **Reset colors** returns both groups to the current theme's default. Custom colors save per profile. **Settings > Visibility > Channel Rack > Enabled step color settings** hides the controls while preserving your choices.
 
 ### Visibility: ML Hardware Synth in Add menus (Channel Rack)
 Keywords: visibility: ml hardware synth in add menus (channel rack) reference controls options settings
-To show or hide **ML Hardware Synth in Add menus**, open **Settings > Visibility > Channel Rack > ML Hardware Synth in Add menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Hardware Synth in Add menus**, open **Settings > Visibility > Channel Rack > ML Hardware Synth in Add menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML MIDI Out in Add menus and Edit MIDI shortcuts (Channel Rack)
 Keywords: visibility: ml midi out in add menus and edit midi shortcuts (channel rack) reference controls options settings
-To show or hide **ML MIDI Out in Add menus and Edit MIDI shortcuts**, open **Settings > Visibility > Channel Rack > ML MIDI Out in Add menus and Edit MIDI shortcuts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML MIDI Out in Add menus and Edit MIDI shortcuts**, open **Settings > Visibility > Channel Rack > ML MIDI Out in Add menus and Edit MIDI shortcuts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML MIDI Out named CC maps (Channel Rack)
 Keywords: visibility: ml midi out named cc maps (channel rack) reference controls options settings
-To show or hide **ML MIDI Out named CC maps**, open **Settings > Visibility > Channel Rack > ML MIDI Out named CC maps**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML MIDI Out named CC maps**, open **Settings > Visibility > Channel Rack > ML MIDI Out named CC maps**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML MIDI Out tempo-synced LFO (Channel Rack)
 Keywords: visibility: ml midi out tempo-synced lfo (channel rack) reference controls options settings
-To show or hide **ML MIDI Out tempo-synced LFO**, open **Settings > Visibility > Channel Rack > ML MIDI Out tempo-synced LFO**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML MIDI Out tempo-synced LFO**, open **Settings > Visibility > Channel Rack > ML MIDI Out tempo-synced LFO**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer routing menu (Channel Rack)
 Keywords: visibility: mixer routing menu (channel rack) reference controls options settings
-To show or hide **Mixer routing menu**, open **Settings > Visibility > Channel Rack > Mixer routing menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer routing menu**, open **Settings > Visibility > Channel Rack > Mixer routing menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Apply channel name to linked tracks (Channel Rack)
@@ -5842,58 +6623,58 @@ To show or hide **Apply channel name to linked tracks**, open **Settings > Visib
 
 ### Visibility: Live MIDI note glow (Channel Rack)
 Keywords: visibility: live midi note glow (channel rack) reference controls options settings
-To show or hide **Live MIDI note glow**, open **Settings > Visibility > Channel Rack > Live MIDI note glow**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Live MIDI note glow**, open **Settings > Visibility > Channel Rack > Live MIDI note glow**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Pitch controls (Channel Rack)
 Keywords: visibility: pitch controls (channel rack) reference controls options settings
-To show or hide **Pitch controls**, open **Settings > Visibility > Channel Rack > Pitch controls**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Pitch controls**, open **Settings > Visibility > Channel Rack > Pitch controls**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 They are each channel's pitch knob, its **G** (follow the song's pitch) and the song's own pitch in the rack's title bar, in every look but Studio.
 
 ### Visibility: Loop mode button (Channel Rack)
 Keywords: visibility: loop mode button (channel rack) reference controls options settings
-To show or hide **Loop mode button**, open **Settings > Visibility > Channel Rack > Loop mode button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Loop mode button**, open **Settings > Visibility > Channel Rack > Loop mode button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Loop Starter (Channel Rack)
 Keywords: visibility: loop starter (channel rack) reference controls options settings
-To show or hide **Loop Starter**, open **Settings > Visibility > Channel Rack > Loop Starter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Loop Starter**, open **Settings > Visibility > Channel Rack > Loop Starter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Personal loop folders (Channel Rack)
 Keywords: visibility: personal loop folders (channel rack) reference controls options settings
-To show or hide **Personal loop folders**, open **Settings > Visibility > Channel Rack > Personal loop folders**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Personal loop folders**, open **Settings > Visibility > Channel Rack > Personal loop folders**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Add pattern button (Channel Rack)
 Keywords: visibility: add pattern button (channel rack) reference controls options settings
-To show or hide **Add pattern button**, open **Settings > Visibility > Channel Rack > Add pattern button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Add pattern button**, open **Settings > Visibility > Channel Rack > Add pattern button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Graph editor shortcut (Channel Rack)
 Keywords: visibility: graph editor shortcut (channel rack) reference controls options settings
-To show or hide **Graph editor shortcut**, open **Settings > Visibility > Channel Rack > Graph editor shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Graph editor shortcut**, open **Settings > Visibility > Channel Rack > Graph editor shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Detach button (Channel Rack)
 Keywords: visibility: detach button (channel rack) reference controls options settings
-To show or hide **Detach button**, open **Settings > Visibility > Channel Rack > Detach button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Detach button**, open **Settings > Visibility > Channel Rack > Detach button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel selection slot (Channel Rack)
 Keywords: visibility: channel selection slot (channel rack) reference controls options settings
-To show or hide **Channel selection slot**, open **Settings > Visibility > Channel Rack > Channel selection slot**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel selection slot**, open **Settings > Visibility > Channel Rack > Channel selection slot**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel selection outline (Channel Rack)
 Keywords: visibility: channel selection outline (channel rack) reference controls options settings
-To show or hide **Channel selection outline**, open **Settings > Visibility > Channel Rack > Channel selection outline**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel selection outline**, open **Settings > Visibility > Channel Rack > Channel selection outline**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plugin modulation sources (Plugin windows)
 Keywords: visibility: plugin modulation sources (plugin windows) reference controls options settings
-To show or hide **Plugin modulation sources**, open **Settings > Visibility > Plugin windows > Plugin modulation sources**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plugin modulation sources**, open **Settings > Visibility > Plugin windows > Plugin modulation sources**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Draw LFO button (Plugin windows)
@@ -5903,32 +6684,32 @@ This button converts a waveform into a cycle you can edit on the modulation grap
 
 ### Visibility: Drag modulation target depth (Plugin windows)
 Keywords: visibility: drag modulation target depth (plugin windows) reference controls options settings
-To show or hide **Drag modulation target depth**, open **Settings > Visibility > Plugin windows > Drag modulation target depth**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Drag modulation target depth**, open **Settings > Visibility > Plugin windows > Drag modulation target depth**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Ambient in plugin menus (Plugin windows)
 Keywords: visibility: ml ambient in plugin menus (plugin windows) reference controls options settings
-To show or hide **ML Ambient in plugin menus**, open **Settings > Visibility > Plugin windows > ML Ambient in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Ambient in plugin menus**, open **Settings > Visibility > Plugin windows > ML Ambient in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stock plugin meters and diagrams (Plugin windows)
 Keywords: visibility: stock plugin meters and diagrams (plugin windows) reference controls options settings
-To show or hide **Stock plugin meters and diagrams**, open **Settings > Visibility > Plugin windows > Stock plugin meters and diagrams**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stock plugin meters and diagrams**, open **Settings > Visibility > Plugin windows > Stock plugin meters and diagrams**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Rounded plugin window corners (Plugin windows)
 Keywords: visibility: rounded plugin window corners (plugin windows) reference controls options settings
-To show or hide **Rounded plugin window corners**, open **Settings > Visibility > Plugin windows > Rounded plugin window corners**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Rounded plugin window corners**, open **Settings > Visibility > Plugin windows > Rounded plugin window corners**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Effect bypass button (Plugin windows)
 Keywords: visibility: effect bypass button (plugin windows) reference controls options settings
-To show or hide **Effect bypass button**, open **Settings > Visibility > Plugin windows > Effect bypass button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Effect bypass button**, open **Settings > Visibility > Plugin windows > Effect bypass button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Resize ML Press and ML Limiter (Plugin windows)
 Keywords: visibility: resize ml press and ml limiter (plugin windows) reference controls options settings
-To show or hide **Resize ML Press and ML Limiter**, open **Settings > Visibility > Plugin windows > Resize ML Press and ML Limiter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Resize ML Press and ML Limiter**, open **Settings > Visibility > Plugin windows > Resize ML Press and ML Limiter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: MIDI From and To on plug-ins (Plugin windows)
@@ -5937,317 +6718,317 @@ Open **Settings > Visibility > Plugin windows > MIDI From and To on plug-ins** t
 
 ### Visibility: MIDI routing (Plugin windows)
 Keywords: visibility: midi routing (plugin windows) reference controls options settings
-To show or hide **MIDI routing**, open **Settings > Visibility > Plugin windows > MIDI routing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **MIDI routing**, open **Settings > Visibility > Plugin windows > MIDI routing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plug-in MIDI ports (Plugin windows)
 Keywords: visibility: plug-in midi ports (plugin windows) reference controls options settings
-To show or hide **Plug-in MIDI ports**, open **Settings > Visibility > Plugin windows > Plug-in MIDI ports**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plug-in MIDI ports**, open **Settings > Visibility > Plugin windows > Plug-in MIDI ports**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Detach button (Plugin windows)
 Keywords: visibility: detach button (plugin windows) reference controls options settings
-To show or hide **Detach button**, open **Settings > Visibility > Plugin windows > Detach button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Detach button**, open **Settings > Visibility > Plugin windows > Detach button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Instrument note effects (Plugin windows)
 Keywords: visibility: instrument note effects (plugin windows) reference controls options settings
-To show or hide **Instrument note effects**, open **Settings > Visibility > Plugin windows > Instrument note effects**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Instrument note effects**, open **Settings > Visibility > Plugin windows > Instrument note effects**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Step Gate and Shift controls (Plugin windows)
 Keywords: visibility: step gate and shift controls (plugin windows) reference controls options settings
-To show or hide **Step Gate and Shift controls**, open **Settings > Visibility > Plugin windows > Step Gate and Shift controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Step Gate and Shift controls**, open **Settings > Visibility > Plugin windows > Step Gate and Shift controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stretch Pro formant knob (Plugin windows)
 Keywords: visibility: stretch pro formant knob (plugin windows) reference controls options settings
-To show or hide **Stretch Pro formant knob**, open **Settings > Visibility > Plugin windows > Stretch Pro formant knob**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stretch Pro formant knob**, open **Settings > Visibility > Plugin windows > Stretch Pro formant knob**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sampler stretch pitch snap menu (Plugin windows)
 Keywords: visibility: sampler stretch pitch snap menu (plugin windows) reference controls options settings
-To show or hide **Sampler stretch pitch snap menu**, open **Settings > Visibility > Plugin windows > Sampler stretch pitch snap menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sampler stretch pitch snap menu**, open **Settings > Visibility > Plugin windows > Sampler stretch pitch snap menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sampler envelope beat divisions (Plugin windows)
 Keywords: visibility: sampler envelope beat divisions (plugin windows) reference controls options settings
-To show or hide **Sampler envelope beat divisions**, open **Settings > Visibility > Plugin windows > Sampler envelope beat divisions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sampler envelope beat divisions**, open **Settings > Visibility > Plugin windows > Sampler envelope beat divisions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sampler LFO beat divisions (Plugin windows)
 Keywords: visibility: sampler lfo beat divisions (plugin windows) reference controls options settings
-To show or hide **Sampler LFO beat divisions**, open **Settings > Visibility > Plugin windows > Sampler LFO beat divisions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sampler LFO beat divisions**, open **Settings > Visibility > Plugin windows > Sampler LFO beat divisions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Sampler Mixer track menu (Plugin windows)
 Keywords: visibility: sampler mixer track menu (plugin windows) reference controls options settings
-To show or hide **Sampler Mixer track menu**, open **Settings > Visibility > Plugin windows > Sampler Mixer track menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Sampler Mixer track menu**, open **Settings > Visibility > Plugin windows > Sampler Mixer track menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plugin category filters (Plugin Picker)
 Keywords: visibility: plugin category filters (plugin picker) reference controls options settings
-To show or hide **Plugin category filters**, open **Settings > Visibility > Plugin Picker > Plugin category filters**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plugin category filters**, open **Settings > Visibility > Plugin Picker > Plugin category filters**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Show editor windows to retry blank previews (Plugin Picker)
 Keywords: visibility: show editor windows to retry blank previews (plugin picker) reference controls options settings
-To show or hide **Show editor windows to retry blank previews**, open **Settings > Visibility > Plugin Picker > Show editor windows to retry blank previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Show editor windows to retry blank previews**, open **Settings > Visibility > Plugin Picker > Show editor windows to retry blank previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Effect Chain multi-selection and dragging (Plugin Picker)
 Keywords: visibility: effect chain multi-selection and dragging (plugin picker) reference controls options settings
-To show or hide **Effect Chain multi-selection and dragging**, open **Settings > Visibility > Plugin Picker > Effect Chain multi-selection and dragging**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Effect Chain multi-selection and dragging**, open **Settings > Visibility > Plugin Picker > Effect Chain multi-selection and dragging**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Copy and paste Mixer values (Mixer)
 Keywords: visibility: copy and paste mixer values (mixer) reference controls options settings
-To show or hide **Copy and paste Mixer values**, open **Settings > Visibility > Mixer > Copy and paste Mixer values**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Copy and paste Mixer values**, open **Settings > Visibility > Mixer > Copy and paste Mixer values**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Clip everything (Mixer)
 Keywords: visibility: clip everything (mixer) reference controls options settings
-To show or hide **Clip everything**, open **Settings > Visibility > Mixer > Clip everything**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Clip everything**, open **Settings > Visibility > Mixer > Clip everything**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Align related tracks (Mixer)
 Keywords: visibility: align related tracks (mixer) reference controls options settings
-To show or hide **Align related tracks**, open **Settings > Visibility > Mixer > Align related tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Align related tracks**, open **Settings > Visibility > Mixer > Align related tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Double-click channel names to rename (Mixer)
 Keywords: visibility: double-click channel names to rename (mixer) reference controls options settings
-To show or hide **Double-click channel names to rename**, open **Settings > Visibility > Mixer > Double-click channel names to rename**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Double-click channel names to rename**, open **Settings > Visibility > Mixer > Double-click channel names to rename**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Fine fader drags and Ctrl-drag on knobs (Mixer)
 Keywords: visibility: fine fader drags and ctrl-drag on knobs (mixer) reference controls options settings
-To show or hide **Fine fader drags and Ctrl-drag on knobs**, open **Settings > Visibility > Mixer > Fine fader drags and Ctrl-drag on knobs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Fine fader drags and Ctrl-drag on knobs**, open **Settings > Visibility > Mixer > Fine fader drags and Ctrl-drag on knobs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Solo selected tracks button (Mixer)
 Keywords: visibility: solo selected tracks button (mixer) reference controls options settings
-To show or hide **Solo selected tracks button**, open **Settings > Visibility > Mixer > Solo selected tracks button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Solo selected tracks button**, open **Settings > Visibility > Mixer > Solo selected tracks button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer effect clipboard commands (Mixer)
 Keywords: visibility: mixer effect clipboard commands (mixer) reference controls options settings
-To show or hide **Mixer effect clipboard commands**, open **Settings > Visibility > Mixer > Mixer effect clipboard commands**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer effect clipboard commands**, open **Settings > Visibility > Mixer > Mixer effect clipboard commands**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer track copy menu (Mixer)
 Keywords: visibility: mixer track copy menu (mixer) reference controls options settings
-To show or hide **Mixer track copy menu**, open **Settings > Visibility > Mixer > Mixer track copy menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer track copy menu**, open **Settings > Visibility > Mixer > Mixer track copy menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer state presets (Mixer)
 Keywords: visibility: mixer state presets (mixer) reference controls options settings
-To show or hide **Mixer state presets**, open **Settings > Visibility > Mixer > Mixer state presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer state presets**, open **Settings > Visibility > Mixer > Mixer state presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Analyze Mixer output in ARA (Mixer)
 Keywords: visibility: analyze mixer output in ara (mixer) reference controls options settings
-To show or hide **Analyze Mixer output in ARA**, open **Settings > Visibility > Mixer > Analyze Mixer output in ARA**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Analyze Mixer output in ARA**, open **Settings > Visibility > Mixer > Analyze Mixer output in ARA**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Replace source playback in Mixer ARA (Mixer)
 Keywords: visibility: replace source playback in mixer ara (mixer) reference controls options settings
-To show or hide **Replace source playback in Mixer ARA**, open **Settings > Visibility > Mixer > Replace source playback in Mixer ARA**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Replace source playback in Mixer ARA**, open **Settings > Visibility > Mixer > Replace source playback in Mixer ARA**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: SSL 360 Link in Channel Strip picker (Mixer)
 Keywords: visibility: ssl 360 link in channel strip picker (mixer) reference controls options settings
-To show or hide **SSL 360 Link in Channel Strip picker**, open **Settings > Visibility > Mixer > SSL 360 Link in Channel Strip picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **SSL 360 Link in Channel Strip picker**, open **Settings > Visibility > Mixer > SSL 360 Link in Channel Strip picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: SSL 360 Link section pages (Mixer)
 Keywords: visibility: ssl 360 link section pages (mixer) reference controls options settings
-To show or hide **SSL 360 Link section pages**, open **Settings > Visibility > Mixer > SSL 360 Link section pages**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **SSL 360 Link section pages**, open **Settings > Visibility > Mixer > SSL 360 Link section pages**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mapped controls in Channel Strip view (Mixer)
 Keywords: visibility: mapped controls in channel strip view (mixer) reference controls options settings
-To show or hide **Mapped controls in Channel Strip view**, open **Settings > Visibility > Mixer > Mapped controls in Channel Strip view**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mapped controls in Channel Strip view**, open **Settings > Visibility > Mixer > Mapped controls in Channel Strip view**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Custom plug-in pages in Channel Strip Mixer (Mixer)
 Keywords: visibility: custom plug-in pages in channel strip mixer (mixer) reference controls options settings
-To show or hide **Custom plug-in pages in Channel Strip Mixer**, open **Settings > Visibility > Mixer > Custom plug-in pages in Channel Strip Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Custom plug-in pages in Channel Strip Mixer**, open **Settings > Visibility > Mixer > Custom plug-in pages in Channel Strip Mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Audio Visualizer in Mixer effect menus (Mixer)
 Keywords: visibility: ml audio visualizer in mixer effect menus (mixer) reference controls options settings
-To show or hide **ML Audio Visualizer in Mixer effect menus**, open **Settings > Visibility > Mixer > ML Audio Visualizer in Mixer effect menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Audio Visualizer in Mixer effect menus**, open **Settings > Visibility > Mixer > ML Audio Visualizer in Mixer effect menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Visualizer video export in plugin windows and Mixer slots (Mixer)
 Keywords: visibility: visualizer video export in plugin windows and mixer slots (mixer) reference controls options settings
-To show or hide **Visualizer video export in plugin windows and Mixer slots**, open **Settings > Visibility > Mixer > Visualizer video export in plugin windows and Mixer slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Visualizer video export in plugin windows and Mixer slots**, open **Settings > Visibility > Mixer > Visualizer video export in plugin windows and Mixer slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Audio Visualizer workspace (Mixer)
 Keywords: visibility: ml audio visualizer workspace (mixer) reference controls options settings
-To show or hide **ML Audio Visualizer workspace**, open **Settings > Visibility > Mixer > ML Audio Visualizer workspace**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Audio Visualizer workspace**, open **Settings > Visibility > Mixer > ML Audio Visualizer workspace**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer recording pickup button (Mixer)
 Keywords: visibility: mixer recording pickup button (mixer) reference controls options settings
-To show or hide **Mixer recording pickup button**, open **Settings > Visibility > Mixer > Mixer recording pickup button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer recording pickup button**, open **Settings > Visibility > Mixer > Mixer recording pickup button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Input delay compensation (Mixer)
 Keywords: visibility: input delay compensation (mixer) reference controls options settings
-To show or hide **Input delay compensation**, open **Settings > Visibility > Mixer > Input delay compensation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Input delay compensation**, open **Settings > Visibility > Mixer > Input delay compensation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Full Mixer size selector (Mixer)
 Keywords: visibility: full mixer size selector (mixer) reference controls options settings
-To show or hide **Full Mixer size selector**, open **Settings > Visibility > Mixer > Full Mixer size selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Full Mixer size selector**, open **Settings > Visibility > Mixer > Full Mixer size selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer channel lock buttons (Mixer)
 Keywords: visibility: mixer channel lock buttons (mixer) reference controls options settings
-To show or hide **Mixer channel lock buttons**, open **Settings > Visibility > Mixer > Mixer channel lock buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer channel lock buttons**, open **Settings > Visibility > Mixer > Mixer channel lock buttons**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel Strip control size (Mixer)
 Keywords: visibility: channel strip control size (mixer) reference controls options settings
-To show or hide **Channel Strip control size**, open **Settings > Visibility > Mixer > Channel Strip control size**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel Strip control size**, open **Settings > Visibility > Mixer > Channel Strip control size**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Tame mode menu (Mixer)
 Keywords: visibility: tame mode menu (mixer) reference controls options settings
-To show or hide **Tame mode menu**, open **Settings > Visibility > Mixer > Tame mode menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Tame mode menu**, open **Settings > Visibility > Mixer > Tame mode menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mix Assistant (Mixer)
 Keywords: visibility: mix assistant (mixer) reference controls options settings
-To show or hide **Mix Assistant**, open **Settings > Visibility > Mixer > Mix Assistant**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mix Assistant**, open **Settings > Visibility > Mixer > Mix Assistant**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Analog Console (Mixer)
 Keywords: visibility: analog console (mixer) reference controls options settings
-To show or hide **Analog Console**, open **Settings > Visibility > Mixer > Analog Console**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Analog Console**, open **Settings > Visibility > Mixer > Analog Console**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Console preamp controls (Mixer)
 Keywords: visibility: console preamp controls (mixer) reference controls options settings
-To show or hide **Console preamp controls**, open **Settings > Visibility > Mixer > Console preamp controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Console preamp controls**, open **Settings > Visibility > Mixer > Console preamp controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Console activity lights (Mixer)
 Keywords: visibility: console activity lights (mixer) reference controls options settings
-To show or hide **Console activity lights**, open **Settings > Visibility > Mixer > Console activity lights**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Console activity lights**, open **Settings > Visibility > Mixer > Console activity lights**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer button appearance options (Mixer)
 Keywords: visibility: mixer button appearance options (mixer) reference controls options settings
-To show or hide **Mixer button appearance options**, open **Settings > Visibility > Mixer > Mixer button appearance options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer button appearance options**, open **Settings > Visibility > Mixer > Mixer button appearance options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mix Assistant pass controls (Mixer)
 Keywords: visibility: mix assistant pass controls (mixer) reference controls options settings
-To show or hide **Mix Assistant pass controls**, open **Settings > Visibility > Mixer > Mix Assistant pass controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mix Assistant pass controls**, open **Settings > Visibility > Mixer > Mix Assistant pass controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mix Assistant waveform animation (Mixer)
 Keywords: visibility: mix assistant waveform animation (mixer) reference controls options settings
-To show or hide **Mix Assistant waveform animation**, open **Settings > Visibility > Mixer > Mix Assistant waveform animation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mix Assistant waveform animation**, open **Settings > Visibility > Mixer > Mix Assistant waveform animation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Headphone correction Auto gain switch (Mixer)
 Keywords: visibility: headphone correction auto gain switch (mixer) reference controls options settings
-To show or hide **Headphone correction Auto gain switch**, open **Settings > Visibility > Mixer > Headphone correction Auto gain switch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Headphone correction Auto gain switch**, open **Settings > Visibility > Mixer > Headphone correction Auto gain switch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer effects-panel toggle (Mixer)
 Keywords: visibility: mixer effects-panel toggle (mixer) reference controls options settings
-To show or hide **Mixer effects-panel toggle**, open **Settings > Visibility > Mixer > Mixer effects-panel toggle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer effects-panel toggle**, open **Settings > Visibility > Mixer > Mixer effects-panel toggle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Import personal headphone profiles (Mixer)
 Keywords: visibility: import personal headphone profiles (mixer) reference controls options settings
-To show or hide **Import personal headphone profiles**, open **Settings > Visibility > Mixer > Import personal headphone profiles**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Import personal headphone profiles**, open **Settings > Visibility > Mixer > Import personal headphone profiles**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Group lock option in Mixer padlock menu (Mixer)
 Keywords: visibility: group lock option in mixer padlock menu (mixer) reference controls options settings
-To show or hide **Group lock option in Mixer padlock menu**, open **Settings > Visibility > Mixer > Group lock option in Mixer padlock menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Group lock option in Mixer padlock menu**, open **Settings > Visibility > Mixer > Group lock option in Mixer padlock menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Insert Multiple Tracks menu item (Mixer)
 Keywords: visibility: insert multiple tracks menu item (mixer) reference controls options settings
-To show or hide **Insert Multiple Tracks menu item**, open **Settings > Visibility > Mixer > Insert Multiple Tracks menu item**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Insert Multiple Tracks menu item**, open **Settings > Visibility > Mixer > Insert Multiple Tracks menu item**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: VST3 insert process isolation (Mixer)
 Keywords: visibility: vst3 insert process isolation (mixer) reference controls options settings
-To show or hide **VST3 insert process isolation**, open **Settings > Visibility > Mixer > VST3 insert process isolation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **VST3 insert process isolation**, open **Settings > Visibility > Mixer > VST3 insert process isolation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Delete extra effect slots button (Mixer)
 Keywords: visibility: delete extra effect slots button (mixer) reference controls options settings
-To show or hide **Delete extra effect slots button**, open **Settings > Visibility > Mixer > Delete extra effect slots button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Delete extra effect slots button**, open **Settings > Visibility > Mixer > Delete extra effect slots button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer section shortcuts (Mixer)
 Keywords: visibility: mixer section shortcuts (mixer) reference controls options settings
-To show or hide **Mixer section shortcuts**, open **Settings > Visibility > Mixer > Mixer section shortcuts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer section shortcuts**, open **Settings > Visibility > Mixer > Mixer section shortcuts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer section collapse controls (Mixer)
 Keywords: visibility: mixer section collapse controls (mixer) reference controls options settings
-To show or hide **Mixer section collapse controls**, open **Settings > Visibility > Mixer > Mixer section collapse controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer section collapse controls**, open **Settings > Visibility > Mixer > Mixer section collapse controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Traditional Alt strip section controls (Mixer)
 Keywords: visibility: traditional alt strip section controls (mixer) reference controls options settings
-To show or hide **Traditional Alt strip section controls**, open **Settings > Visibility > Mixer > Traditional Alt strip section controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Traditional Alt strip section controls**, open **Settings > Visibility > Mixer > Traditional Alt strip section controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer separator color (Mixer)
 Keywords: visibility: mixer separator color (mixer) reference controls options settings
-To show or hide **Mixer separator color**, open **Settings > Visibility > Mixer > Mixer separator color**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer separator color**, open **Settings > Visibility > Mixer > Mixer separator color**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Traditional Mixer channel inspector (Mixer)
 Keywords: visibility: traditional mixer channel inspector (mixer) reference controls options settings
-To show or hide **Traditional Mixer channel inspector**, open **Settings > Visibility > Mixer > Traditional Mixer channel inspector**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Traditional Mixer channel inspector**, open **Settings > Visibility > Mixer > Traditional Mixer channel inspector**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer docking menu and indicators (Mixer)
 Keywords: visibility: mixer docking menu and indicators (mixer) reference controls options settings
-To show or hide **Mixer docking menu and indicators**, open **Settings > Visibility > Mixer > Mixer docking menu and indicators**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer docking menu and indicators**, open **Settings > Visibility > Mixer > Mixer docking menu and indicators**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer separator width setting (Mixer)
 Keywords: visibility: mixer separator width setting (mixer) reference controls options settings
-To show or hide **Mixer separator width setting**, open **Settings > Visibility > Mixer > Mixer separator width setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer separator width setting**, open **Settings > Visibility > Mixer > Mixer separator width setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer separator arrow style (Mixer)
 Keywords: visibility: mixer separator arrow style (mixer) reference controls options settings
-To show or hide **Mixer separator arrow style**, open **Settings > Visibility > Mixer > Mixer separator arrow style**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer separator arrow style**, open **Settings > Visibility > Mixer > Mixer separator arrow style**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Drag to reorder effects (Mixer)
 Keywords: visibility: drag to reorder effects (mixer) reference controls options settings
-To show or hide **Drag to reorder effects**, open **Settings > Visibility > Mixer > Drag to reorder effects**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Drag to reorder effects**, open **Settings > Visibility > Mixer > Drag to reorder effects**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Stereo separation on Full Mixer strips (Mixer)
 Keywords: visibility: stereo separation on full mixer strips (mixer) reference controls options settings
-To show or hide **Stereo separation on Full Mixer strips**, open **Settings > Visibility > Mixer > Stereo separation on Full Mixer strips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Stereo separation on Full Mixer strips**, open **Settings > Visibility > Mixer > Stereo separation on Full Mixer strips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer meter and fader resize handle (Mixer)
 Keywords: visibility: mixer meter and fader resize handle (mixer) reference controls options settings
-To show or hide **Mixer meter and fader resize handle**, open **Settings > Visibility > Mixer > Mixer meter and fader resize handle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer meter and fader resize handle**, open **Settings > Visibility > Mixer > Mixer meter and fader resize handle**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Ultra Compact Mixer layout (Mixer)
 Keywords: visibility: ultra compact mixer layout (mixer) reference controls options settings
-To show or hide **Ultra Compact Mixer layout**, open **Settings > Visibility > Mixer > Ultra Compact Mixer layout**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Ultra Compact Mixer layout**, open **Settings > Visibility > Mixer > Ultra Compact Mixer layout**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Alt 1 Mixer layout (Mixer)
@@ -6260,297 +7041,297 @@ Use **Settings > Visibility > Mixer > Alt 2 Mixer layout** to show or hide **Alt
 
 ### Visibility: Scroll to Drums button (Mixer)
 Keywords: visibility: scroll to drums button (mixer) reference controls options settings
-To show or hide **Scroll to Drums button**, open **Settings > Visibility > Mixer > Scroll to Drums button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Scroll to Drums button**, open **Settings > Visibility > Mixer > Scroll to Drums button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Scroll to Instruments button (Mixer)
 Keywords: visibility: scroll to instruments button (mixer) reference controls options settings
-To show or hide **Scroll to Instruments button**, open **Settings > Visibility > Mixer > Scroll to Instruments button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Scroll to Instruments button**, open **Settings > Visibility > Mixer > Scroll to Instruments button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Scroll to Vocals button (Mixer)
 Keywords: visibility: scroll to vocals button (mixer) reference controls options settings
-To show or hide **Scroll to Vocals button**, open **Settings > Visibility > Mixer > Scroll to Vocals button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Scroll to Vocals button**, open **Settings > Visibility > Mixer > Scroll to Vocals button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Scroll to Effects button (Mixer)
 Keywords: visibility: scroll to effects button (mixer) reference controls options settings
-To show or hide **Scroll to Effects button**, open **Settings > Visibility > Mixer > Scroll to Effects button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Scroll to Effects button**, open **Settings > Visibility > Mixer > Scroll to Effects button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Scroll to Buses button (Mixer)
 Keywords: visibility: scroll to buses button (mixer) reference controls options settings
-To show or hide **Scroll to Buses button**, open **Settings > Visibility > Mixer > Scroll to Buses button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Scroll to Buses button**, open **Settings > Visibility > Mixer > Scroll to Buses button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Routing cables (Mixer)
 Keywords: visibility: routing cables (mixer) reference controls options settings
-To show or hide **Routing cables**, open **Settings > Visibility > Mixer > Routing cables**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Routing cables**, open **Settings > Visibility > Mixer > Routing cables**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Smooth channel input format (Mixer)
 Keywords: visibility: ml smooth channel input format (mixer) reference controls options settings
-To show or hide **ML Smooth channel input format**, open **Settings > Visibility > Mixer > ML Smooth channel input format**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Smooth channel input format**, open **Settings > Visibility > Mixer > ML Smooth channel input format**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Smooth insert slots (Mixer)
 Keywords: visibility: ml smooth insert slots (mixer) reference controls options settings
-To show or hide **ML Smooth insert slots**, open **Settings > Visibility > Mixer > ML Smooth insert slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Smooth insert slots**, open **Settings > Visibility > Mixer > ML Smooth insert slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Smooth gain and peak displays (Mixer)
 Keywords: visibility: ml smooth gain and peak displays (mixer) reference controls options settings
-To show or hide **ML Smooth gain and peak displays**, open **Settings > Visibility > Mixer > ML Smooth gain and peak displays**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Smooth gain and peak displays**, open **Settings > Visibility > Mixer > ML Smooth gain and peak displays**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Aero compact mixer (Mixer)
 Keywords: visibility: ml aero compact mixer (mixer) reference controls options settings
-To show or hide **ML Aero compact mixer**, open **Settings > Visibility > Mixer > ML Aero compact mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **ML Aero compact mixer**, open **Settings > Visibility > Mixer > ML Aero compact mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Channel meters (Mixer)
 Keywords: visibility: channel meters (mixer) reference controls options settings
-To show or hide **Channel meters**, open **Settings > Visibility > Mixer > Channel meters**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Channel meters**, open **Settings > Visibility > Mixer > Channel meters**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Full Mixer fader peak meters (Mixer)
 Keywords: visibility: full mixer fader peak meters (mixer) reference controls options settings
-To show or hide **Full Mixer fader peak meters**, open **Settings > Visibility > Mixer > Full Mixer fader peak meters**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Full Mixer fader peak meters**, open **Settings > Visibility > Mixer > Full Mixer fader peak meters**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mini EQ panel (Mixer)
 Keywords: visibility: mini eq panel (mixer) reference controls options settings
-To show or hide **Mini EQ panel**, open **Settings > Visibility > Mixer > Mini EQ panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mini EQ panel**, open **Settings > Visibility > Mixer > Mini EQ panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mixer hardware output selector (Mixer)
 Keywords: visibility: mixer hardware output selector (mixer) reference controls options settings
-To show or hide **Mixer hardware output selector**, open **Settings > Visibility > Mixer > Mixer hardware output selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mixer hardware output selector**, open **Settings > Visibility > Mixer > Mixer hardware output selector**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Mini EQ bypass button (Mixer)
 Keywords: visibility: mini eq bypass button (mixer) reference controls options settings
-To show or hide **Mini EQ bypass button**, open **Settings > Visibility > Mixer > Mini EQ bypass button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Mini EQ bypass button**, open **Settings > Visibility > Mixer > Mini EQ bypass button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Reset all settings (Workspace)
 Keywords: visibility: reset all settings (workspace) reference controls options settings
-To show or hide **Reset all settings**, open **Settings > Visibility > Workspace > Reset all settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Reset all settings**, open **Settings > Visibility > Workspace > Reset all settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Update preferences (Workspace)
 Keywords: visibility: update preferences (workspace) reference controls options settings
-To show or hide **Update preferences**, open **Settings > Visibility > Workspace > Update preferences**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Update preferences**, open **Settings > Visibility > Workspace > Update preferences**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Ableton Live and Pro Tools in Open project (Workspace)
 Keywords: visibility: ableton live and pro tools in open project (workspace) reference controls options settings
-To show or hide **Ableton Live and Pro Tools in Open project**, open **Settings > Visibility > Workspace > Ableton Live and Pro Tools in Open project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Ableton Live and Pro Tools in Open project**, open **Settings > Visibility > Workspace > Ableton Live and Pro Tools in Open project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: LMMS in Open project (Workspace)
 Keywords: visibility: lmms in open project (workspace) reference controls options settings
-To show or hide **LMMS in Open project**, open **Settings > Visibility > Workspace > LMMS in Open project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **LMMS in Open project**, open **Settings > Visibility > Workspace > LMMS in Open project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: File management actions (Workspace)
 Keywords: visibility: file management actions (workspace) reference controls options settings
-To show or hide **File management actions**, open **Settings > Visibility > Workspace > File management actions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **File management actions**, open **Settings > Visibility > Workspace > File management actions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Filter video files while typing a name (Workspace)
 Keywords: visibility: filter video files while typing a name (workspace) reference controls options settings
-To show or hide **Filter video files while typing a name**, open **Settings > Visibility > Workspace > Filter video files while typing a name**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Filter video files while typing a name**, open **Settings > Visibility > Workspace > Filter video files while typing a name**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Custom window layout menu (Workspace)
 Keywords: visibility: custom window layout menu (workspace) reference controls options settings
-To show or hide **Custom window layout menu**, open **Settings > Visibility > Workspace > Custom window layout menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Custom window layout menu**, open **Settings > Visibility > Workspace > Custom window layout menu**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Double-click resets faders and knobs (Workspace)
 Keywords: visibility: double-click resets faders and knobs (workspace) reference controls options settings
-To show or hide **Double-click resets faders and knobs**, open **Settings > Visibility > Workspace > Double-click resets faders and knobs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Double-click resets faders and knobs**, open **Settings > Visibility > Workspace > Double-click resets faders and knobs**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Open menus on hover (Workspace)
 Keywords: visibility: open menus on hover (workspace) reference controls options settings
-To show or hide **Open menus on hover**, open **Settings > Visibility > Workspace > Open menus on hover**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Open menus on hover**, open **Settings > Visibility > Workspace > Open menus on hover**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Cursor size (Workspace)
 Keywords: visibility: cursor size (workspace) reference controls options settings
-To show or hide **Cursor size**, open **Settings > Visibility > Workspace > Cursor size**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Cursor size**, open **Settings > Visibility > Workspace > Cursor size**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Solo Playlist tracks export (Workspace)
 Keywords: visibility: solo playlist tracks export (workspace) reference controls options settings
-To show or hide **Solo Playlist tracks export**, open **Settings > Visibility > Workspace > Solo Playlist tracks export**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Solo Playlist tracks export**, open **Settings > Visibility > Workspace > Solo Playlist tracks export**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Advanced Export tab (Workspace)
 Keywords: visibility: advanced export tab (workspace) reference controls options settings
-To show or hide **Advanced Export tab**, open **Settings > Visibility > Workspace > Advanced Export tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Advanced Export tab**, open **Settings > Visibility > Workspace > Advanced Export tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Auto-number duplicate exports (Workspace)
 Keywords: visibility: auto-number duplicate exports (workspace) reference controls options settings
-To show or hide **Auto-number duplicate exports**, open **Settings > Visibility > Workspace > Auto-number duplicate exports**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Auto-number duplicate exports**, open **Settings > Visibility > Workspace > Auto-number duplicate exports**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: User Guide menu item (Workspace)
 Keywords: visibility: user guide menu item (workspace) reference controls options settings
-To show or hide **User Guide menu item**, open **Settings > Visibility > Workspace > User Guide menu item**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **User Guide menu item**, open **Settings > Visibility > Workspace > User Guide menu item**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: AQUILA Helper companion (Workspace)
-Keywords: visibility: ml studio helper companion (workspace) reference controls options settings
-To show or hide **AQUILA Helper companion**, open **Settings > Visibility > Workspace > AQUILA Helper companion**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Keywords: visibility: aquila helper companion (workspace) reference controls options settings
+To show or hide **AQUILA Helper companion**, open **Settings > Visibility > Workspace > AQUILA Helper companion**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: User Guide: Detach button (Workspace)
 Keywords: visibility: user guide: detach button (workspace) reference controls options settings
-To show or hide **User Guide: Detach button**, open **Settings > Visibility > Workspace > User Guide: Detach button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **User Guide: Detach button**, open **Settings > Visibility > Workspace > User Guide: Detach button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Change Log (Workspace)
 Keywords: visibility: change log (workspace) reference controls options settings
-To show or hide **Change Log**, open **Settings > Visibility > Workspace > Change Log**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Change Log**, open **Settings > Visibility > Workspace > Change Log**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: User Guide: Show me where (Workspace)
 Keywords: visibility: user guide: show me where (workspace) reference controls options settings
-To show or hide **User Guide: Show me where**, open **Settings > Visibility > Workspace > User Guide: Show me where**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **User Guide: Show me where**, open **Settings > Visibility > Workspace > User Guide: Show me where**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Background logo and version (Workspace)
 Keywords: visibility: background logo and version (workspace) reference controls options settings
-To show or hide **Background logo and version**, open **Settings > Visibility > Workspace > Background logo and version**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Background logo and version**, open **Settings > Visibility > Workspace > Background logo and version**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vintage 0 dB markers (Workspace)
 Keywords: visibility: vintage 0 db markers (workspace) reference controls options settings
-To show or hide **Vintage 0 dB markers**, open **Settings > Visibility > Workspace > Vintage 0 dB markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vintage 0 dB markers**, open **Settings > Visibility > Workspace > Vintage 0 dB markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Vintage startup sound (Workspace)
 Keywords: visibility: vintage startup sound (workspace) reference controls options settings
-To show or hide **Vintage startup sound**, open **Settings > Visibility > Workspace > Vintage startup sound**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Vintage startup sound**, open **Settings > Visibility > Workspace > Vintage startup sound**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Theme tab (Settings tabs)
 Keywords: visibility: theme tab (settings tabs) reference controls options settings
-To show or hide **Theme tab**, open **Settings > Visibility > Settings tabs > Theme tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Theme tab**, open **Settings > Visibility > Settings tabs > Theme tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Project tab (Settings tabs)
 Keywords: visibility: project tab (settings tabs) reference controls options settings
-To show or hide **Project tab**, open **Settings > Visibility > Settings tabs > Project tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Project tab**, open **Settings > Visibility > Settings tabs > Project tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Info tab (Settings tabs)
 Keywords: visibility: info tab (settings tabs) reference controls options settings
-To show or hide **Info tab**, open **Settings > Visibility > Settings tabs > Info tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Info tab**, open **Settings > Visibility > Settings tabs > Info tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Debug tab (Settings tabs)
 Keywords: visibility: debug tab (settings tabs) reference controls options settings
-To show or hide **Debug tab**, open **Settings > Visibility > Settings tabs > Debug tab**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Debug tab**, open **Settings > Visibility > Settings tabs > Debug tab**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: About tab (Settings tabs)
 Keywords: visibility: about tab (settings tabs) reference controls options settings
-To show or hide **About tab**, open **Settings > Visibility > Settings tabs > About tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **About tab**, open **Settings > Visibility > Settings tabs > About tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Copy build and system details (Settings tabs)
 Keywords: visibility: copy build and system details (settings tabs) reference controls options settings
-To show or hide **Copy build and system details**, open **Settings > Visibility > Settings tabs > Copy build and system details**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Copy build and system details**, open **Settings > Visibility > Settings tabs > Copy build and system details**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Automation source in Link to controller (Settings tabs)
 Keywords: visibility: automation source in link to controller (settings tabs) reference controls options settings
-To show or hide **Automation source in Link to controller**, open **Settings > Visibility > Settings tabs > Automation source in Link to controller**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Automation source in Link to controller**, open **Settings > Visibility > Settings tabs > Automation source in Link to controller**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Menus tab and customization shortcut (Settings tabs)
 Keywords: visibility: menus tab and customization shortcut (settings tabs) reference controls options settings
-To show or hide **Menus tab and customization shortcut**, open **Settings > Visibility > Settings tabs > Menus tab and customization shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Menus tab and customization shortcut**, open **Settings > Visibility > Settings tabs > Menus tab and customization shortcut**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Controls tab (Settings tabs)
 Keywords: visibility: controls tab (settings tabs) reference controls options settings
-To show or hide **Controls tab**, open **Settings > Visibility > Settings tabs > Controls tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Controls tab**, open **Settings > Visibility > Settings tabs > Controls tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Controls shortcut browser (Settings tabs)
 Keywords: visibility: controls shortcut browser (settings tabs) reference controls options settings
-To show or hide **Controls shortcut browser**, open **Settings > Visibility > Settings tabs > Controls shortcut browser**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Controls shortcut browser**, open **Settings > Visibility > Settings tabs > Controls shortcut browser**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Controls keyboard layout picker (Settings tabs)
 Keywords: visibility: controls keyboard layout picker (settings tabs) reference controls options settings
-To show or hide **Controls keyboard layout picker**, open **Settings > Visibility > Settings tabs > Controls keyboard layout picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Controls keyboard layout picker**, open **Settings > Visibility > Settings tabs > Controls keyboard layout picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Controls sequence editing tools (Settings tabs)
 Keywords: visibility: controls sequence editing tools (settings tabs) reference controls options settings
-To show or hide **Controls sequence editing tools**, open **Settings > Visibility > Settings tabs > Controls sequence editing tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Controls sequence editing tools**, open **Settings > Visibility > Settings tabs > Controls sequence editing tools**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Save editor size command (ML EQ)
 Keywords: visibility: save editor size command (ml eq) reference controls options settings
-To show or hide **Save editor size command**, open **Settings > Visibility > ML EQ > Save editor size command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Save editor size command**, open **Settings > Visibility > ML EQ > Save editor size command**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Band controls card (ML EQ)
 Keywords: visibility: band controls card (ml eq) reference controls options settings
-To show or hide **Band controls card**, open **Settings > Visibility > ML EQ > Band controls card**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Band controls card**, open **Settings > Visibility > ML EQ > Band controls card**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Band overview and quick actions (ML EQ)
 Keywords: visibility: band overview and quick actions (ml eq) reference controls options settings
-To show or hide **Band overview and quick actions**, open **Settings > Visibility > ML EQ > Band overview and quick actions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Band overview and quick actions**, open **Settings > Visibility > ML EQ > Band overview and quick actions**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Low Cut and High Cut hover previews (ML EQ)
 Keywords: visibility: low cut and high cut hover previews (ml eq) reference controls options settings
-To show or hide **Low Cut and High Cut hover previews**, open **Settings > Visibility > ML EQ > Low Cut and High Cut hover previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Low Cut and High Cut hover previews**, open **Settings > Visibility > ML EQ > Low Cut and High Cut hover previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: De-harsh editor (ML EQ)
 Keywords: visibility: de-harsh editor (ml eq) reference controls options settings
-To show or hide **De-harsh editor**, open **Settings > Visibility > ML EQ > De-harsh editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **De-harsh editor**, open **Settings > Visibility > ML EQ > De-harsh editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Waveform, Trim and output controls (ML 12 Bit)
 Keywords: visibility: waveform, trim and output controls (ml 12 bit) reference controls options settings
-To show or hide **Waveform, Trim and output controls**, open **Settings > Visibility > ML 12 Bit > Waveform, Trim and output controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Waveform, Trim and output controls**, open **Settings > Visibility > ML 12 Bit > Waveform, Trim and output controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Instrument mode (ML 12 Bit)
 Keywords: visibility: instrument mode (ml 12 bit) reference controls options settings
-To show or hide **Instrument mode**, open **Settings > Visibility > ML 12 Bit > Instrument mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Instrument mode**, open **Settings > Visibility > ML 12 Bit > Instrument mode**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Right-click modulation controls (ML Wave)
 Keywords: visibility: right-click modulation controls (ml wave) reference controls options settings
-To show or hide **Right-click modulation controls**, open **Settings > Visibility > ML Wave > Right-click modulation controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Right-click modulation controls**, open **Settings > Visibility > ML Wave > Right-click modulation controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Phase FM and ring modulation controls (ML Wave)
 Keywords: visibility: phase fm and ring modulation controls (ml wave) reference controls options settings
-To show or hide **Phase FM and ring modulation controls**, open **Settings > Visibility > ML Wave > Phase FM and ring modulation controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Phase FM and ring modulation controls**, open **Settings > Visibility > ML Wave > Phase FM and ring modulation controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Acid mode tab (ML Wave)
 Keywords: visibility: acid mode tab (ml wave) reference controls options settings
-To show or hide **Acid mode tab**, open **Settings > Visibility > ML Wave > Acid mode tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Acid mode tab**, open **Settings > Visibility > ML Wave > Acid mode tab**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Plasma wavetable library (ML Wave)
 Keywords: visibility: plasma wavetable library (ml wave) reference controls options settings
-To show or hide **Plasma wavetable library**, open **Settings > Visibility > ML Wave > Plasma wavetable library**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+To show or hide **Plasma wavetable library**, open **Settings > Visibility > ML Wave > Plasma wavetable library**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility... opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Setting: Auto-route new instruments and samples
@@ -7095,7 +7876,7 @@ Keywords: setting: project data size warning reference controls options settings
 Location: Settings > General > Hints and warnings.
 
 Available choices: 50MB; 100MB (default); 250MB; 500MB; 1GB; 1.5GB; Don't warn me.
-Default: 100MB (default).
+Default: 100MB.
 This is a per-profile preference. Existing saved choices override the default. A hidden preference can be revealed through Settings > Visibility; a disabled control may require another setting or a supported context.
 
 ### Setting: Ask for data folder

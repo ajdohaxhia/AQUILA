@@ -368,6 +368,7 @@ impl Logic {
     /// Wheel: one step per notch (1/128 of the range for the knobs with many steps), fractions of a notch adding up; a
     /// switch flips.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(_m.ctrl) { return vec![]; }
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
         let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + os_plugkit::control_input::wheel(notches);
         let d = acc.trunc();

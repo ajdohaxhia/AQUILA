@@ -68,6 +68,10 @@ impl App {
                 Some(Drag::Fader { group, .. }) => {
                     for &(track, _) in group { hold(Target::MixerVolume(track)); }
                 }
+                Some(Drag::TrackLevel { faders, knobs, .. }) => {
+                    for &(track, _) in faders { hold(Target::MixerVolume(track)); }
+                    for target in knobs.iter().filter_map(|&(k, _)| knob_target(&self.state, k)) { hold(target); }
+                }
                 Some(Drag::Knob { id, group, .. }) => {
                     for knob in std::iter::once(*id).chain(group.iter().map(|&(k, _)| k)) {
                         if let Some(target) = knob_target(&self.state, knob) { hold(target); }

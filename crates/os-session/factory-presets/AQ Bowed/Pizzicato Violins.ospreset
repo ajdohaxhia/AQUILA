@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Bowed	id=clap:com.aquila.studio.aq-bowed	format=clap	body=params
+Instrument = 1
+Style = 4
+Room Size = 471
+Level = 176

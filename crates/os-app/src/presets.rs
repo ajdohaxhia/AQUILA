@@ -821,6 +821,25 @@ fn flip_spare(app: &mut App, key: usize) -> Option<String> {
     Some("Swapped A / B".into())
 }
 
+/// What a song keeps of plug-in `name` with one of its factory presets in it, made in a `host` of its own: for a track that is
+/// made where nobody sees it (`os_flp::wrapper`).
+pub(crate) fn sound(host: &mut crate::plugins::Plugins, name: &str, preset: &str) -> Option<Vec<u8>> {
+    let index = host.available.iter().position(|a| a.desc.name == name)?;
+    host.clear();
+    host.create_with(0, index, None).ok()?;
+    let d = host.descriptor(0)?;
+    let path = factory(name).into_iter().find(|f| f.name == preset)?.path;
+    match read_any(&path, &d).ok()?.into_iter().next()?.1 {
+        Body::State(s) => if !host.set_state(0, &s) { return None; },
+        Body::Params(p) => {
+            let hosted = host.hosted.get(&0)?;
+            let mut plugin = hosted.plugin.lock().ok()?;
+            crate::plugins::Plugins::apply_plugin_params(&mut *plugin, &p);
+        }
+    }
+    Some(os_flp::wrapper::encode(None, &crate::project_plugins::plugin_ref(&d, host.state(0)?)))
+}
+
 /// Puts `body` into the instance under `key`, reporting missing parameters or a load error.
 fn apply(app: &mut App, key: usize, body: &Body) -> Result<Vec<String>, String> {
     match body {

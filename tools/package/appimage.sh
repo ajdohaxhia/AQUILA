@@ -15,6 +15,10 @@
 #
 # Needs appimagetool: on the PATH, or named by APPIMAGETOOL (the workflow downloads it). The AppImage runtime it adds
 # is the static one, which needs no FUSE library on the user's system.
+# Optional environment variables:
+#   APPIMAGE_PLUGINS_DIR  Included plug-in packs copied to usr/bin/Plugins (beside lemonstudio)
+#   APPIMAGE_DOCS_DIR     Directory holding LICENSE, THIRD-PARTY-NOTICES.txt, CREDITS.md, README.md
+#   APPIMAGE_ARCH         Override target architecture passed to appimagetool (defaults to uname -m)
 set -euo pipefail
 
 if [ $# -lt 3 ] || [ $# -gt 4 ]; then
@@ -38,18 +42,32 @@ assets=$root/crates/os-app/assets
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-appdir=$work/LemonStudio.AppDir
+appdir=$work/AQUILA.AppDir
 mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
 
 install -m755 "$bin" "$appdir/usr/bin/lemonstudio"
+if [ -n "${APPIMAGE_PLUGINS_DIR:-}" ] && [ -d "$APPIMAGE_PLUGINS_DIR" ]; then
+    cp -R "$APPIMAGE_PLUGINS_DIR" "$appdir/usr/bin/Plugins"
+fi
+if [ -n "${APPIMAGE_DOCS_DIR:-}" ] && [ -d "$APPIMAGE_DOCS_DIR" ]; then
+    mkdir -p "$appdir/usr/share/doc/aquila"
+    for f in LICENSE THIRD-PARTY-NOTICES.txt CREDITS.md README.md; do
+        [ ! -f "$APPIMAGE_DOCS_DIR/$f" ] || install -m644 "$APPIMAGE_DOCS_DIR/$f" "$appdir/usr/share/doc/aquila/$f"
+    done
+fi
 install -m644 "$assets/$art.png" "$appdir/usr/share/icons/hicolor/256x256/apps/$id.png"
 install -m644 "$assets/$art.png" "$appdir/$id.png"
 ln -s "$id.png" "$appdir/.DirIcon"
-sed -e "/^\[Desktop Entry\]/a X-AppImage-Version=$version" -e "s/^Name=.*/Name=$name/" -e "s/^Icon=.*/Icon=$id/" \
-    -e "s/^StartupWMClass=.*/StartupWMClass=$id/" "$assets/com.aquila.studio.desktop" >"$appdir/$id.desktop"
+awk -v v="$version" -v n="$name" -v i="$id" '
+    /^Name=/ { print "Name=" n; next }
+    /^Icon=/ { print "Icon=" i; next }
+    /^StartupWMClass=/ { print "StartupWMClass=" i; next }
+    { print }
+    /^\[Desktop Entry\]$/ { print "X-AppImage-Version=" v }
+' "$assets/com.aquila.studio.desktop" >"$appdir/$id.desktop"
 cp "$appdir/$id.desktop" "$appdir/usr/share/applications/$id.desktop"
 
-# The AppImage runtime sets APPIMAGE to the AppImage's own path, which is what Lemon Studio's updater replaces.
+# The AppImage runtime sets APPIMAGE to the AppImage's own path, which is what AQUILA's updater replaces.
 cat >"$appdir/AppRun" <<'APPRUN'
 #!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"
@@ -57,5 +75,7 @@ exec "$here/usr/bin/lemonstudio" "$@"
 APPRUN
 chmod 755 "$appdir/AppRun"
 
-ARCH=$(uname -m) "${APPIMAGETOOL:-appimagetool}" --no-appstream "$appdir" "$out"
+arch=${APPIMAGE_ARCH:-$(uname -m)}
+case "$arch" in arm64) arch=aarch64 ;; esac
+ARCH="$arch" "${APPIMAGETOOL:-appimagetool}" --no-appstream "$appdir" "$out"
 echo "$out"

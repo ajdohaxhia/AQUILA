@@ -1,0 +1,13 @@
+OSPRESET 1
+plugin=AQ Atmos	id=clap:com.aquila.studio.aq-atmos	format=clap	body=params
+Light = 50
+Bed = 0
+Voices = 0
+Wind = 40
+Rain = 40
+Sea = 40
+Thunder = 20
+Attack = 445
+Release = 454
+Space = 10
+Level = 197

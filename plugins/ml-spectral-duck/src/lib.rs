@@ -18,7 +18,7 @@ pub const NAME: &str = "Spectral Duck";
 pub const ID: &str = "com.aquila.studio.spectral-duck";
 
 /// Native CLAP state for a Mix Lens proposal. Ranges and defaults match the host parameters.
-pub fn preset_state(frequency_hz: f32, width_octaves: f32, threshold_db: f32) -> Vec<u8> {
+pub fn preset_state(frequency_hz: f32, width_octaves: f32, threshold_db: f32, depth_db: f32) -> Vec<u8> {
     let defaults = Settings::default();
     let data = serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -26,7 +26,7 @@ pub fn preset_state(frequency_hz: f32, width_octaves: f32, threshold_db: f32) ->
             "frequency": {"f32": in_range(frequency_hz, FREQUENCY, defaults.frequency)},
             "width": {"f32": in_range(width_octaves, WIDTH, defaults.width)},
             "threshold": {"f32": in_range(threshold_db, THRESHOLD, defaults.threshold)},
-            "depth": {"f32": defaults.depth},
+            "depth": {"f32": in_range(depth_db, DEPTH, defaults.depth)},
             "attack": {"f32": defaults.attack},
             "release": {"f32": defaults.release},
         },

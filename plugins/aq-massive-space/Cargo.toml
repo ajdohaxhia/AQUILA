@@ -1,0 +1,13 @@
+[package]
+name = "aq-massive-space"
+description = "AQ Massive Space: Cosmic ultra-long delay and reverb with density, warp modulation, stereo expansion and a freeze control."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

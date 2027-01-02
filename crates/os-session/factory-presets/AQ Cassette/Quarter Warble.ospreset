@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=AQ Cassette	id=clap:com.aquila.studio.aq-cassette	format=clap	body=params
+Warble = 60
+Sync = 3

@@ -10,13 +10,13 @@ use crate::views::settings::{self, SAct};
 use os_ui::{Color, Font, Rect};
 
 #[derive(Clone, Copy, Debug)]
-enum Destination {
+pub(super) enum Destination {
     Toolbar,
     Editor(Win),
     Settings(usize),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Target {
     Transport,
     Record,
@@ -26,6 +26,8 @@ pub(super) enum Target {
     AudioBuffer,
     Midi,
     RackSteps,
+    /// One square: its row, and which of its row.
+    RackSquare(u16, u16),
     RackRoute,
     PianoNotes,
     PianoTools,
@@ -71,6 +73,10 @@ pub(super) struct Visit {
 impl Target {
     pub(super) fn from_key(key: &str) -> Option<Self> {
         use Target::*;
+        // "rack-step-2-5" is the fifth square of the second row.
+        if let Some((row, square)) = key.strip_prefix("rack-step-").and_then(|at| at.split_once('-')) {
+            return Some(RackSquare(row.parse::<u16>().ok()?.checked_sub(1)?, square.parse::<u16>().ok()?.checked_sub(1)?));
+        }
         Some(match key {
             "transport" => Transport,
             "record" => Record,
@@ -117,7 +123,7 @@ impl Target {
         })
     }
 
-    fn destination(self) -> Destination {
+    pub(super) fn destination(self) -> Destination {
         use Destination::*;
         use Target::*;
         match self {
@@ -129,7 +135,7 @@ impl Target {
             Visibility => Settings(settings::VISIBILITY),
             Menus => Settings(settings::MENUS),
             Theme => Settings(settings::THEME),
-            RackSteps | RackRoute => Editor(Win::ChannelRack),
+            RackSteps | RackSquare(..) | RackRoute => Editor(Win::ChannelRack),
             PianoNotes | PianoTools | PianoExpression | PianoMpe | Chords | PianoOverview
             | PlacePattern => Editor(Win::PianoRoll),
             ClipPicker | Stretch | Warp | Vocal | Comp | TrackMenu | Arrangement
@@ -200,6 +206,8 @@ impl Target {
             }
             (Browser, Action::BrowserList) => (1, "Browse files and other sources here."),
             (RackSteps, Action::Step(..) | Action::PadStep(..)) => (1, "Click a step to turn it on or off."),
+            (RackSquare(row, square), Action::Step(i, k)) if *i == usize::from(row) && *k == u32::from(square) => (1, "Click a step to turn it on or off."),
+            (RackSquare(row, square), Action::PadStep(_, pad, k)) if *pad == row && *k == u32::from(square) => (1, "Click a step to turn it on or off."),
             (RackRoute, Action::RackMixer(_)) => (
                 1,
                 "Click a channel's Mixer track number to choose its destination.",
@@ -397,7 +405,7 @@ fn preferred_audio_row(s: &State) -> Option<u16> {
         .map(|clip| clip.track)
 }
 
-fn control(ui: &Ui, s: &State, target: Target, screen: Rect) -> Option<(Rect, &'static str)> {
+pub(super) fn control(ui: &Ui, s: &State, target: Target, screen: Rect) -> Option<(Rect, &'static str)> {
     let destination = target.destination();
     let hits = ui.hits();
     let audio_row = if matches!(target, Target::Warp | Target::Vocal) {

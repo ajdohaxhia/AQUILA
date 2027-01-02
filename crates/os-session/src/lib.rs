@@ -14,6 +14,7 @@ pub mod audio_cfg;
 pub mod audio_log;
 pub mod autoscroll;
 pub mod backup;
+pub mod booth;
 pub mod capture;
 pub use os_model::chords;
 pub mod citrus;

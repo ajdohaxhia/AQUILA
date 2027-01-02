@@ -1,0 +1,8 @@
+noise-fingering/hit 84 0.0 1 1 32 16758 1487 0 0 -6.12 -77.1
+noise-fingering/hit 84 0.0 1 2 16854 8820 1180 0 0 -7.06 -82.2
+noise-fingering/hit 84 0.0 1 3 25738 8820 3040 0 0 -9.61 -81.4
+noise-fingering/hit 84 0.0 1 4 34622 8820 3707 0 0 -8.30 -85.0
+string-release/hit 94 0.0 1 1 43506 8820 819 0 0 -3.32 -40.1
+string-release/hit 94 0.0 1 2 52390 2646 223 0 0 -3.16 -44.6
+string-release/hit 94 0.0 1 3 55100 3528 225 0 0 -6.23 -40.3
+string-release/hit 94 0.0 1 4 58692 4410 272 0 0 -7.10 -39.2

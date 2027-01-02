@@ -196,7 +196,7 @@ impl Checks {
                 Verdict::Works => ("works", ""),
                 Verdict::Fails(why) => ("fails", why.as_str()),
             };
-            text += &format!("{state}\t{}\t{}\t{}\t{why}\n", k.stamp.0, k.stamp.1, k.dll.display());
+            text += &format!("{state}\t{}\t{}\t{}\t{why}\tshared-v1\n", k.stamp.0, k.stamp.1, k.dll.display());
         }
         if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -215,7 +215,15 @@ fn parse(line: &str) -> Option<Known> {
     let stamp = (f.next()?.parse().ok()?, f.next()?.parse().ok()?);
     let dll = PathBuf::from(f.next()?);
     let verdict = match verdict {
-        Verdict::Fails(_) => Verdict::Fails(f.next().unwrap_or_default().to_string()),
+        Verdict::Fails(_) => {
+            let why = f.next().unwrap_or_default();
+            // Recheck this specific dependency failure once after the loader upgrade.
+            // Other recorded failures (in particular hangs and crashes) stay blocked.
+            if cfg!(windows) && why.contains("QuickFontCache DLL not found") && f.next().is_none() {
+                return None;
+            }
+            Verdict::Fails(why.to_owned())
+        }
         v => v,
     };
     Some(Known { dll, stamp, verdict })
@@ -416,6 +424,18 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn shared_runtime_upgrade_rechecks_only_old_font_loader_failures() {
+        let old = "fails\t12\t34\tplugin.dll\tQuickFontCache DLL not found!";
+        assert!(parse(old).is_none());
+        assert_eq!(parse(&format!("{old}\tshared-v1")).unwrap().verdict,
+            Verdict::Fails("QuickFontCache DLL not found!".into()));
+        assert_eq!(parse("fails\t12\t34\tplugin.dll\thangs").unwrap().verdict,
+            Verdict::Fails("hangs".into()));
+        assert_eq!(parse("works\t12\t34\tplugin.dll\t").unwrap().verdict, Verdict::Works);
+    }
 
     #[test]
     fn verdicts_round_trip_through_the_file() {

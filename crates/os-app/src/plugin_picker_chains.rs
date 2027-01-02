@@ -1368,6 +1368,39 @@ mod tests {
     #[test]
     fn the_other_chains_play_four() { play_the_others(3); }
 
+    /// With the microphone off nothing is heard: no effect of a chain hisses by itself. Every chain, and every included
+    /// effect as it opens. An effect sleeps until something reaches it, so a tick that nobody hears wakes each of them
+    /// first, as the microphone does when it is switched off.
+    fn silence_stays_silent(part: usize) {
+        let mut app = vocal_app();
+        let one = |name: &str| Chain { name: name.into(), group: 1, favorite: false, words: "", stages: vec![Stage {
+            modulation: None, name: name.into(), uid: None, preset: None, state: None, knobs: Vec::new(), texts: Vec::new(),
+            appearance: Default::default(), on: true, mix: 1.,
+        }] };
+        let all: Vec<Chain> = plugins::LINKED_EFFECTS.iter().map(|n| one(n)).chain(View::load().chains).skip(part).step_by(4).collect();
+        assert!(all.len() > 40);
+        let mut heard = Vec::new();
+        for chain in &all {
+            let tick: Vec<f32> = (0..48000).map(|i| if i < 32 { 2e-5 } else { 0. }).collect();
+            let mut sound = [tick.clone(), tick];
+            let said = bench::play(&mut app, chain, &mut sound).unwrap_or_else(|e| panic!("{}: {e}", chain.name));
+            let tail = |v: &serde_json::Value| v["tail"].as_f64().unwrap();
+            // The tick itself is at -94 dBFS and a long delay still repeats it.
+            if let Some(first) = said.iter().find(|s| tail(s) > -90.) {
+                heard.push(format!("{}: {} {:.1} dBFS, {:.1} at the end", chain.name, first["effect"], tail(first), tail(said.last().unwrap())));
+            }
+        }
+        assert!(heard.is_empty(), "a sound out of nothing in {}:\n{}", heard.len(), heard.join("\n"));
+    }
+    #[test]
+    fn silence_stays_silent_one() { silence_stays_silent(0); }
+    #[test]
+    fn silence_stays_silent_two() { silence_stays_silent(1); }
+    #[test]
+    fn silence_stays_silent_three() { silence_stays_silent(2); }
+    #[test]
+    fn silence_stays_silent_four() { silence_stays_silent(3); }
+
     #[test]
     fn pro_vocal_chains_play_cleanly_and_level_matched() {
         use plugins::knob_text::{amount, same};

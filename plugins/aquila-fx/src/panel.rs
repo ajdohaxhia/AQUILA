@@ -14,6 +14,9 @@ use os_ui::{Canvas, Color, Font, Rect};
 
 use crate::control::{Param, Scale};
 
+pub use crate::aq_chrome;
+use crate::aq_chrome::{AqHeaderHits, AqHeaderSpec};
+
 pub const BACK: Color = Color::rgb(0x24262c);
 pub const WELL: Color = Color::rgb(0x15161a);
 pub const EDGE: Color = Color::rgb(0x3a3d46);
@@ -24,7 +27,6 @@ pub const OBSIDIAN_BOTTOM: Color = Color::rgb(0x111318);
 pub const GLASS_WELL: Color = Color::rgb(0x0b0d11);
 pub const GLASS_EDGE: Color = Color::rgb(0x2a2f3b);
 const NAME: Font = Font::new(12);
-const LABEL: Font = Font::new(11);
 
 pub fn db(gain: f32) -> f32 { 20.0 * gain.max(1e-6).log10() }
 
@@ -84,10 +86,13 @@ impl<'a> Panel<'a> {
 
     /// A recessed obsidian glass card with a crisp hairline rim and soft inner top highlight.
     pub fn glass_well(&mut self, r: Rect) -> Rect {
-        self.c.fill_rect_gradient(r, Color::rgb(0x101319), GLASS_WELL, 12.0);
-        self.c.stroke_rrect(r.inset(0.5), 11.5, 1.0, GLASS_EDGE);
-        self.c.line(r.x + 14.0, r.y + 1.0, r.right() - 14.0, r.y + 1.0, 1.0, Color::rgb(0xffffff).with_alpha(18));
-        r.inset(2.0)
+        aq_chrome::draw_glass(self.c, r)
+    }
+
+    /// Draw the unified 44 px AQ header into this panel and return its clickable regions. Existing `ML` panels keep
+    /// their current header unless they opt in; every AQ plugin uses this through `aq-ui::AqEditor`.
+    pub fn aq_header(&mut self, spec: &AqHeaderSpec) -> AqHeaderHits {
+        aq_chrome::draw_header(self.c, spec, self.state.mouse)
     }
 
     /// A subtle horizontal scale line across a modern glass card.
@@ -100,17 +105,7 @@ impl<'a> Panel<'a> {
 
     /// A compact floating readout pill inside a visualizer card.
     pub fn readout_badge(&mut self, r: Rect, label: &str, value: &str, tone: Color) {
-        self.c.fill_rrect(r, r.h * 0.5, Color::rgb(0x151922).with_alpha(230));
-        self.c.stroke_rrect(r.inset(0.5), (r.h * 0.5 - 0.5).max(1.0), 1.0, tone.with_alpha(105));
-        let lbl = Font::new(10);
-        let val = Font::new(11).bold();
-        let lw = if label.is_empty() { 0.0 } else { self.c.text_width(lbl, label) + 6.0 };
-        let vw = self.c.text_width(val, value);
-        let start = r.cx() - (lw + vw) * 0.5;
-        if !label.is_empty() {
-            self.c.text_mid(lbl, start, r.cy(), MUTED.with_alpha(200), label);
-        }
-        self.c.text_mid(val, start + lw, r.cy(), tone, value);
+        aq_chrome::draw_badge(self.c, r, label, value, tone);
     }
 
     /// Modern Apple-style rotary dial: glowing value arc, matte anodized cap, hairline rim, and crisp readouts.
@@ -120,46 +115,15 @@ impl<'a> Panel<'a> {
 
     /// `modern_knob` with a custom short caption above the dial.
     pub fn modern_knob_as(&mut self, id: &'static str, name: &str, x: f32, y: f32, r: f32) {
-        use std::f32::consts::PI;
         let param = self.param(id);
         let norm = self.model.norm(id).clamp(0.0, 1.0);
         let area = Rect::new(x - r - 9.0, y - r - 20.0, 2.0 * r + 18.0, 2.0 * r + 39.0);
         let target = Target::Knob(id.into());
         let pressed = self.state.pressed.as_ref() == Some(&target);
         let hovered = self.hover(area);
-        let arc_r = r + 3.0;
-        let start = 0.75 * PI;
-        let total = 1.5 * PI;
-        // Recessed outer track.
-        self.c.arc(x, y, arc_r, start, total, 3.0, Color::rgb(0x282d39));
-        // Active arc (from center when bipolar, else from start).
-        let (a0, sweep) = if param.halfway() {
-            (start + total * 0.5, (norm - 0.5) * total)
-        } else {
-            (start, norm * total)
-        };
-        if sweep.abs() > 0.01 {
-            self.c.arc(x, y, arc_r, a0, sweep, 6.0, self.accent.with_alpha(if pressed { 75 } else { 42 }));
-            self.c.arc(x, y, arc_r, a0, sweep, 2.8, if hovered || pressed { self.accent.shade(0.12) } else { self.accent });
-        }
-        // Matte anodized machined aluminum cap (circular layers, no rectangular bounding bleed).
-        let cap_r = r - 2.0;
-        self.c.fill_circle(x, y + 1.8, cap_r + 0.5, Color::rgb(0x000000).with_alpha(135));
-        self.c.fill_circle(x, y, cap_r, Color::rgb(0x1b1e26));
-        let face = if pressed { Color::rgb(0x282d39) } else if hovered { Color::rgb(0x343a49) } else { Color::rgb(0x2b303c) };
-        self.c.fill_circle(x, y - 0.5, cap_r - 1.5, face);
-        self.c.fill_circle(x, y - cap_r * 0.18, cap_r * 0.72, Color::rgb(0xffffff).with_alpha(if hovered || pressed { 14 } else { 9 }));
-        self.c.arc(x, y, cap_r - 1.2, 1.15 * PI, 0.70 * PI, 1.1, Color::rgb(0xffffff).with_alpha(if hovered || pressed { 65 } else { 36 }));
-        self.c.stroke_circle(x, y, cap_r - 0.5, 1.0, Color::rgb(0xffffff).with_alpha(if hovered || pressed { 55 } else { 22 }));
-        // Crisp indicator notch.
-        let angle = start + norm * total;
-        let (dx, dy) = (angle.cos(), angle.sin());
-        let notch = if hovered || pressed { Color::rgb(0xffffff) } else { self.accent.shade(0.28) };
-        self.c.line(x + dx * cap_r * 0.36, y + dy * cap_r * 0.36, x + dx * cap_r * 0.78, y + dy * cap_r * 0.78, 2.0, notch);
         let span = (r * 2.0 + 28.0).min(88.0);
-        self.c.text_center(LABEL, Rect::new(x - span * 0.5, y - r - 22.0, span, 14.0), if hovered || pressed { TEXT } else { MUTED }, name);
         let value = self.model.text(id);
-        self.c.text_center(NAME.bold(), Rect::new(x - span * 0.5, y + r + 7.0, span, 15.0), TEXT, &value);
+        aq_chrome::draw_knob(self.c, x, y, r, norm, name, &value, param.rest(), self.accent, false, hovered, pressed, span, false);
         self.hits.push(Hit { r: area, t: target });
     }
 
@@ -175,42 +139,20 @@ impl<'a> Panel<'a> {
     pub fn modern_choice(&mut self, id: &'static str, r: Rect) {
         let Scale::Names(names) = self.param(id).scale else { return };
         let now = self.model.plain(id).round() as usize;
-        let rad = r.h * 0.5;
-        self.c.fill_rrect(r, rad, GLASS_WELL);
-        self.c.stroke_rrect(r.inset(0.5), (rad - 0.5).max(1.0), 1.0, GLASS_EDGE);
-        let each = r.w / names.len() as f32;
-        for (k, name) in names.iter().enumerate() {
-            let part = Rect::new(r.x + k as f32 * each, r.y, each, r.h);
-            let active = k == now;
-            if active {
-                let pill = part.inset(2.5);
-                self.c.fill_rect_gradient(pill, self.accent.shade(0.1), self.accent.shade(-0.08), pill.h * 0.5);
-                self.c.stroke_rrect(pill.inset(0.5), (pill.h * 0.5 - 0.5).max(1.0), 1.0, Color::rgb(0xffffff).with_alpha(55));
-            }
-            let color = if active { ink(self.accent) } else if self.hover(part) { TEXT } else { MUTED };
-            self.c.text_center(if active { LABEL.bold() } else { LABEL }, part, color, name);
+        let mut hovered = None;
+        for (k, part) in aq_chrome::choice_parts(self.c, r, names).into_iter().enumerate() {
+            if self.hover(part) { hovered = Some(k); }
             self.hits.push(Hit { r: part, t: Target::Choice(id.into(), k as i32) });
         }
+        aq_chrome::draw_choice(self.c, r, names, now, self.accent, hovered, false, false);
     }
 
     /// Sleek capsule toggle with a glowing status dot when active.
     pub fn modern_switch(&mut self, id: &'static str, r: Rect) {
         let on = self.model.plain(id) > 0.5;
         let hover = self.hover(r);
-        let rad = r.h * 0.5;
-        let bg = if on { self.accent.with_alpha(48) } else if hover { Color::rgb(0x232833) } else { GLASS_WELL };
-        let edge = if on { self.accent.with_alpha(190) } else { GLASS_EDGE };
-        self.c.fill_rrect(r, rad, bg);
-        self.c.stroke_rrect(r.inset(0.5), (rad - 0.5).max(1.0), 1.0, edge);
-        let dot_r = 3.2;
-        let dot_x = r.x + 11.0;
-        if on {
-            self.c.fill_circle(dot_x, r.cy(), 5.5, self.accent.with_alpha(65));
-        }
-        self.c.fill_circle(dot_x, r.cy(), dot_r, if on { self.accent } else { MUTED.with_alpha(120) });
-        let color = if on { TEXT } else if hover { TEXT } else { MUTED };
         let name = self.param(id).name;
-        self.c.text_center(if on { LABEL.bold() } else { LABEL }, Rect::new(r.x + 14.0, r.y, (r.w - 18.0).max(1.0), r.h), color, name);
+        aq_chrome::draw_switch(self.c, r, on, name, self.accent, hover, false, false);
         self.hits.push(Hit { r, t: Target::Choice(id.into(), i32::from(!on)) });
     }
 

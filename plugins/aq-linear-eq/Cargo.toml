@@ -1,0 +1,13 @@
+[package]
+name = "aq-linear-eq"
+description = "AQ Linear EQ: Mastering linear-phase equalizer with 1024 to 16384 sample kernels, tilt, brickwall low/high cut and per-band mid/side control."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

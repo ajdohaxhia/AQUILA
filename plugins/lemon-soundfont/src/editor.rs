@@ -363,6 +363,7 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(m.ctrl) { return vec![]; }
         let Some(t) = self.hit(x, y) else { return vec![] };
         let d = notches.signum() as i32;
         match &t {

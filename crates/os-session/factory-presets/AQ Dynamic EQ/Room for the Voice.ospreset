@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=AQ Dynamic EQ	id=clap:com.aquila.studio.aq-dynamic-eq	format=clap	body=params
+Band 4 Freq = 320
+Band 4 Q = 7
+Band 4 Range = 150
+Band 4 Threshold = 240
+Band 5 Freq = 408
+Band 5 Q = 5
+Band 5 Range = 120
+Band 5 Threshold = 220
+Release = 403
+Listen To = 1

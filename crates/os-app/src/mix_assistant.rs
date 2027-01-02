@@ -4322,14 +4322,7 @@ mod tests {
                 .collect();
             app.state.playlist.waves.borrow_mut().insert(
                 path.clone(),
-                Some(std::rc::Rc::new(crate::playlist::Wave {
-                    fine: Default::default(),
-                    rate: sample.rate,
-                    frames: sample.left.len(),
-                    per: 128,
-                    source_peak: 1.0,
-                    peaks,
-                })),
+                Some(std::rc::Rc::new(crate::playlist::Wave::with_peaks(sample.rate, sample.left.len(), 128, 1.0, peaks))),
             );
         }
         open(&mut app);

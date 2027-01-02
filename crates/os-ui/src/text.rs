@@ -40,7 +40,7 @@ const INTER: &[u8] = include_bytes!("../../../plugins/ml-plasma/vendor/gridline/
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/Inter-SemiBold.ttf");
 /// Chinese, Japanese and Korean for a face drawn by the portable engine and for systems with no such font: a static, so
 /// the program holds it once (16 MB). SIL OFL 1.1, see fonts/NotoCJK.
-static CJK: &[u8] = include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf");
+pub(crate) static CJK: &[u8] = include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf");
 
 /// Which typeface a `Font` uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

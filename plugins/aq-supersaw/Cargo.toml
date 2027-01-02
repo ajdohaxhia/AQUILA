@@ -1,0 +1,13 @@
+[package]
+name = "aq-supersaw"
+description = "AQ Supersaw: Seven saws a little out of tune, twice, with a filter, a pluck and a gate in time with the song"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

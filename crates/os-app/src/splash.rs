@@ -12,8 +12,14 @@ use std::sync::{Arc, Mutex};
 use os_ui::{Canvas, Color, Font};
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
-pub const SIZE: (f32, f32) = (500.0, 500.0);
+/// The mark alone, and a place of the journey (`crate::journey`).
+const MARK: (f32, f32) = (500.0, 500.0);
 const LOGO_WIDTH: f32 = 350.0;
+
+fn size() -> (f32, f32) { if crate::journey::on() { os_journey::scene::SIZE } else { MARK } }
+
+/// Time between frames: a place has more in it than the mark, and moves slowly.
+fn pace() -> std::time::Duration { std::time::Duration::from_millis(if crate::journey::on() { 33 } else { 16 }) }
 
 /// Where startup's steps start on the gauge (0..1). The opened project's loading fills it from `LOADING` to `LOADED`.
 pub const SETTINGS: f32 = 0.06;
@@ -176,6 +182,8 @@ struct Look {
     progress: f32,
     /// The status line.
     caption: String,
+    /// Seconds since it opened.
+    at: f32,
 }
 
 impl Anim {
@@ -196,7 +204,7 @@ impl Anim {
             // The gauge eases toward startup's progress (all the way once it is done), never going back.
             let to = if done { 1.0 } else { progress.clamp(0.0, 1.0) };
             self.shown += (to - self.shown).max(0.0) * (1.0 - (-dt / FOLLOW).exp());
-            return Some(Look { alpha: k, scale: lerp(0.94, 1.0, k), progress: self.shown, caption: status(self.shown) });
+            return Some(Look { alpha: k, scale: lerp(0.94, 1.0, k), progress: self.shown, caption: status(self.shown), at: t });
         };
         let d = t - t0;
         if d >= FADE_OUT.1 {
@@ -208,6 +216,7 @@ impl Anim {
             scale: lerp(0.94, 1.0, k) * (1.0 + 0.03 * bump(seg(d, POP.0, POP.1))),
             progress,
             caption: if d >= TOP_UP { "Ready".into() } else { status(progress) },
+            at: t,
         })
     }
 }
@@ -240,13 +249,38 @@ fn bump(k: f32) -> f32 {
 
 /// The window's size in device px at `scale` (device px per logical one).
 fn device(scale: f32) -> (u32, u32) {
-    ((SIZE.0 * scale).round().max(1.0) as u32, (SIZE.1 * scale).round().max(1.0) as u32)
+    let size = size();
+    ((size.0 * scale).round().max(1.0) as u32, (size.1 * scale).round().max(1.0) as u32)
 }
 
 struct Painter {
     scale: f32,
     frame: Canvas,
     logo: Pixmap,
+    /// The place to show, its name and the money.
+    place: Option<(os_journey::scene::Scene, String, String)>,
+}
+
+/// The record with the eagles, `px` by `px`, not premultiplied.
+pub(crate) fn mark(px: u32) -> Option<Vec<u8>> {
+    let mut logo = Pixmap::decode_png(include_bytes!("../assets/lemonstudio.png")).ok()?;
+    while logo.width() >= 2 * px { logo = halved(&logo)?; }
+    let mut out = Pixmap::new(px, px)?;
+    let k = px as f32 / logo.width() as f32;
+    out.draw_pixmap(0, 0, logo.as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, Transform::from_scale(k, k), None);
+    Some(out.pixels().iter().flat_map(|p| { let c = p.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect())
+}
+
+/// Half as large: each pixel is the middle of four.
+fn halved(p: &Pixmap) -> Option<Pixmap> {
+    let mut out = Pixmap::new(p.width() / 2, p.height() / 2)?;
+    let (w, wide) = (out.width() as usize, p.width() as usize);
+    for (k, to) in out.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (2 * (k % w), 2 * (k / w));
+        let of = |x: usize, y: usize, c: usize| u16::from(p.data()[(y * wide + x) * 4 + c]);
+        for (c, v) in to.iter_mut().enumerate() { *v = ((of(x, y, c) + of(x + 1, y, c) + of(x, y + 1, c) + of(x + 1, y + 1, c) + 2) / 4) as u8; }
+    }
+    Some(out)
 }
 
 impl Painter {
@@ -254,18 +288,23 @@ impl Painter {
         let (w, h) = device(scale);
         let mut frame = Canvas::new(w, h, scale).ok()?;
         frame.set_theme_font(os_ui::SYSTEM_FONT, None);
-        let logo = Pixmap::decode_png(include_bytes!("../assets/ml-splash.png")).ok()?;
-        Some(Self { scale, frame, logo })
+        let mut logo = Pixmap::decode_png(include_bytes!("../assets/ml-splash.png")).ok()?;
+        let place = crate::journey::opening().and_then(|(place, name, money)| Some((os_journey::scene::Scene::new(place, scale)?, name, money)));
+        // Drawn much smaller than it is, its edges would be jagged.
+        let wide = scale * if place.is_some() { 76.0 } else { LOGO_WIDTH };
+        while logo.width() as f32 >= 2.0 * wide { logo = halved(&logo)?; }
+        Some(Self { scale, frame, logo, place })
     }
 
     fn paint(&mut self, look: &Look) -> &Pixmap {
+        if self.place.is_some() { self.paint_place(look); return &self.frame.pixmap; }
         let cv = &mut self.frame;
         cv.pixmap.fill(tiny_skia::Color::TRANSPARENT);
         let width = LOGO_WIDTH * look.scale;
         let k = width / self.logo.width() as f32;
         let height = self.logo.height() as f32 * k;
         let transform = Transform::from_translate(
-            (SIZE.0 - width) * self.scale / 2.0,
+            (MARK.0 - width) * self.scale / 2.0,
             (220.0 - height / 2.0) * self.scale,
         ).pre_scale(k * self.scale, k * self.scale);
         let smooth = PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() };
@@ -273,13 +312,48 @@ impl Painter {
 
         let ink = os_theme::design::lemon::MAIN;
         let span = 136.0;
-        let x = (SIZE.0 - span) / 2.0;
+        let x = (MARK.0 - span) / 2.0;
         cv.line(x, 429.0, x + span, 429.0, 2.0, ink.with_alpha(75));
         cv.line(x, 429.0, x + span * look.progress, 429.0, 2.0, ink);
         let font = Font::new(14);
         let w = cv.text_width(font, &look.caption);
-        cv.text(font, (SIZE.0 - w) / 2.0, 443.0, Color::rgb(0xffffff), &look.caption);
+        cv.text(font, (MARK.0 - w) / 2.0, 443.0, Color::rgb(0xffffff), &look.caption);
         &cv.pixmap
+    }
+
+    /// A place of the journey over the whole window: its name, the money, and how far the start is.
+    fn paint_place(&mut self, look: &Look) {
+        let Some((scene, name, money)) = &self.place else { return };
+        let (cv, (w, h)) = (&mut self.frame, os_journey::scene::SIZE);
+        scene.paint(cv, look.at);
+        let black = Color::rgb(0x05030c);
+        cv.fill_rect_gradient(os_ui::Rect::new(0.0, h - 210.0, w, 210.0), black.with_alpha(0), black.with_alpha(215), 0.0);
+        // The mark, small.
+        let k = 76.0 / self.logo.width() as f32;
+        let transform = Transform::from_translate(30.0 * self.scale, 24.0 * self.scale).pre_scale(k * self.scale, k * self.scale);
+        cv.pixmap.draw_pixmap(0, 0, self.logo.as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, transform, None);
+        // The name comes in from the side.
+        let come = ease_out(seg(look.at, 0.15, 0.85));
+        let (x, white, seen) = (36.0 - 26.0 * (1.0 - come), Color::rgb(0xffffff), |a: f32| (a * come * 255.0) as u8);
+        let font = Font::new(54).bold();
+        cv.text(font, x + 2.0, h - 117.0, black.with_alpha(seen(0.55)), name);
+        cv.text(font, x, h - 119.0, white.with_alpha(seen(1.0)), name);
+        let font = Font::new(30).bold();
+        let wide = cv.text_width(font, money);
+        cv.text(font, w - 36.0 - wide, h - 96.0, crate::journey::MONEY.with_alpha(seen(1.0)), money);
+        cv.text(Font::new(13), 37.0, h - 47.0, white.with_alpha(170), &look.caption);
+        cv.fill_rect(os_ui::Rect::new(36.0, h - 22.0, w - 72.0, 3.0), white.with_alpha(60));
+        cv.fill_rect(os_ui::Rect::new(36.0, h - 22.0, (w - 72.0) * look.progress, 3.0), white);
+        // Round corners.
+        let (pw, ph, r) = (cv.pixmap.width() as usize, cv.pixmap.height() as usize, 18.0 * self.scale);
+        let n = r.ceil() as usize;
+        let px = cv.pixmap.data_mut();
+        for y in 0..n.min(ph) { for x in 0..n.min(pw) {
+            let (dx, dy) = (r - x as f32 - 0.5, r - y as f32 - 0.5);
+            let a = (r - dx.hypot(dy) + 0.5).clamp(0.0, 1.0);
+            if a >= 1.0 { continue; }
+            for (x, y) in [(x, y), (pw - 1 - x, y), (x, ph - 1 - y), (pw - 1 - x, ph - 1 - y)] { for v in &mut px[(y * pw + x) * 4..][..4] { *v = (f32::from(*v) * a) as u8; } }
+        } }
     }
 }
 
@@ -308,7 +382,6 @@ mod win {
     const CLASS: &str = "MLStudioSplash";
     /// The frame timer and its period (ms).
     const TIMER: usize = 1;
-    const FRAME_MS: u32 = 15;
 
     /// The splash's window, as the splash thread made it (0 until then).
     pub struct Window {
@@ -441,7 +514,7 @@ mod win {
             // The first frame before the window shows.
             frame(hwnd);
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            SetTimer(hwnd, TIMER, FRAME_MS, None);
+            SetTimer(hwnd, TIMER, super::pace().as_millis() as u32, None);
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 TranslateMessage(&msg);
@@ -530,8 +603,6 @@ mod x11 {
 
     use super::{device, Anim, Painter, Shared};
 
-    /// Time between frames.
-    const FRAME: Duration = Duration::from_millis(16);
 
     /// The splash thread (it closes the window once `Shared::closed` is set).
     pub struct Window;
@@ -624,7 +695,7 @@ mod x11 {
         let start = Instant::now();
         let mut mapped = false;
         while !shared.closed.load(Ordering::SeqCst) {
-            let next = Instant::now() + FRAME;
+            let next = Instant::now() + super::pace();
             let (progress, what, done) = shared.feed();
             let Some(look) = anim.frame(start.elapsed().as_secs_f32(), progress, &what, done) else {
                 shared.gone.store(true, Ordering::Release);
@@ -691,8 +762,6 @@ mod mac {
     pub const ARG: &str = "--splash";
     /// Above every other window, the Dock and floating panels included (`NSStatusWindowLevel`).
     const LEVEL: isize = 25;
-    /// Time between frames.
-    const FRAME: Duration = Duration::from_millis(16);
 
     fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
         m.lock().unwrap_or_else(|e| e.into_inner())
@@ -801,7 +870,7 @@ mod mac {
         let mut anim = Anim::default();
         let start = Instant::now();
         while !shared.closed.load(Ordering::SeqCst) {
-            let next = Instant::now() + FRAME;
+            let next = Instant::now() + super::pace();
             let (progress, what, done) = shared.feed();
             let Some(look) = anim.frame(start.elapsed().as_secs_f32(), progress, &what, done) else { break };
             if let Some(img) = image(painter.paint(&look)) {
@@ -918,15 +987,17 @@ mod tests {
 
     #[test]
     fn splash_preserves_clear_background_and_shows_loading_progress() {
+        set_check(&crate::journey::ON, false);
         for scale in [1.0, 2.0] {
             let mut painter = Painter::new(scale).unwrap();
-            let mut look = Look { alpha: 1.0, scale: 1.0, progress: 0.25, caption: "Loading project".into() };
+            let mut look = Look { alpha: 1.0, scale: 1.0, progress: 0.25, caption: "Loading project".into(), at: 1.0 };
             let first = painter.paint(&look).clone();
             let at = |p: &Pixmap, x: f32, y: f32| p.pixel((x * scale) as u32, (y * scale) as u32).unwrap();
             assert_eq!(at(&first, 0.0, 0.0).alpha(), 0);
             // Beside the logo (350 px wide, centred): AQUILA's artwork is opaque where ML Studio's had a gap.
             assert_eq!(at(&first, 20.0, 220.0).alpha(), 0);
-            assert!(first.pixels().iter().any(|p| p.alpha() == 255 && p.blue() > 230 && p.red() < 50));
+            // The platinum of the record, and the black of its label.
+            for bright in [true, false] { assert!(first.pixels().iter().filter(|p| p.alpha() == 255 && if bright { p.red().min(p.blue()) > 225 } else { p.red().max(p.blue()) < 40 }).count() > 300); }
             look.progress = 1.0;
             let last = painter.paint(&look);
             assert!(at(last, 285.0, 429.0).alpha() > at(&first, 285.0, 429.0).alpha());
@@ -936,6 +1007,30 @@ mod tests {
                 last.save_png(dir.join(format!("ml-splash-{scale}.png"))).unwrap();
             }
         }
+    }
+
+    /// With the journey on, the opening is the place one has come to: full, round at the corners, alive, and with the
+    /// progress along its lower edge. `AQUILA_SHOTS=<dir>` saves all six.
+    #[test]
+    fn the_opening_shows_the_place_one_has_come_to() {
+        set_check(&crate::journey::ON, true);
+        let shots = std::env::var_os("AQUILA_SHOTS").map(std::path::PathBuf::from);
+        for (k, place) in os_journey::PLACES.iter().enumerate() {
+            crate::story::keep(&os_journey::Progress { done: [0, 8, 20, 32, 40, 44][k], cash: place.from + 340, ..Default::default() });
+            let scale = if k % 2 == 0 { 1.0 } else { 1.5 };
+            let mut painter = Painter::new(scale).unwrap();
+            assert_eq!(painter.place.as_ref().map(|p| (p.1.as_str(), p.2.clone())), Some((place.name, os_journey::money(place.from + 340))));
+            let look = |at: f32, progress: f32| Look { alpha: 1.0, scale: 1.0, progress, caption: "Loading plugins · 50%".into(), at };
+            let first = painter.paint(&look(1.2, 0.1)).clone();
+            let at = |p: &Pixmap, x: f32, y: f32| p.pixel((x * scale) as u32, (y * scale) as u32).unwrap();
+            assert_eq!((at(&first, 0.0, 0.0).alpha(), at(&first, 959.0, 539.0).alpha(), at(&first, 480.0, 270.0).alpha()), (0, 0, 255));
+            let later = painter.paint(&look(5.0, 0.9)).clone();
+            assert!(at(&later, 600.0, 519.0).red() > at(&first, 600.0, 519.0).red(), "the line follows the start");
+            assert!(first.pixels().iter().zip(later.pixels()).filter(|(a, b)| a != b).count() > 20_000, "{} stands still", place.name);
+            if let Some(dir) = &shots { std::fs::create_dir_all(dir).unwrap(); later.save_png(dir.join(format!("opening-{k}.png"))).unwrap(); }
+        }
+        set_check(&crate::journey::ON, false);
+        assert!(Painter::new(1.0).unwrap().place.is_none());
     }
 
     /// The Windows startup sound preference is stored and defaults to off.

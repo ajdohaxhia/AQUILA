@@ -1,0 +1,3 @@
+OSPRESET 1
+plugin=AQ Phase Align	id=clap:com.aquila.studio.aq-phase-align	format=clap	body=params
+Delay = 1000

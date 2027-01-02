@@ -1215,6 +1215,9 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     combo("Default template", 160.0, "Startup project"),
                     combo(&crate::templates::name(), 160.0, DEFAULT_TEMPLATE),
                     Check("Show startup splash screen", true),
+                    Check(crate::start_page::SHOW.label, crate::start_page::SHOW.default),
+                    Check(crate::journey::ON.label, crate::journey::ON.default),
+                    Check(crate::start_page::MUSIC.label, crate::start_page::MUSIC.default),
                     Check("Silent startup", false),
                 ]),
                 gf("System", true, vec![

@@ -205,6 +205,7 @@ fn add_group(
     let mut selection = Vec::new();
     let mut focus = None;
     let routes = band::routes(s, mask, preset)?;
+    for &n in routes.iter().flatten() { crate::bounce_route::reach(&mut candidate, n); }
     for role in roles() {
         let mut player = preset
             .map(|p| p.players[role])

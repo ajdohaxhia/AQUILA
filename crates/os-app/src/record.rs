@@ -12,7 +12,7 @@
 use crate::app::{App, State};
 use crate::knobs::KnobId;
 use crate::playlist::Snap;
-use crate::step_edit::Src;
+use crate::step_edit::{MidiLane, Src};
 use os_model::{ClipSource, Note, TimeMarker};
 
 /// The undo step of a take (FL's name for it).
@@ -202,10 +202,10 @@ pub fn run_on_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
     }
 }
 
-/// A recording count-in under way (spec §3): when it started, a beat's length in seconds, its beats.
+/// The device plays click-only beats while the recording position stays at start.
 #[derive(Debug)]
 pub struct CountIn {
-    from: std::time::Instant,
+    left: u32,
     beat: f64,
     beats: u32,
     start: f64,
@@ -217,8 +217,7 @@ pub struct CountIn {
 impl CountIn {
     /// Beats left (the clock's "REC IN n"); 0 once over.
     pub fn left(&self) -> u32 {
-        let done = (self.from.elapsed().as_secs_f64() / self.beat.max(1e-6)).floor();
-        self.beats.saturating_sub(done.min(f64::from(u32::MAX)) as u32)
+        self.left
     }
 }
 
@@ -386,8 +385,6 @@ pub struct Rec {
     pub count: Option<CountIn>,
     /// Record punch-in position; playback before it is a one-shot pre-roll.
     pub preroll: Option<u32>,
-    /// The count-in's beats left as last drawn.
-    shown: u32,
     /// The score logger (spec §6).
     pub log: crate::score_log::Log,
     /// The history's done steps when the playback that is recording started: TOOLS ▸ Cancel recording goes back to it.
@@ -768,21 +765,24 @@ impl App {
         let wants = self.state.rec.armed || plain_play_count_in;
         let bars = if wants && Opt::Precount.on() && !crate::record_lead::mode() { precount_bars() } else { 0 };
         self.start_playback_counted(bars);
+    }
+
+    pub(crate) fn begin_count_in(&mut self, bars: u32, start: f64) {
+        self.state.rec.count = None;
         if bars > 0 && self.transport.playing() {
             let p = &self.state.project;
             let tempo = p.tick_tempo(self.state.tempo.max(1.0));
             let beat = f64::from(p.beat_ticks()) / f64::from(p.ppq.max(1)) * 60.0 / tempo;
             let beats = bars * u32::from(p.bar().0.max(1));
             self.state.rec.count = Some(CountIn {
-                from: std::time::Instant::now(),
+                left: beats,
                 beat,
                 beats,
-                start: self.transport.tick(),
+                start,
                 pattern: self.state.pattern,
                 song: self.transport.song(),
                 held: Vec::new(),
             });
-            self.state.rec.shown = beats;
         }
     }
 
@@ -958,6 +958,26 @@ impl App {
         r.armed && r.count.is_none() && !self.pre_roll_active() && what.on() && self.transport.playing() && !self.transport.paused()
     }
 
+    // A window redraw can defer a whole batch of MIDI input. Project the
+    // arrival time back within this pass, never across a loop or punch.
+    fn event_tick(&self) -> f64 {
+        let now = self.transport.tick();
+        let Some(at) = self.midi_play.arrival else { return now };
+        let age = at.elapsed().as_secs_f64().min(2.);
+        let p = &self.state.project;
+        // The driver timestamp is in seconds. A batch can cross a tempo point,
+        // so projecting with either the base BPM or the current BPM is insufficient.
+        let at_tick = if self.transport.song() && !crate::scoring::data(&self.state).tempo.is_empty() {
+            let map = p.tempo_map(self.state.tempo);
+            map.tick((map.seconds(now) - age).max(0.)).min(now)
+        } else {
+            now - age * f64::from(p.ppq.max(1)) * p.tick_tempo(self.state.tempo) / 60.
+        };
+        let floor = self.selection_loop().map(|(a, _)| a)
+            .or(self.state.rec.smart.origin).map_or(0., f64::from);
+        at_tick.max(floor.min(now))
+    }
+
     /// Capture the exact bytes sent to this instrument on the note take's timeline.
     /// Commit the playback refresh at the take boundary, even for a controller-only pass.
     pub(crate) fn record_performance(&mut self, row: usize, bytes: [u8; 3]) {
@@ -965,7 +985,7 @@ impl App {
         if !self.rec_live(Opt::Automation) { return; }
         let Some(channel) = self.state.project.channels.get(row).map(|ch| ch.index) else { return };
         let song = self.transport.song();
-        let now = self.transport.tick();
+        let now = self.event_tick();
         self.open_take(song);
         let Some(at) = self.rec_pattern_tick(now, song, channel) else { return };
         let tick = at.max(0.).floor() as u32;
@@ -1053,11 +1073,12 @@ impl App {
         match src {
             Src::Mpe(id) => L::Mpe(id),
             Src::Typing(k) => L::Typing(k as u64),
+            #[cfg(test)]
             Src::Midi(k) => L::Midi(k),
-            Src::Omni(k) => L::Omni(k),
             Src::Touch(k) => L::Touch(k),
-            // A key on one of the MIDI routes: any number no MPE note has.
-            Src::Routed(route, channel, key) => L::Mpe(1 << 63 | (route as u64) << 16 | u64::from(channel) << 8 | u64::from(key)),
+            // A key of a keyboard or of a MIDI route: any number no MPE note has.
+            Src::Input(MidiLane::Device(device, channel), key) => L::Mpe(1 << 62 | (device as u64) << 16 | u64::from(channel) << 8 | u64::from(key)),
+            Src::Input(MidiLane::Route(route, channel), key) => L::Mpe(1 << 63 | (route as u64) << 16 | u64::from(channel) << 8 | u64::from(key)),
         }
     }
 
@@ -1067,14 +1088,14 @@ impl App {
         let target = extra.channel.or_else(|| crate::piano::channel(&self.state));
         if let Some(channel) = target {
             self.memory_midi_down(src, key, velocity, channel);
-            self.state.rec.log.down(Self::log_src(src), key, velocity, channel, std::time::Instant::now());
+            self.state.rec.log.down(Self::log_src(src), key, velocity, channel, self.midi_play.arrival.unwrap_or_else(std::time::Instant::now));
         }
         self.start_on_input(Opt::Notes);
         self.update_count_in();
         let Some(channel) = target else { return };
         let input = NoteInput { src, key, velocity, channel, extra };
         if self.rec_live(Opt::Notes) {
-            self.begin_recorded_note(input, self.transport.tick(), false);
+            self.begin_recorded_note(input, self.event_tick(), false);
         } else if self.state.rec.armed && Opt::Notes.on() && Opt::CaptureHeld.on() {
             if let Some(count) = &mut self.state.rec.count {
                 count.held.retain(|note| note.src != src);
@@ -1086,7 +1107,9 @@ impl App {
     fn begin_recorded_note(&mut self, input: NoteInput, start: f64, from_count_in: bool) {
         let NoteInput { src, key, velocity, channel, extra } = input;
         if let Some(row) = self.state.project.channels.iter().position(|c| c.index == channel) {
-            if !matches!(src,Src::Routed(..)){crate::rack::focus_channel(&mut self.state, row);}
+            if !matches!(src, Src::Input(MidiLane::Route(..), _)) {
+                crate::rack::focus_channel(&mut self.state, row);
+            }
         } else {
             return;
         }
@@ -1111,7 +1134,7 @@ impl App {
     /// A note went up: written when it was being recorded.
     pub(crate) fn record_up_with(&mut self, src: Src, release: Option<u8>) {
         self.memory_midi_up(src, release);
-        self.state.rec.log.up(Self::log_src(src), std::time::Instant::now());
+        self.state.rec.log.up(Self::log_src(src), self.midi_play.arrival.unwrap_or_else(std::time::Instant::now));
         self.update_count_in();
         let r = &mut self.state.rec;
         if let Some(count) = &mut r.count {
@@ -1120,7 +1143,7 @@ impl App {
         let Some(i) = r.held.iter().position(|h| h.src == src) else { return };
         let mut h = r.held.remove(i);
         h.release = release;
-        let now = if self.transport.playing() && !self.transport.paused() { Some(self.transport.tick()) } else { r.last };
+        let now = if self.transport.playing() && !self.transport.paused() { Some(self.event_tick()) } else { r.last };
         self.write_held(h, now);
     }
 
@@ -1266,12 +1289,15 @@ impl App {
     }
 
     fn update_count_in(&mut self) {
-        let Some(count) = &self.state.rec.count else { return };
+        let Some(count) = &mut self.state.rec.count else { return };
         let live = self.transport.playing() && !self.transport.paused();
-        let left = count.left();
-        if live && left != 0 {
-            if left != self.state.rec.shown {
-                self.state.rec.shown = left;
+        // Device startup and buffered rendering can be far apart. Count heard
+        // frames for the display, and open the take only when the transport moves.
+        if live && self.transport.tick() == count.start {
+            let done = (self.transport.played_seconds() / count.beat.max(1e-6)) as u32;
+            let left = count.beats.saturating_sub(done).max(1);
+            if left != count.left {
+                count.left = left;
                 self.invalidate();
             }
             return;
@@ -1615,7 +1641,6 @@ mod tests {
         app.toggle_record(); app.act(Action::Play); app.transport.pretend_at(5., false);
         app.midi_notes(vec![Msg::On { ch: 0, key: 64, vel: 100 }]);
         assert!(held_notes(&app.state, 5.).is_empty(), "count-in is not a recorded take");
-        app.state.rec.count.as_mut().unwrap().from -= std::time::Duration::from_secs(60);
         app.transport.pretend_at(36., false); app.record_tick();
         let preview = held_notes(&app.state, 36.);
         assert_eq!((preview[0].position, preview[0].length), (5, 31));
@@ -2522,6 +2547,34 @@ mod tests {
     }
 
     #[test]
+    fn a_delayed_audio_start_cannot_open_a_take_during_the_clicks() {
+        let mut app = app();
+        app.transport.shutdown();
+        app.state.song_mode = false;
+        app.state.piano.marker = 48;
+        crate::record_lead::set_mode(false, true);
+        app.toggle_record();
+        app.act(Action::Play);
+        let count = app.state.rec.count.as_ref().unwrap();
+        let beats = count.beats;
+        app.transport.pretend_count_in_frames(48., (count.beat * 48_000.).ceil() as u64);
+        app.record_tick();
+        assert_eq!(app.state.rec.count.as_ref().unwrap().left(), beats - 1);
+        app.transport.pretend_count_in_frames(48., 48_000 * 60);
+        app.record_down_with(Src::Midi(60), 60, 90, Extra::default());
+        app.record_up_with(Src::Midi(60), None);
+        assert!(app.state.rec.count.is_some());
+        assert!(crate::piano::notes(&app.state).is_empty());
+        app.record_down_with(Src::Midi(64), 64, 90, Extra::default());
+        app.transport.pretend_at(72., false);
+        app.record_up_with(Src::Midi(64), None);
+        app.act(Action::Stop);
+        let notes = crate::piano::notes(&app.state);
+        assert_eq!(notes.len(), 1);
+        assert_eq!((notes[0].key, notes[0].position), (64, 48));
+    }
+
+    #[test]
     fn held_midi_note_crosses_the_count_in_and_joins_the_normal_take() {
         let mut app = app();
         app.state.song_mode = false;
@@ -2532,10 +2585,12 @@ mod tests {
         app.toggle_record();
 
         for capture in [true, false] {
+            // Stop can leave the marker at the previous take's end. Model a
+            // fresh take from that actual marker instead of seeking mid-count.
+            let origin = f64::from(app.state.piano.marker);
             app.act(Action::Play);
-            app.transport.pretend_at(5.0, false);
-            let count = app.state.rec.count.as_mut().expect("count-in started");
-            count.from = std::time::Instant::now();
+            assert_eq!(app.state.rec.count.as_ref().unwrap().start, origin);
+            app.transport.pretend_at(origin, false);
             let down = |a: &mut App, key| a.record_down_with(Src::Midi(key), u16::from(key), 90, Extra::default());
             down(&mut app, 60);
             app.record_up_with(Src::Midi(60), None);
@@ -2546,8 +2601,7 @@ mod tests {
             if !capture {
                 app.toggle_record_option(Opt::CaptureHeld);
             }
-            app.state.rec.count.as_mut().unwrap().from -= std::time::Duration::from_secs(60);
-            app.transport.pretend_at(36.0, false);
+            app.transport.pretend_at(origin + 31., false);
             // The release can arrive before the next UI poll.
             app.record_up_with(Src::Midi(64), Some(45));
             app.act(Action::Stop);
@@ -2568,6 +2622,7 @@ mod tests {
             }
         }
         app.toggle_record_option(Opt::CaptureHeld);
+        app.state.piano.marker = 0;
         app.act(Action::Play);
         app.transport.pretend_at(0.0, false);
         app.record_down_with(Src::Midi(67), 67, 90, Extra::default());
@@ -2684,4 +2739,4 @@ mod tests {
     }
 }
 
-impl App{pub(crate) fn record_mpe_point(&mut self,src:Src,lane:u8,value:f32){let now=self.transport.tick();let Some(h)=self.state.rec.held.iter().find(|h|h.src==src)else{return;};let Some(id)=h.extra.expression else{return;};let at=(now-h.start).max(0.)as f32;if let Some(e)=id.checked_sub(1).and_then(|i|self.state.project.mpe.expressions.get_mut(i as usize)){let points=&mut e.lanes[usize::from(lane.min(2))];if points.len()<100_000&&points.last().is_none_or(|p|p.value!=value){points.push(os_model::mpe::Point{at,value,smooth:false});}}}}
+impl App{pub(crate) fn record_mpe_point(&mut self,src:Src,lane:u8,value:f32){let now=self.event_tick();let Some(h)=self.state.rec.held.iter().find(|h|h.src==src)else{return;};let Some(id)=h.extra.expression else{return;};let at=(now-h.start).max(0.)as f32;if let Some(e)=id.checked_sub(1).and_then(|i|self.state.project.mpe.expressions.get_mut(i as usize)){let points=&mut e.lanes[usize::from(lane.min(2))];if points.len()<100_000&&points.last().is_none_or(|p|p.value!=value){points.push(os_model::mpe::Point{at,value,smooth:false});}}}}

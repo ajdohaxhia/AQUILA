@@ -8,19 +8,8 @@
 
 pub const WEBSITE_URL: &str = crate::links::HOME;
 pub const HELP_INDEX_URL: &str = "https://getlemonstudio.app/wiki/";
-pub const SHORTCUTS_URL: &str = "https://getlemonstudio.app/wiki/reference/keyboard-shortcuts/";
-pub const TROUBLESHOOTING_URL: &str = "https://getlemonstudio.app/wiki/reference/troubleshooting/";
 pub const REPORT_BUG_URL: &str = "https://github.com/ajdohaxhia/AQUILA/issues/new/choose";
 pub const SOURCE_CODE_URL: &str = crate::links::HOME;
-
-/// HELP ▸ Tutorials ▸, as (entry, page): the wiki's pages for starting out, in the order it gives them.
-pub const TUTORIALS: [(&str, &str); 5] = [
-    ("Start here", "https://getlemonstudio.app/wiki/getting-started/"),
-    ("Set up your audio", "https://getlemonstudio.app/wiki/getting-started/audio-setup/"),
-    ("A tour of the window", "https://getlemonstudio.app/wiki/getting-started/tour/"),
-    ("Your first song", "https://getlemonstudio.app/wiki/getting-started/first-song/"),
-    ("Command-line rendering", "https://getlemonstudio.app/wiki/reference/command-line-rendering/"),
-];
 
 /// The wiki's overview of Lemon Studio's own plugins.
 pub const PLUGINS_URL: &str = "https://getlemonstudio.app/wiki/plugins/";
@@ -63,7 +52,10 @@ const PLUGIN_PAGES: [(&str, &str); 29] = [
 pub(crate) fn plugin_topic(name: &str) -> Option<&'static str> {
     // These have a page under their own name.
     const OWN: [&str; 13] = ["ML Denoise", "ML Pedals", "ML Gate", "ML Bus Comp", "ML Saturator", "ML Low End", "ML Width", "ML Rotor", "ML Vocoder", "ML Vocal Rider", "ML Air", "ML Breath", "ML Doubler"];
-    let mut own = OWN.into_iter().chain(crate::plugins::LINKED_INSTRUMENTS);
+    let mut own = OWN
+        .into_iter()
+        .chain(crate::plugins::LINKED_INSTRUMENTS)
+        .chain(crate::plugins::LINKED_EFFECTS.into_iter().filter(|n| n.starts_with("AQ ")));
     if name == ml_spectral_duck::NAME { return Some("Duck a frequency band with Spectral Duck"); }
     own.find(|own| *own == name)
 }
@@ -86,11 +78,6 @@ pub fn plugin_page(name: &str) -> String {
         Some((_, page)) => format!("{PLUGINS_URL}{page}/"),
         None => PLUGINS_URL.to_owned(),
     }
-}
-
-/// HELP ▸ Tutorials ▸'s entries.
-pub fn tutorial_items() -> Vec<crate::playlist::PItem> {
-    TUTORIALS.iter().map(|&(label, url)| crate::playlist::PItem::new(label, crate::playlist::Cmd::Web(url))).collect()
 }
 
 /// Opens `url` in the default web browser (tests: nothing).
@@ -124,8 +111,6 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let at = |label: &str| (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == label)).unwrap();
         for (label, url) in [
-            ("Keyboard shortcuts", super::SHORTCUTS_URL),
-            ("Troubleshooting", super::TROUBLESHOOTING_URL),
             ("Report a bug", super::REPORT_BUG_URL),
             ("AQUILA website", super::WEBSITE_URL),
         ] {
@@ -143,27 +128,27 @@ mod tests {
         }
     }
 
-    /// Help goes to the website: the wiki is what Help index, the tutorials and a plugin's Help open.
+    /// The wiki is what About's button and the older plugins' Help open.
     #[test]
     fn help_goes_to_the_website() {
-        let pages = [super::HELP_INDEX_URL, super::SHORTCUTS_URL, super::TROUBLESHOOTING_URL, super::PLUGINS_URL];
-        for url in pages.into_iter().chain(super::TUTORIALS.map(|(_, url)| url)) {
+        for url in [super::HELP_INDEX_URL, super::PLUGINS_URL] {
             assert!(url.starts_with("https://getlemonstudio.app/wiki/"), "{url}");
         }
     }
 
-    /// Tutorials ▸ works: its submenu lists the wiki's pages for starting out, each opening its page.
+    /// Tutorials, shortcuts and troubleshooting are in the program: they need no internet.
     #[test]
-    fn tutorials_open_their_pages() {
-        use crate::views::menus::submenu;
+    fn help_stays_in_the_program() {
+        use crate::help::{is_open, on_tours};
         let mut app = crate::app::App::new(None);
-        let at = (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == "Tutorials")).unwrap();
-        assert!(works(HELP_MENU, item_at(HELP_MENU, at).unwrap()));
-        let items = submenu(HELP_MENU, "Tutorials").unwrap()(&app.state);
-        let labels: Vec<&str> = items.iter().map(|i| i.label.as_ref()).collect();
-        assert_eq!(labels, ["Start here", "Set up your audio", "A tour of the window", "Your first song", "Command-line rendering"]);
-        crate::playlist::run(&mut app, items[0].cmd.clone());
-        assert_eq!(app.state.message.as_deref(), Some(format!("Opening {}", super::TUTORIALS[0].1).as_str()));
+        let at = |label: &str| (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+        for label in ["Tutorials", "Keyboard shortcuts", "Troubleshooting"] {
+            app.state.settings.open = false;
+            app.menu_item(HELP_MENU, at(label));
+            assert!(is_open(&app.state), "{label}");
+            assert_eq!(on_tours(&app.state), label == "Tutorials");
+            assert!(app.state.message.as_deref().is_none_or(|m| !m.starts_with("Opening http")), "{label}");
+        }
     }
 
     /// About... opens the settings window on its About page, however it's reached.

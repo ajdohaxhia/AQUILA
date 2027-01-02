@@ -62,6 +62,9 @@ pub trait Extension: Send + Sync {
     fn dragging(&self) -> bool { false }
     fn moved(&self, _x:f32, _y:f32) -> bool { false }
     fn release(&self, _context:Option<&Arc<dyn GuiContext>>) -> bool { false }
+    /// Pointer movement of a drag the extension owns (the cursor is locked while [`Extension::dragging`] is true):
+    /// logical px since the last event. Return true when the extension took it.
+    fn drag_delta(&self, _dx: f32, _dy: f32, _mods: Mods) -> bool { false }
     fn pointer_down(&self, x: f32, y: f32, button: Btn, _mods: Mods, _double: bool, context: Option<&Arc<dyn GuiContext>>) -> bool {
         button == Btn::Left && self.click(x, y, context)
     }
@@ -132,7 +135,8 @@ impl Editor for FxEditor {
     }
 
     fn size(&self) -> (u32, u32) {
-        self.spec.size
+        let z = self.shared.ui_scale();
+        (((self.spec.size.0 as f32) * z).round() as u32, ((self.spec.size.1 as f32) * z).round() as u32)
     }
 
     fn set_scale_factor(&self, factor: f32) -> bool {
@@ -350,7 +354,10 @@ impl Logic {
             return vec![Act::Repaint];
         }
         if self.shared.extension.as_ref().is_some_and(|e| e.pointer_down(x, y, btn, m, dbl, self.context.as_ref())) {
-            return vec![Act::Repaint];
+            let mut acts = vec![Act::Repaint];
+            // An extension-owned drag (AQ knobs) locks the pointer like the editor's own dials.
+            if self.shared.extension.as_ref().is_some_and(|e| e.dragging()) { acts.push(Act::Lock); }
+            return acts;
         }
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
         let id = t.id().to_string();
@@ -383,7 +390,10 @@ impl Logic {
 
     /// Mouse movement during a locked drag (logical px since the last event).
     pub fn delta(&mut self, dx: f32, dy: f32, m: Mods) -> Vec<Act> {
-        let Some(Drag { id, v, px }) = self.drag.clone() else { return vec![] };
+        let Some(Drag { id, v, px }) = self.drag.clone() else {
+            if self.shared.extension.as_ref().is_some_and(|e| e.drag_delta(dx, dy, m)) { return vec![Act::Repaint]; }
+            return vec![];
+        };
         let f = if m.ctrl { FINE } else { 1.0 };
         let travel = if matches!(self.view.pressed, Some(Target::Horizontal(_, _))) { dx } else { -dy };
         let v = (v + os_plugkit::control_input::drag(travel) * f / px).clamp(0.0, 1.0);
@@ -421,8 +431,11 @@ impl Logic {
     }
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
+    /// An extension may have a list to scroll; what it turns asks `control_input::turning` itself.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        let turns = os_plugkit::control_input::turns(m.ctrl);
         if self.drag.is_none() && self.shared.extension.as_ref().is_some_and(|e|e.wheel(x,y,notches)) {return vec![Act::Repaint];}
+        if !turns { return vec![]; }
         let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_))) else { return vec![] };
         let id = t.id().to_string();
         let (lo, hi) = self.range(&id);
@@ -595,6 +608,11 @@ mod win32 {
         hwnd: HWND,
         canvas: Canvas,
         buf: Vec<u32>,
+        /// The window's DPI scale.
+        dpi: f32,
+        /// Logical UI zoom (the AQ chrome's scale control; 1.0 for ordinary effects).
+        zoom: f32,
+        /// Effective scale: `dpi * zoom`.
         scale: f32,
         /// Painted size in device px.
         size: (u32, u32),
@@ -642,7 +660,9 @@ mod win32 {
         ctx: Arc<dyn GuiContext>,
         slot: Arc<AtomicIsize>,
     ) -> Handle {
-        let scale = if scale > 0.0 { scale } else { 1.0 };
+        let dpi = if scale > 0.0 { scale } else { 1.0 };
+        let zoom = shared.ui_scale();
+        let scale = dpi * zoom;
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(spec.size.0), px(spec.size.1));
         shared.editor_open.store(true, Ordering::Relaxed);
@@ -654,6 +674,8 @@ mod win32 {
                 hwnd: std::ptr::null_mut(),
                 canvas: Canvas::new(size.0, size.1, scale).expect("canvas"),
                 buf: vec![0; (size.0 * size.1) as usize],
+                dpi,
+                zoom,
                 scale,
                 size,
                 logic: Logic::new(spec, params, shared.clone(), Some(ctx)),
@@ -845,10 +867,30 @@ mod win32 {
             unsafe { InvalidateRect(self.hwnd, std::ptr::null(), 0) };
         }
 
+        /// Follows a logical zoom change: resizes the canvas and the editor window, keeping the same logical layout.
+        fn apply_zoom(&mut self, zoom: f32) {
+            self.zoom = zoom;
+            let eff = self.dpi * zoom;
+            let w = ((self.logic.spec.size.0 as f32) * eff).round() as u32;
+            let h = ((self.logic.spec.size.1 as f32) * eff).round() as u32;
+            self.canvas.resize(w, h, eff);
+            self.scale = eff;
+            self.size = (w, h);
+            self.buf.resize((w * h) as usize, 0);
+            unsafe {
+                SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0, w as i32, h as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self, changed: bool) {
             if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.send_edits();
+            let want = self.logic.shared.ui_scale();
+            if (want - self.zoom).abs() > 1e-3 {
+                self.apply_zoom(want);
+                self.invalidate();
+            }
             let expired = self.logic.vals.expire();
             let animate = std::time::Instant::now() >= self.next_animation
                 && self.logic.shared.extension.as_ref().is_none_or(|e| e.animation_pending());
@@ -916,7 +958,10 @@ mod win32 {
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(self.logic.spec.size.0, self.logic.spec.size.1),
+                Cmd::Metrics => {
+                    let z = self.logic.shared.ui_scale();
+                    os_hostlink::pack_size((self.logic.spec.size.0 as f32 * z).round() as u32, (self.logic.spec.size.1 as f32 * z).round() as u32)
+                }
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
@@ -966,6 +1011,11 @@ mod gui {
         win: Window,
         canvas: Canvas,
         buf: Vec<u32>,
+        /// The window's DPI scale.
+        dpi: f32,
+        /// Logical UI zoom (the AQ chrome's scale control; 1.0 for ordinary effects).
+        zoom: f32,
+        /// Effective scale: `dpi * zoom`.
         scale: f32,
         size: (u32, u32),
         logic: Logic,
@@ -974,6 +1024,7 @@ mod gui {
         dirty: bool,
         /// The host link: the host finds the editor by the window it gave it (spec: plugins/host-link.md).
         link: Arc<Peer>,
+        next_animation: std::time::Instant,
     }
 
     impl Drop for Ed {
@@ -1002,19 +1053,22 @@ mod gui {
         ctx: Arc<dyn GuiContext>,
         slot: &px::Slot,
     ) -> Handle {
-        let scale = if scale > 0.0 { scale } else { 1.0 };
+        let dpi = if scale > 0.0 { scale } else { 1.0 };
+        let zoom = shared.ui_scale();
+        let scale = dpi * zoom;
+        let logical = ((spec.size.0 as f32 * zoom).round() as u32, (spec.size.1 as f32 * zoom).round() as u32);
         let size = ((spec.size.0 as f32 * scale).round() as u32, (spec.size.1 as f32 * scale).round() as u32);
         let sh = shared.clone();
         // One page; joined, the editor keeps its size (it has no strip row of its own).
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], spec.size, move || px::notify(&wake));
+        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], logical, move || px::notify(&wake));
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             #[cfg(target_os = "macos")]
             if shared.extension.as_ref().is_some_and(|ext| ext.accepts_files()) { win.accept_files(); }
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(spec, params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), dpi, zoom, scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer, next_animation: std::time::Instant::now() };
             ed.run();
         });
         if thread.is_none() {
@@ -1089,11 +1143,33 @@ mod gui {
             self.win.to_root((x * self.scale) as i32, (y * self.scale) as i32)
         }
 
+        /// Follows a logical zoom change: resizes the canvas and the editor view, keeping the same logical layout.
+        fn apply_zoom(&mut self, zoom: f32) {
+            self.zoom = zoom;
+            let eff = self.dpi * zoom;
+            let w = ((self.logic.spec.size.0 as f32) * eff).round() as u32;
+            let h = ((self.logic.spec.size.1 as f32) * eff).round() as u32;
+            self.canvas.resize(w, h, eff);
+            self.scale = eff;
+            self.size = (w, h);
+            self.buf.resize((w * h) as usize, 0);
+            self.win.resize(w, h);
+            self.link.set_size(
+                ((self.logic.spec.size.0 as f32) * zoom).round() as u32,
+                ((self.logic.spec.size.1 as f32) * zoom).round() as u32,
+            );
+            self.dirty = true;
+        }
+
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
             if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
+            let want = self.logic.shared.ui_scale();
+            if (want - self.zoom).abs() > 1e-3 {
+                self.apply_zoom(want);
+            }
             self.dirty |= self.logic.vals.expire()
-                || self.logic.shared.extension.as_ref().is_none_or(|e| e.animation_pending());
+                || std::time::Instant::now() >= self.next_animation && self.logic.shared.extension.as_ref().is_none_or(|e| e.animation_pending());
             if self.logic.hint != self.last_hint {
                 self.last_hint.clone_from(&self.logic.hint);
                 // The host shows the hint in its title bar (hosted mode).
@@ -1155,10 +1231,14 @@ mod gui {
         fn paint(&mut self) {
             self.canvas.sync_stock_editor_theme();
             self.dirty = false;
+            let started = std::time::Instant::now();
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
             self.canvas.copy_to_xrgb(&mut self.buf);
             self.win.blit(&self.buf, self.size.0, self.size.1);
+            // A picture that takes long leaves the processor three times as long to the sound.
+            let interval = self.logic.shared.extension.as_ref().map_or(std::time::Duration::from_millis(30), |e| e.animation_interval());
+            self.next_animation = started + interval.max(started.elapsed().saturating_mul(4));
         }
     }
 }

@@ -1,0 +1,29 @@
+OSPRESET 1
+plugin=AQ Wavetable	id=clap:com.aquila.studio.aq-wavetable	format=clap	body=params
+Morph = 55
+Motion = 75
+Space = 65
+Width = 85
+Level = 87
+Osc 1 Wave = 2
+Morph 2 = 60
+Osc 1 Level = 70
+Osc 2 Level = 55
+Osc 2 Tune = 120
+Unison = 4
+Detune = 40
+Cutoff = 401
+Resonance = 20
+Attack = 401
+Decay = 479
+Sustain = 75
+Release = 462
+Filter Env = 25
+LFO Rate = 6
+LFO Depth = 45
+Curve Time = 481
+Curve Depth = 55
+Drive = 8
+Chorus = 35
+Reverb Size = 75
+Reverb Type = 2

@@ -28,7 +28,7 @@ pub enum Event {
 struct Member {
     key: u8,
     id: i32,
-    up: bool,
+    release: Option<u8>,
     bend: f32,
     pressure: f32,
     slide: f32,
@@ -38,7 +38,7 @@ impl Default for Member {
         Self {
             key: 0,
             id: -1,
-            up: false,
+            release: None,
             bend: 0.,
             pressure: 0.,
             slide: 0.5,
@@ -191,13 +191,13 @@ impl Decoder {
             0x90 if v > 0 && mgr.is_some() => {
                 let old = self.members[ch];
                 if old.id >= 0 {
-                    out.push(off(old, ch, 64));
+                    out.push(off(old, ch, old.release.unwrap_or(64)));
                 }
                 self.next = self.next.wrapping_add(1) & 0x7fffffff;
                 let m = &mut self.members[ch];
                 m.id = self.next;
                 m.key = a;
-                m.up = false;
+                m.release = None;
                 out.push(Event::On {
                     channel: ch as u8,
                     key: a,
@@ -212,7 +212,7 @@ impl Decoder {
                 let m = &mut self.members[ch];
                 if m.id >= 0 && m.key == a {
                     if self.pedal[mgr.unwrap() as usize] {
-                        m.up = true;
+                        m.release = Some(v);
                     } else {
                         out.push(off(*m, ch, v));
                         m.id = -1;
@@ -250,27 +250,32 @@ impl Decoder {
                     }
                 }
             }
-            0xb0 if a == 64 && manager => {
-                self.pedal[ch] = v >= 64;
-                if v < 64 {
+            0xb0 if (a == 64 || a == 121) && manager => {
+                self.pedal[ch] = a == 64 && v >= 64;
+                if !self.pedal[ch] {
                     for c in 0..16 {
                         if self.manager(c as u8) == Some(ch as u8)
-                            && self.members[c].up
                             && self.members[c].id >= 0
+                            && let Some(release) = self.members[c].release.take()
                         {
-                            out.push(off(self.members[c], c, 64));
+                            out.push(off(self.members[c], c, release));
                             self.members[c].id = -1;
                         }
                     }
                 }
             }
-            0xb0 if a == 120 || a == 123 => {
+            0xb0 if a == 120 || a >= 123 => {
                 for c in 0..16 {
                     if self.members[c].id >= 0
                         && (c == ch || manager && self.manager(c as u8) == Some(ch as u8))
                     {
-                        out.push(off(self.members[c], c, 64));
-                        self.members[c].id = -1;
+                        let held = self.manager(c as u8).is_some_and(|zone| self.pedal[zone as usize]);
+                        if held && a != 120 {
+                            self.members[c].release.get_or_insert(64);
+                        } else {
+                            out.push(off(self.members[c], c, 64));
+                            self.members[c].id = -1;
+                        }
                     }
                 }
             }
@@ -282,6 +287,24 @@ impl Decoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mpe_pedal_retains_release_velocity_and_obeys_channel_mode() {
+        let mut d = Decoder::default();
+        for b in os_model::mpe::Config::default().setup() { d.receive(b); }
+        d.receive([0xb0, 64, 127]);
+        d.receive([0x91, 60, 110]);
+        d.receive([0x92, 63, 90]);
+        d.receive([0x81, 60, 27]);
+        assert!(d.receive([0xb0, 123, 0]).unwrap().is_empty());
+        let released = d.receive([0xb0, 121, 0]).unwrap();
+        assert_eq!(released.len(), 2);
+        assert!(matches!(released[0], Event::Off { key: 60, velocity, .. } if velocity == 27. / 127.));
+        d.receive([0x91, 63, 100]);
+        d.receive([0xb0, 64, 127]);
+        assert!(matches!(d.receive([0xb0, 120, 0]).unwrap()[0], Event::Off { key: 63, .. }));
+        assert!(d.receive([0xb0, 64, 0]).unwrap().is_empty());
+    }
+
     #[test]
     fn mpe_decoder_unisons_sustain_ranges() {
         let mut d = Decoder::default();

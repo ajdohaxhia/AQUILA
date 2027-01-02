@@ -303,10 +303,20 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
     // Notes: a note-off (or a note-on of velocity 0, unless those are notes) ends the newest open note of its key and
     // channel; notes never ended are left out (§4).
     let mut raw = Vec::new();
+    let mut expressive_channels = vec![[false; 16]; f.tracks.len()];
     let shared=f.tracks.first().filter(|t|!t.events.iter().any(|e|matches!(e.kind,Ev::NoteOn{..}))).map(mpe_configs).unwrap_or_default();
     let mpe:Vec<_>=f.tracks.iter().map(|t|{let own=mpe_configs(t);if own.is_empty(){shared.clone()}else{own}}).collect();
     for (ti, t) in f.tracks.iter().enumerate().filter(|(i, _)| chosen(*i)) {
-        raw.extend(mpe_raw(t,ti,&mpe[ti]).into_iter().filter(|n|on(n.channel)));
+        // Index only the expressive notes. A scan of all earlier notes for each
+        // note-off and controller made ordinary, dense MIDI files quadratic.
+        let mut expressive = std::collections::BTreeSet::new();
+        for n in mpe_raw(t, ti, &mpe[ti]).into_iter().filter(|n| on(n.channel)) {
+            if n.mpe.is_some() {
+                expressive_channels[ti][usize::from(n.channel)] = true;
+                expressive.insert((n.channel, n.key, n.start));
+            }
+            raw.push(n);
+        }
         let mut open: BTreeMap<(u8, u8), Vec<(u32, u8)>> = BTreeMap::new();
         for e in &t.events {
             let (channel, key, end_vel) = match e.kind {
@@ -319,7 +329,7 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
                 _ => continue,
             };
             if let Some((start, velocity)) = open.get_mut(&(channel, key)).and_then(Vec::pop)
-                && on(channel) && !raw.iter().any(|n|n.track==ti&&n.channel==channel&&n.key==key&&n.start==start&&n.mpe.is_some())
+                && on(channel) && !expressive.contains(&(channel, key, start))
             {
                 raw.push(Raw { expression:None,mpe:None,start, end: e.tick, key, velocity, release: end_vel, channel, track: ti });
             }
@@ -348,7 +358,6 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
     let mut parts: BTreeMap<(usize, u8), Part> = BTreeMap::new();
     for r in &raw {
         let k = r.mpe.map_or_else(||part_of(r.track,r.channel),|c|(0x10000+r.track*2+usize::from(c.upper), 0));
-        let name = if o.per_track || r.mpe.is_some() { track_name(f, r.track) } else { format!("Channel #{}", r.channel + 1) };
         let part = parts.entry(k).or_insert_with(|| {
             let program = value_at(f, r.track, r.channel, r.start, |k| matches!(k, Ev::Program { .. })).unwrap_or(0);
             let bank = if r.channel & 15 == DRUM_CHANNEL {
@@ -356,6 +365,7 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
             } else {
                 u16::from(value_at(f, r.track, r.channel, r.start, |k| matches!(k, Ev::Controller { number: 0, .. })).unwrap_or(0))
             };
+            let name = if o.per_track || r.mpe.is_some() { track_name(f, r.track) } else { format!("Channel #{}", r.channel + 1) };
             let gm_patch = pure_player.then(|| {
                 let changes = &programs[usize::from(r.channel & 15)];
                 let program = changes.partition_point(|&(tick, _)| tick <= r.start).checked_sub(1)
@@ -377,19 +387,41 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
             ..Note::step(0, 0)
         });
     }
-    // Channel volume, pan and pitch from controllers 7 and 10 and the pitch bend, for the channels made (§3).
+    // Preserve editable lanes and deliver the remaining performance messages
+    // through the same control points used by live MIDI recording.
     for (ti, t) in f.tracks.iter().enumerate().filter(|(i, _)| chosen(*i)) {
+        let controls_only = mpe[ti].is_empty() &&
+            !t.events.iter().any(|e| matches!(e.kind, Ev::NoteOn { velocity: 1.., .. }));
         for e in &t.events {
-            let Some(ch) = e.kind.channel().filter(|&c| on(c)&&!raw.iter().any(|n|n.track==ti&&n.channel==c&&n.mpe.is_some())) else { continue };
+            let Some(ch) = e.kind.channel().filter(|&c| on(c) && !expressive_channels[ti][usize::from(c & 15)]) else { continue };
             let (param, value) = match e.kind {
                 Ev::Controller { number: 7, value, .. } => (ControlPoint::VOLUME, i32::from(value) * 100),
                 Ev::Controller { number: n @ (1 | 2 | 11), value, .. } => (0x4c00 + u16::from(n), i32::from(value)),
                 Ev::Controller { number: 64, value, .. } => (ControlPoint::SUSTAIN, i32::from(value)),
                 Ev::Controller { number: 10, value, .. } => (ControlPoint::PAN, i32::from(value) * 100),
                 Ev::PitchBend { value, .. } => (ControlPoint::PITCH, i32::from(value) * 200 / 8192),
+                // MPE setup and channel mode commands belong to the source device.
+                Ev::Controller { number: 6 | 38 | 96..=101 | 120..=127, .. } => continue,
+                Ev::Controller { .. } | Ev::KeyPressure { .. } | Ev::ChannelPressure { .. } | Ev::Program { .. } => {
+                    let bytes = match e.kind {
+                        Ev::Program { program, .. } => [0xc0 | ch, program, 0],
+                        _ => midi_bytes(&e.kind).unwrap(),
+                    };
+                    let point = ControlPoint::performance(at(e.tick), 0, bytes);
+                    (point.param(), point.value)
+                }
                 _ => continue,
             };
-            if let Some(p) = parts.get_mut(&part_of(ti, ch)) {
+            let key = part_of(ti, ch);
+            // Recover controller-only takes exported by the Piano Roll or FILE menu.
+            // Keep setup-only and MPE conductor tracks out of the rack.
+            if controls_only && !matches!(e.kind, Ev::Program { .. }) {
+                parts.entry(key).or_insert_with(|| Part {
+                    name: if o.per_track { track_name(f, ti) } else { format!("Channel #{}", ch + 1) },
+                    mpe: None, expressions: Vec::new(), gm_patch: None, notes: Vec::new(), controls: Vec::new(), bank: 0, program: 0,
+                });
+            }
+            if let Some(p) = parts.get_mut(&key) {
                 p.controls.push(ControlPoint::new(at(e.tick), 0, param, value));
             }
         }
@@ -541,9 +573,23 @@ fn signature_event(m: &TimeMarker, tick: u32) -> Event {
 }
 
 fn performance_event(point: &ControlPoint, channel: u8, tick: u32) -> Option<Event> {
-    let mut bytes = ControlPoint::performance_bytes(point.param(), point.value)?;
-    if bytes[0] & 15 == 0 { bytes[0] |= channel; }
-    Some(Event { tick, kind: midi_kind(bytes) })
+    let kind = match point.param() {
+        ControlPoint::PAN | ControlPoint::VOLUME => Ev::Controller {
+            channel,
+            number: if point.param() == ControlPoint::PAN { 10 } else { 7 },
+            value: ((point.value.clamp(0, 12700) + 50) / 100) as u8,
+        },
+        ControlPoint::PITCH => Ev::PitchBend {
+            channel,
+            value: (f64::from(point.value) * 8192. / 200.).round().clamp(-8192., 8191.) as i16,
+        },
+        _ => {
+            let mut bytes = ControlPoint::performance_bytes(point.param(), point.value)?;
+            if bytes[0] & 15 == 0 { bytes[0] |= channel; }
+            midi_kind(bytes)
+        }
+    };
+    Some(Event { tick, kind })
 }
 
 /// Piano roll ▸ Export as MIDI file...: the channel with index `ch`'s notes in pattern `n` (spec §9). A type 1 file:
@@ -616,7 +662,7 @@ pub fn project_file(p: &Project, song: bool, n: u16, tempo: f64) -> Smf {
             let mut note=*x;if note.length>0{note.length=(f64::from(note.length)/rate).round().max(1.) as u32;}
             by_ch.entry(x.channel).or_default().push((mapped(x.position), mapped(end), note));
         }
-        for c in ControlPoint::expanded(&pat.controls).iter().filter(|c| inside(c.position) && ControlPoint::performance_bytes(c.param(), c.value).is_some()) {
+        for c in ControlPoint::expanded(&pat.controls).iter().filter(|c| inside(c.position) && performance_event(c, 0, 0).is_some()) {
             performance.entry(c.channel()).or_default().push(ControlPoint { position: mapped(c.position), ..*c });
         }
         if let Some(end)=to {
@@ -937,7 +983,7 @@ impl App {
         }
         let s = &mut self.state;
         crate::piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
-        s.message = Some(format!("Imported {} ({parts} channel{})", file_name(path), if parts == 1 { "" } else { "s" }));
+        s.message = Some(if parts == 1 { format!("Imported {} (1 channel)", file_name(path)) } else { format!("Imported {} ({parts} channels)", file_name(path)) });
         self.invalidate();
     }
 
@@ -955,7 +1001,7 @@ impl App {
         let mut expressive=f.clone();let cfg=s.project.mpe.config(ch);
         if cfg.enabled && expressive.tracks.iter().all(|t|mpe_configs(t).is_empty()) {for track in &mut expressive.tracks{let mut events:Vec<_>=cfg.setup().into_iter().map(|b|Event{tick:0,kind:midi_kind(b)}).collect();events.append(&mut track.events);track.events=events;}}
         let mut imp = convert(&expressive, &Options { per_track: true, ..o.clone() }, s.project.ppq.max(1));
-        if imp.parts.iter().all(|p|p.notes.is_empty()){return self.tell(Kind::Info,TITLE,spans(&["",&file_name(path)," has no notes in the tracks and channels chosen."]));}
+        if imp.parts.is_empty(){return self.tell(Kind::Info,TITLE,spans(&["",&file_name(path)," has no notes in the tracks and channels chosen."]));}
         let mut undo = vec![
             Snap::MpeConfig(s.project.mpe.channels.clone()),
             Snap::Patterns { patterns: s.project.patterns.clone(), current: s.pattern },
@@ -977,7 +1023,7 @@ impl App {
         if placement.is_some() {
             pat.name = Some(stem(path));
         }
-        let mut all: Vec<(Note, bool)> = std::mem::take(&mut pat.notes).into_iter().filter(|x| o.blend || x.channel != ch).map(|x| (x, false)).collect();
+        let mut all: Vec<(Note, bool)> = std::mem::take(&mut pat.notes).into_iter().filter(|x| o.blend || new.is_empty() || x.channel != ch).map(|x| (x, false)).collect();
         all.extend(new.iter().map(|x| (*x, true)));
         all.sort_by_key(|(x, _)| x.position);
         let sel = all.iter().enumerate().filter(|(_, (_, new))| *new).map(|(i, _)| i).collect();
@@ -985,12 +1031,23 @@ impl App {
         // Import the selected tracks' channel controls along with their notes.
         // Replacing a channel removes its old controls; blending keeps other
         // positions, with the imported value winning at an identical event.
-        if !o.blend { pat.controls.retain(|c|c.channel()!=ch); }
-        for c in imp.parts.iter().flat_map(|p|&p.controls) {
-            let point=ControlPoint::new(c.position,ch,c.param(),c.value);
-            if let Some(old)=pat.controls.iter_mut().find(|old|old.kind==point.kind && old.position==point.position) { *old=point; }
-            else { pat.controls.push(point); }
+        // A single MIDI_PERFORMANCE parameter stores many distinct messages.
+        // Match by status and CC/key, and retain ordered events within the import.
+        let identity = |c: &ControlPoint| {
+            let detail = if c.param() == ControlPoint::MIDI_PERFORMANCE {
+                let [status, a, ..] = c.value.to_le_bytes();
+                (status, if matches!(status & 0xf0, 0xa0 | 0xb0) { a } else { 0 })
+            } else { (0, 0) };
+            (c.position, c.param(), detail)
+        };
+        let imported = imp.parts.iter().flat_map(|p| &p.controls);
+        if o.blend || new.is_empty() {
+            let replaced: std::collections::BTreeSet<_> = imported.clone().map(identity).collect();
+            pat.controls.retain(|c| c.channel() != ch || !replaced.contains(&identity(c)));
+        } else {
+            pat.controls.retain(|c| c.channel() != ch);
         }
+        pat.controls.extend(imported.map(|c| ControlPoint::new(c.position, ch, c.param(), c.value)));
         pat.controls.sort_by_key(|c|c.position);
         if o.signatures && !imp.signatures.is_empty() {
             pat.markers.retain(|m| !(m.kind == TimeMarker::SIGNATURE && imp.signatures.iter().any(|x| x.position == m.position)));
@@ -1776,6 +1833,77 @@ mod tests {
         }
         assert_eq!(again.tempos, imp.tempos);
     }
+    #[test]
+    fn midi_guard_import_reopen_and_reexport_controllers() {
+        let mut a = test_app();
+        a.state.selected_channel = 0;
+        let controls = [
+            Ev::Controller { channel: 2, number: 7, value: 110 },
+            Ev::Controller { channel: 2, number: 10, value: 25 },
+            Ev::PitchBend { channel: 2, value: -4096 },
+            Ev::Controller { channel: 2, number: 74, value: 97 },
+            Ev::Controller { channel: 2, number: 21, value: 33 },
+            Ev::ChannelPressure { channel: 2, value: 63 },
+            Ev::KeyPressure { channel: 2, key: 60, value: 41 },
+            Ev::Program { channel: 2, program: 8 },
+        ];
+        let mut events = vec![on(0, 2, 60, 80)];
+        events.extend(controls.iter().cloned().map(|kind| ev(24, kind)));
+        events.push(off(96, 2, 60, 64));
+        let file = Smf { format: 0, ppq: 96, tracks: vec![Track { events }] };
+        let file = os_smf::read(&os_smf::write(&file)).unwrap();
+        let path = Path::new("performance.mid");
+        a.import_into_piano(path, &file, &Options::default());
+        a.import_into_piano(path, &file, &Options { blend: true, ..Default::default() });
+        history::undo(&mut a.state);
+        history::redo(&mut a.state);
+        let bytes = os_flp::project::create(&a.state.project).unwrap().to_bytes().unwrap();
+        let p = os_flp::project::load(&os_flp::FlpFile::parse(&bytes).unwrap()).unwrap();
+        for f in [pattern_file(&p, 1, 0, 120.), project_file(&p, false, 1, 120.)] {
+            let f = os_smf::read(&os_smf::write(&f)).unwrap();
+            let at = u32::from(p.ppq) / 4;
+            let kinds: Vec<_> = f.tracks[1].events.iter().filter(|e| e.tick == at).map(|e| e.kind.clone()).collect();
+            assert_eq!(kinds, controls);
+        }
+    }
+
+    #[test]
+    fn midi_guard_controller_only_take_import_preserves_existing_music() {
+        let mut a = test_app();
+        a.state.selected_channel = 0;
+        let pat = crate::patterns::pat_mut(&mut a.state, 1);
+        pat.notes.push(Note::step(0, 0));
+        let before = pat.clone();
+        let mut p = a.state.project.clone();
+        p.patterns.iter_mut().filter(|p| p.number == 1).for_each(|p| {
+            p.notes.clear();
+            p.controls = vec![ControlPoint::performance(24, 0, [0xb0, 21, 65])];
+        });
+        let file = os_smf::read(&os_smf::write(&pattern_file(&p, 1, 0, 120.))).unwrap();
+        a.import_into_piano(Path::new("cc.mid"), &file, &Options::default());
+        let after = a.state.project.pattern(1).unwrap();
+        assert_eq!(after.notes, before.notes);
+        assert!(after.controls.contains(&ControlPoint::performance(24, 0, [0xb0, 21, 65])));
+        history::undo(&mut a.state);
+        assert_eq!(a.state.project.pattern(1), Some(&before));
+    }
+
+    #[test]
+    fn midi_guard_dense_file_keeps_notes_and_controllers() {
+        let mut events = Vec::new();
+        for i in 0..12_000 {
+            let key = (i % 96) as u8;
+            events.push(on(i * 12, 0, key, 100));
+            events.push(ev(i * 12, Ev::Controller { channel: 0, number: 1, value: key }));
+            events.push(off(i * 12 + 11, 0, key, 64));
+        }
+        let file = Smf { format: 1, ppq: 96, tracks: vec![Track { events }] };
+        let start = std::time::Instant::now();
+        let parts = convert(&file, &Options::default(), 96).parts;
+        eprintln!("MIDI conversion {:?}", start.elapsed());
+        assert_eq!((parts[0].notes.len(), parts[0].controls.len()), (12_000, 12_000));
+    }
+
     #[test]
     fn piano_import_controls_blend_replace_and_undo() {
         let mut a=test_app();let f=three(96);let path=Path::new("controllers.mid");

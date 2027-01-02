@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Tube Warmth	id=clap:com.aquila.studio.aq-tube-warmth	format=clap	body=params
+Drive = 80
+Sag = 45
+Emphasis = 30

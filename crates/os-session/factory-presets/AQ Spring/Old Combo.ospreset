@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Spring	id=clap:com.aquila.studio.aq-spring	format=clap	body=params
+Springs = 1
+Decay = 241
+Tension = 60
+Drip = 65
+Damping = 55
+High Cut = 322
+Mix = 26

@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Acoustic Bass	id=clap:com.aquila.studio.aq-acoustic-bass	format=clap	body=params
+Growl = 34
+Space = 34
+Attack = 28
+Decay = 76
+Release = 334
+Vibrato = 40
+Room Size = 388
+Level = 143

@@ -213,7 +213,7 @@ mod tests {
     fn device_notes_snap_and_release_the_key_they_sounded() {
         use crate::midi_in::{Ev, Msg};
         let mut app = snapping(0, 0);
-        let ev = |msg| Ev { dev: std::sync::Arc::from("Keys"), msg };
+        let ev = |msg| Ev { arrived: None, dev: std::sync::Arc::from("Keys"), msg };
         let mut evs = vec![ev(Msg::On { ch: 0, key: 61, vel: 100 }), ev(Msg::On { ch: 0, key: 64, vel: 100 })];
         devices(&app.state, &mut evs);
         assert_eq!(evs.iter().map(|e| e.msg).collect::<Vec<_>>(), [Msg::On { ch: 0, key: 61, vel: 100 }, Msg::On { ch: 0, key: 64, vel: 100 }], "off: as played");

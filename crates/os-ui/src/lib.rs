@@ -16,9 +16,11 @@ mod stock_pixels;
 mod cache;
 mod glyph;
 pub mod kit;
+pub mod lettering;
 pub mod tabler;
 mod text;
 mod text_layer;
+mod waveform;
 
 use std::hash::Hasher;
 use std::rc::Rc;
@@ -143,6 +145,9 @@ type ChromeArt = fn(&mut Canvas, ChromeIcon, Rect, Color) -> bool;
 pub struct Canvas {
     pub pixmap: Pixmap,
     pub scale: f32,
+    /// Who painted the whole canvas last, if that painter says so: a painter that finds its own number here may
+    /// repaint only what changed since. Zero after a resize, a new look and every `begin_frame(None)`.
+    pub stamp: u64,
     text: text::TextEngine,
     icon_pack: u8,
     icon_color: Option<Color>,
@@ -195,7 +200,7 @@ pub struct Rescaled {
 struct Coverage {
     w: i32,
     h: i32,
-    a: Vec<u8>,
+    a: tiny_skia::Mask,
 }
 
 /// A shape's coverage placed with its top-left at device pixel (x0, y0).
@@ -252,6 +257,7 @@ impl Canvas {
         Ok(Canvas {
             pixmap: Pixmap::new(width.max(1), height.max(1)).ok_or("bad canvas size")?,
             scale,
+            stamp: 0,
             text: text::TextEngine::new()?,
             icon_pack: 0,
             icon_color: None,
@@ -290,6 +296,7 @@ impl Canvas {
             self.pixmap = p;
             self.neon_text.pixels.clear();
         }
+        self.stamp = 0;
         if scale != self.scale {
             // Cached coverage is per scale: entries for the old one would only wait to be evicted.
             self.shapes.clear();
@@ -397,6 +404,10 @@ impl Canvas {
     /// Anti-aliased coverage of `path` at the canvas scale, filled (`stroke` None) or stroked, rasterized by
     /// tiny-skia into a shape-sized buffer and cached by the path, so a repaint of the same shape only blends.
     fn coverage(&mut self, path: &tiny_skia::Path, stroke: Option<&Stroke>) -> Option<Placed> {
+        self.path_coverage(path, stroke, false)
+    }
+
+    fn path_coverage(&mut self, path: &tiny_skia::Path, stroke: Option<&Stroke>, envelope: bool) -> Option<Placed> {
         let k = self.scale;
         // Device bounds, padded for anti-aliasing and the stroke (miter joins reach `miter_limit` half-widths out).
         let b = path.bounds();
@@ -452,20 +463,33 @@ impl Canvas {
             return Some(Placed { x0, y0, cov: c.clone(), key });
         }
         let snapped = rebuild_path(path, pts)?;
-        let mut pm = Pixmap::new(w as u32, h as u32)?;
-        let p = paint(Color::rgb(0xffffff));
-        match stroke {
-            None => pm.fill_path(&snapped, &p, FillRule::Winding, Transform::identity(), None),
-            Some(s) => {
-                // In device pixels: the width scales with the canvas (hairlines below one device pixel as before).
-                let s = Stroke { width: s.width * k, ..s.clone() };
-                pm.stroke_path(&snapped, &p, &s, Transform::identity(), None)
+        // A zooming waveform generates a new long outline on nearly every frame.
+        // Rasterize dense fills into one alpha channel, without an RGBA intermediate.
+        let a = if stroke.is_none() && snapped.points().len() >= 128 {
+            let size = tiny_skia::IntSize::from_wh(w as u32, h as u32)?;
+            if envelope && let Some(data) = waveform::coverage(&snapped, w as usize, h as usize) {
+                tiny_skia::Mask::from_vec(data, size)?
+            } else {
+                let mut mask = tiny_skia::Mask::new(w as u32, h as u32)?;
+                mask.fill_path(&snapped, FillRule::Winding, true, Transform::identity());
+                mask
             }
-        }
-        let a: Vec<u8> = pm.pixels().iter().map(|px| px.alpha()).collect();
+        } else {
+            let mut pm = Pixmap::new(w as u32, h as u32)?;
+            let p = paint(Color::rgb(0xffffff));
+            match stroke {
+                None => pm.fill_path(&snapped, &p, FillRule::Winding, Transform::identity(), None),
+                Some(s) => {
+                    // In device pixels: the width scales with the canvas (hairlines below one device pixel as before).
+                    let s = Stroke { width: s.width * k, ..s.clone() };
+                    pm.stroke_path(&snapped, &p, &s, Transform::identity(), None)
+                }
+            }
+            tiny_skia::Mask::from_vec(pm.pixels().iter().map(|px| px.alpha()).collect(), tiny_skia::IntSize::from_wh(pm.width(), pm.height())?)?
+        };
         let c = Rc::new(Coverage { w, h, a });
         if let Some(key) = key {
-            self.shapes.insert(key, c.clone(), c.a.len() + 64);
+            self.shapes.insert(key, c.clone(), c.a.data().len() + 64);
         }
         Some(Placed { x0, y0, cov: c, key })
     }
@@ -538,7 +562,7 @@ impl Canvas {
             if c.a == 0 {
                 continue;
             }
-            let src = &cov.a[((y - p.y0) * cov.w + (x0 - p.x0)) as usize..][..n];
+            let src = &cov.a.data()[((y - p.y0) * cov.w + (x0 - p.x0)) as usize..][..n];
             let dst = &mut data[(y as usize * pw + x0 as usize) * 4..][..n * 4];
             blend_cov_row(dst.as_chunks_mut::<4>().0, src, c);
         }
@@ -572,7 +596,7 @@ impl Canvas {
                 for y in y0..y1 {
                     let src = ((y - p.y0) * cov.w + (x0 - p.x0)) as usize + i;
                     let dst = y as usize * pw + x0 as usize + i;
-                    blend_cov_row(&mut data[dst..dst + run.len()], &cov.a[src..src + run.len()], c);
+                    blend_cov_row(&mut data[dst..dst + run.len()], &cov.a.data()[src..src + run.len()], c);
                 }
             }
             i += run.len();
@@ -641,6 +665,7 @@ impl Canvas {
         match damage {
             Some(d) => self.begin_region(&[d]),
             None => {
+                self.stamp = 0;
                 self.clips.clear();
                 self.region.clear();
                 self.cover = None;
@@ -861,7 +886,8 @@ impl Canvas {
     }
 
     /// Elliptical radial gradient over `r`: `center` at the middle, `edge` where the normalized
-    /// distance reaches 1 (the half-width / half-height), falling off with the square of the distance.
+    /// distance reaches 1 (the half-width / half-height), falling off with the square of the distance. Colours that one
+    /// sees through are light or shade over what is there, and end softly where they have gone.
     pub fn fill_radial(&mut self, r: Rect, center: Color, edge: Color) {
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
@@ -883,6 +909,26 @@ impl Canvas {
         let (hw, hh) = ((r.w * k / 2.0).max(0.5), (r.h * k / 2.0).max(0.5));
         let pw = self.pixmap.width() as usize;
         let data = self.pixmap.data_mut();
+        if center.a < 255 || edge.a < 255 {
+            let soft = edge.a == 0;
+            for y in y0..y1 {
+                let ny = (y as f32 + 0.5 - my) / hh;
+                if soft && ny * ny >= 1.0 { continue; }
+                for x in x0..x1 {
+                    let nx = (x as f32 + 0.5 - mx) / hw;
+                    let t = (nx * nx + ny * ny).min(1.0);
+                    let a = (f32::from(center.a) + (f32::from(edge.a) - f32::from(center.a)) * t) * if soft { 1.0 - t } else { 1.0 } / 255.0;
+                    if a < 0.002 { continue; }
+                    let i = (y as usize * pw + x as usize) * 4;
+                    for (k, (c, e)) in [(center.r, edge.r), (center.g, edge.g), (center.b, edge.b)].into_iter().enumerate() {
+                        let ink = f32::from(c) + (f32::from(e) - f32::from(c)) * t;
+                        data[i + k] = (f32::from(data[i + k]) * (1.0 - a) + ink * a + 0.5) as u8;
+                    }
+                    data[i + 3] = (f32::from(data[i + 3]) * (1.0 - a) + 255.0 * a + 0.5) as u8;
+                }
+            }
+            return;
+        }
         for y in y0..y1 {
             let ny = (y as f32 + 0.5 - my) / hh;
             for x in x0..x1 {
@@ -973,7 +1019,8 @@ impl Canvas {
                 let alpha=pm.pixels()[(y*w+x) as usize].alpha();
                 for (xx,yy) in [(x,y),(w-1-x,y),(x,h-1-y),(w-1-x,h-1-y)]{a[(yy*w+xx) as usize]=alpha;}
             }}
-            let cov=Rc::new(Coverage{w,h,a});self.shapes.insert(key,cov.clone(),cov.a.len()+64);cov
+            let Some(a)=tiny_skia::IntSize::from_wh(w as u32,h as u32).and_then(|size|tiny_skia::Mask::from_vec(a,size))else{return;};
+            let cov=Rc::new(Coverage{w,h,a});self.shapes.insert(key,cov.clone(),cov.a.data().len()+64);cov
         };
         self.blend(&Placed{x0,y0,cov,key:None},c,None);
     }
@@ -1019,6 +1066,70 @@ impl Canvas {
                 ..Stroke::default()
             };
             self.stroke_with(&path, &stroke, c);
+        }
+    }
+
+    /// A Playlist envelope traverses high peaks left to right then low peaks
+    /// right to left. Other polygons use the general winding rasterizer.
+    pub fn fill_waveform(&mut self, pts: &[(f32, f32)], c: Color) {
+        if let Some(path) = poly_path(pts, true)
+            && !self.outside(path.bounds(), 1.0)
+            && let Some(cov) = self.path_coverage(&path, None, true)
+        {
+            self.blend(&cov, c, None);
+        }
+    }
+
+    /// Paint a mini-map in source order. Only merge touching opaque runs after
+    /// device snapping, so partial damage, fractional scales and layering agree
+    /// with a sequence of individual fill_rect calls.
+    pub fn fill_rect_runs(&mut self, rects: impl Iterator<Item = (Rect, Color)>) {
+        let mut run: Option<((i32, i32), (i32, i32), Color)> = None;
+        for (r, color) in rects {
+            let x = snap_span(r.x, r.w, self.scale);
+            let y = snap_span(r.y, r.h, self.scale);
+            if let Some((rx, ry, ink)) = &mut run {
+                if color == *ink && color.a == 255 && y == *ry && x.0 <= rx.1 && x.1 >= rx.0
+                    && self.editor_paint(color).a == 255 {
+                    rx.0 = rx.0.min(x.0);
+                    rx.1 = rx.1.max(x.1);
+                    continue;
+                }
+                self.fill_px(*rx, *ry, *ink, *ink);
+            }
+            run = Some((x, y, color));
+        }
+        if let Some((x, y, color)) = run { self.fill_px(x, y, color, color); }
+    }
+
+    /// Draw thousands of tiny Piano Roll overview marks with one clip and ink
+    /// setup. Overlays, multiple damage regions and translucent themes retain
+    /// the general compositing path, including any glow buffer maintenance.
+    pub fn fill_note_map(&mut self, notes: impl Iterator<Item = Rect>, color: Color) {
+        let c = self.editor_paint(color);
+        if c.a != 255 || self.cover.is_some() || self.clip_count() != 1 || !self.neon_text.pixels.is_empty() {
+            for rect in notes { self.fill_rect(rect, color); }
+            return;
+        }
+        let (left, top, right, bottom) = self.clip_at(0);
+        if left >= right || top >= bottom { return; }
+        let ink = tiny_skia::PremultipliedColorU8::from_rgba(c.r, c.g, c.b, 255).expect("opaque");
+        let stride = self.pixmap.width() as usize;
+        let pixels = self.pixmap.pixels_mut();
+        for r in notes {
+            let (x0, x1) = snap_span(r.x, r.w, self.scale);
+            let (x0, x1) = (x0.max(left), x1.min(right));
+            if x0 >= x1 { continue; }
+            let (y0, y1) = snap_span(r.y, r.h, self.scale);
+            for y in y0.max(top)..y1.min(bottom) {
+                let offset = y as usize * stride;
+                let row = &mut pixels[offset + x0 as usize..offset + x1 as usize];
+                if row.len() <= 4 {
+                    for p in row { *p = ink; }
+                } else {
+                    row.fill(ink);
+                }
+            }
         }
     }
 
@@ -1670,6 +1781,31 @@ impl Canvas {
         }
     }
 
+    /// Lays a picture on the canvas, one of its pixels on one of the canvas's, with its corner at `x`, `y` in device
+    /// pixels. Nothing is scaled, which makes it the way for pictures as large as the window.
+    pub fn lay(&mut self, from: &Pixmap, x: i32, y: i32) {
+        let (w, h) = (from.width() as i32, from.height() as i32);
+        for ci in 0..self.clip_count() {
+            let (cx0, cy0, cx1, cy1) = self.clip_at(ci);
+            let (x0, y0, x1, y1) = (x.max(cx0), y.max(cy0), (x + w).min(cx1), (y + h).min(cy1));
+            if x0 >= x1 || y0 >= y1 { continue; }
+            self.mark(x0, y0, x1, y1);
+            let (wide, many) = (self.pixmap.width() as usize, (x1 - x0) as usize * 4);
+            let to = self.pixmap.data_mut();
+            for row in y0..y1 {
+                let out = &mut to[(row as usize * wide + x0 as usize) * 4..][..many];
+                let source = &from.data()[((row - y) as usize * w as usize + (x0 - x) as usize) * 4..][..many];
+                for (to, from) in out.as_chunks_mut::<4>().0.iter_mut().zip(source.as_chunks::<4>().0) {
+                    match from[3] {
+                        0 => {}
+                        255 => *to = *from,
+                        a => { let rest = 255 - u32::from(a); for k in 0..4 { to[k] = (u32::from(from[k]) + (u32::from(to[k]) * rest + 127) / 255).min(255) as u8; } }
+                    }
+                }
+            }
+        }
+    }
+
     /// Filter a straight-alpha material sprite over the current clipped surface.
     /// Used for cached mixer materials; does not bypass damage or viewport clipping.
     pub fn image_rgba(&mut self, r: Rect, w: usize, h: usize, px: &[u8]) {
@@ -1864,7 +2000,9 @@ impl Canvas {
         self.fl_aero = aero;
         self.aero_accent = if aero { p.accent } else { os_theme::fl_aero::SWITCH };
         let neon = if let StockEditorTheme::Neon(look) = theme { Some(look) } else { None };
-        self.set_stock_editor_look(neon) || changed
+        let changed = self.set_stock_editor_look(neon) || changed;
+        if changed { self.stamp = 0; }
+        changed
     }
 
     fn set_stock_editor_look(&mut self, look: Option<os_theme::design::StockEditorLook>) -> bool {
@@ -1887,6 +2025,38 @@ impl Canvas {
     pub fn copy_to_xrgb(&self, out: &mut [u32]) {
         self.copy_region_to_xrgb(out,(0,0,self.pixmap.width() as usize,self.pixmap.height() as usize));
     }
+
+    /// A copy of the pixels under `r` (logical), for [`Canvas::put`].
+    pub fn keep(&self, r: Rect) -> Layer {
+        let (x, y, w, h) = self.device_rect(r);
+        let pw = self.pixmap.width() as usize;
+        let data = self.pixmap.pixels();
+        let mut px = Vec::with_capacity(w * h);
+        for row in y..y + h { px.extend_from_slice(&data[row * pw + x..row * pw + x + w]); }
+        Layer { x, y, w, h, px }
+    }
+
+    /// Puts the pixels of a [`Canvas::keep`] back where they were, inside the clip: a picture that does not move is
+    /// painted once and then only copied.
+    pub fn put(&mut self, l: &Layer) {
+        let pw = self.pixmap.width() as usize;
+        for i in 0..self.clip_count() {
+            let (cx0, cy0, cx1, cy1) = self.clip_at(i);
+            let (x0, x1) = ((l.x as i32).max(cx0), ((l.x + l.w) as i32).min(cx1).min(pw as i32));
+            let (y0, y1) = ((l.y as i32).max(cy0), ((l.y + l.h) as i32).min(cy1).min(self.pixmap.height() as i32));
+            if x0 >= x1 || y0 >= y1 { continue; }
+            self.mark(x0, y0, x1, y1);
+            let data = self.pixmap.pixels_mut();
+            let (x0, n) = (x0 as usize, (x1 - x0) as usize);
+            for y in y0 as usize..y1 as usize {
+                let from = (y - l.y) * l.w + x0 - l.x;
+                data[y * pw + x0..y * pw + x0 + n].copy_from_slice(&l.px[from..from + n]);
+            }
+        }
+    }
+
+    /// Whether letters are kept apart for a glow: such a frame is always painted whole.
+    pub fn glowing_text(&self) -> bool { !self.neon_text.pixels.is_empty() }
 
     /// Starts a layer over `r` (logical): the pixels under it are kept, so what is painted over `r` next can be shown
     /// at an opacity (`end_layer`) or taken away as a picture and drawn moved, scaled or turned (`take_layer`,

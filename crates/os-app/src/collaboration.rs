@@ -4,12 +4,11 @@
 
 //! Opt-in direct-host arrangement sessions. All network and package work is off the UI/audio threads.
 use crate::{
-    app::{Action, App, State, Ui, Win},
-    dialog::{Body, DHit, Field},
+    app::{App, State, Win},
+    dialog::{Body, Field},
 };
-use os_collab::{Client, Document, Host, Invitation, Proposal};
+use os_collab::{Client, Document, Host, Invitation, Proposal, router::Closed};
 use os_model::{Arrangement, Pattern};
-use os_ui::{Font, Rect};
 use std::{
     path::PathBuf,
     sync::{
@@ -19,7 +18,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use winit::keyboard::{Key, NamedKey};
 pub const LABEL: &str = "Collaborate...";
 pub const VISIBLE: &str = "visible_collaboration";
 type Result<T> = std::result::Result<T, String>;
@@ -31,7 +29,10 @@ fn err(e: impl std::fmt::Display) -> String {
 mod model;
 #[path = "collaboration_playback.rs"]
 mod playback;
+#[path = "collaboration_window.rs"]
+mod window;
 pub use model::{capture, validate};
+pub(crate) use window::{Form, Now, paint};
 use playback::tick as playback_tick;
 fn local_doc_changed(s: &State, d: &Document) -> bool {
     capture(&s.project).map_or(true, |v| {
@@ -159,8 +160,34 @@ fn merge(sent: &Document, local: &Document, remote: &Document) -> Result<Documen
     Ok(merged)
 }
 
+/// From where an invitation leads here.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Reach {
+    /// From this house, and nobody wanted more.
+    #[default]
+    House,
+    Asking,
+    Everywhere,
+    /// From wherever the address leads that the host has set.
+    ByHand,
+    /// From this house only: no router opens a way in by itself.
+    NoWay,
+    /// From this house only: the router has no address of its own.
+    Behind,
+}
+
+/// What a session begins with.
+struct Begun {
+    host: Option<Host>,
+    invite: Invitation,
+    /// A guest gets the song first.
+    guest: bool,
+    reach: Reach,
+}
+
 enum Event {
     Ready {
+        reach: Reach,
         invitation: String,
         project: Option<PathBuf>,
         document: Document,
@@ -202,6 +229,8 @@ pub struct Runtime {
     remote_parameters: Document,
     pub follow: bool,
     hosting: bool,
+    reach: Reach,
+    people: Vec<String>,
     follow_check: Option<Instant>,
     shared: Document,
     inflight: Option<Document>,
@@ -216,16 +245,6 @@ impl Runtime {
         self.worker.is_some()
     }
 }
-pub struct Form {
-    pub name: Field,
-    pub address: Field,
-    pub invite: Field,
-    pub focus: usize,
-    pub status: String,
-    pub active: bool,
-    pub conflict: bool,
-    pub follow: bool,
-}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Command {
     Field(usize),
@@ -236,29 +255,33 @@ pub enum Command {
     KeepLocal,
     UseShared,
     Follow,
-    Help,
     Recovery,
+    /// Whether somebody in another house can come too.
+    Far,
+    ByHand,
 }
 pub fn open(app: &mut App) {
-    let mut name = Field::default();
-    name.set(&crate::settings_file::get("collaboration_name").unwrap_or("Producer".into()));
-    let mut address = Field::default();
-    address.set(
-        &crate::settings_file::get("collaboration_address")
-            .unwrap_or_else(|| format!("{}:32190", local_address())),
-    );
-    let mut invite = Field::default();
-    invite.set(&app.collaboration.invitation);
-    app.show_form(Body::Collaboration(Form {
-        name,
-        address,
-        invite,
+    use crate::settings_file::{flag, get};
+    let field = |text: &str| { let mut f = Field::default(); f.set(text); f };
+    let form = Form {
+        name: field(&get("collaboration_name").unwrap_or("Producer".into())),
+        address: field(&get("collaboration_address").unwrap_or_else(|| format!("{}:{PORT}", local_address()))),
+        invite: field(&app.collaboration.invitation),
         focus: 0,
-        status: status(app),
-        active: app.collaboration.worker.is_some(),
-        conflict: app.collaboration.conflict.is_some(),
-        follow: app.collaboration.follow,
-    }));
+        far: flag("collaboration_far", true),
+        by_hand: flag("collaboration_by_hand", false),
+        now: now(app),
+    };
+    app.show_form(Body::Collaboration(form));
+}
+
+/// The port that a session has, if it is free.
+const PORT: u16 = 32190;
+
+/// What the window shows.
+fn now(app: &App) -> Now {
+    let rt = &app.collaboration;
+    Now { status: rt.status.clone(), active: rt.worker.is_some(), hosting: rt.hosting, conflict: rt.conflict.is_some(), follow: rt.follow, reach: rt.reach, people: rt.people.clone() }
 }
 fn local_address() -> String {
     // UDP connect selects a local route; it sends no data.
@@ -270,13 +293,6 @@ fn local_address() -> String {
         .map(|a| a.ip().to_string())
         .unwrap_or("127.0.0.1".into())
 }
-fn status(app: &App) -> String {
-    if app.collaboration.status.is_empty() {
-        "Host a private session or paste an invitation to join.".into()
-    } else {
-        app.collaboration.status.clone()
-    }
-}
 fn form(app: &mut App) -> Option<&mut Form> {
     match &mut app.state.dialogs.last_mut()?.body {
         Body::Collaboration(f) => Some(f),
@@ -285,9 +301,9 @@ fn form(app: &mut App) -> Option<&mut Form> {
 }
 fn error(app: &mut App, message: String) {
     app.collaboration.status = message.clone();
-    app.state.message = Some(message.clone());
+    app.state.message = Some(crate::prefs::language::Language::current().text(&message).to_owned());
     if let Some(f) = form(app) {
-        f.status = message;
+        f.now.status = message;
     }
     app.invalidate();
 }
@@ -309,9 +325,13 @@ pub fn command(app: &mut App, c: Command) {
     match c {
         Command::Follow => {
             app.collaboration.follow = !app.collaboration.follow;
-            if let Some(f) = form(app) {
-                f.follow = !f.follow;
-            }
+        }
+        Command::Far | Command::ByHand => {
+            let Some(f) = form(app) else { return };
+            let (key, on) = if c == Command::Far { f.far = !f.far || f.by_hand; f.by_hand = false; ("collaboration_far", f.far) } else { f.by_hand = !f.by_hand; ("collaboration_by_hand", f.by_hand) };
+            if c == Command::Far { crate::settings_file::set_flag("collaboration_by_hand", false); }
+            if !f.by_hand && f.focus == 1 { f.focus = 0; }
+            crate::settings_file::set_flag(key, on);
         }
         Command::Recovery => {
             if let Some(dir) = &app.collaboration.folder {
@@ -329,9 +349,6 @@ pub fn command(app: &mut App, c: Command) {
                 #[cfg(test)]
                 let _ = dir;
             }
-        }
-        Command::Help => {
-            error(app,"Same Wi-Fi: use the host LAN address. Internet: use a shared VPN address, or forward TCP 32190 on the host router. Invitations are private access keys.".into());
         }
         Command::KeepLocal | Command::UseShared => {
             let Some(remote) = app.collaboration.conflict.take() else {
@@ -395,10 +412,7 @@ pub fn command(app: &mut App, c: Command) {
             app.collaboration.shared = remote;
             app.collaboration.inflight = None;
             app.collaboration.last_local = None;
-            app.collaboration.status="Conflict resolved; synchronizing. Your earlier version was saved in the session folder.".into();
-            if let Some(f) = form(app) {
-                f.conflict = false;
-            }
+            app.collaboration.status = SENDING.into();
         }
         Command::Field(i) => {
             if let Some(f) = form(app) {
@@ -412,9 +426,8 @@ pub fn command(app: &mut App, c: Command) {
         }
         Command::Leave => {
             leave(app);
+            app.collaboration.status = "The session has ended. Your song stays open.".into();
             if let Some(f) = form(app) {
-                f.active = false;
-                f.status = "Session ended. Your project remains open.".into();
                 f.invite.set("");
             }
         }
@@ -424,7 +437,7 @@ pub fn command(app: &mut App, c: Command) {
             {
                 Ok(()) => error(
                     app,
-                    "Invitation copied. Share it privately with your collaborator.".into(),
+                    "Invitation copied. Send it only to who shall work on the song.".into(),
                 ),
                 Err(e) => error(app, format!("Could not copy invitation: {e}")),
             }
@@ -439,8 +452,9 @@ pub fn command(app: &mut App, c: Command) {
                 f.address.text.trim().to_string(),
                 f.invite.text.trim().to_string(),
             );
+            let (far, by_hand) = (f.far && !f.by_hand, f.by_hand);
             if name.is_empty() || name.len() > 64 {
-                return error(app, "Enter a name (up to 64 bytes).".into());
+                return error(app, "Write your name first: a short one.".into());
             }
             crate::settings_file::write("collaboration_name", &name);
             if c == Command::Join {
@@ -456,18 +470,19 @@ pub fn command(app: &mut App, c: Command) {
                 return;
             }
             if app.transport.playing() {
-                return error(app,"Stop playback before preparing a hosted session. Playback is independent once connected.".into());
+                return error(app, "Stop the song first. Once somebody is there, each plays it as he likes.".into());
             }
-            crate::settings_file::write("collaboration_address", &address);
-            let Ok(port) = address.rsplit(':').next().unwrap_or("").parse::<u16>() else {
-                return error(
-                    app,
-                    "Use a host address and port, for example 192.168.1.20:32190.".into(),
-                );
+            // Another session on this computer may have the usual port.
+            let free = || (PORT..PORT + 20).find(|p| std::net::TcpListener::bind(("0.0.0.0", *p)).is_ok());
+            let (address, port) = if by_hand {
+                crate::settings_file::write("collaboration_address", &address);
+                let port = address.rsplit_once(':').and_then(|(host, p)| p.parse::<u16>().ok().filter(|p| *p > 0 && !host.is_empty()));
+                let Some(port) = port else { return error(app, "Write the address with its port, as in 192.168.1.20:32190.".into()) };
+                (address, port)
+            } else {
+                let Some(port) = free() else { return error(app, "No port of this computer is free for a session.".into()) };
+                (format!("{}:{port}", local_address()), port)
             };
-            if port == 0 {
-                return error(app, "Choose a port between 1 and 65535.".into());
-            }
             let result = (|| {
                 let dir = folder()?;
                 capture_plugin_states(app)?;
@@ -477,20 +492,24 @@ pub fn command(app: &mut App, c: Command) {
                 let job = crate::zipped::collaboration_pack(app, &zip)?;
                 let initial = doc.clone();
                 let advertised = address.clone();
-                let worker = spawn_worker(dir.clone(), name, move |stop, media| {
+                let worker = spawn_worker(dir.clone(), name, move |stop, media, say| {
                     job()?;
                     if stop.load(Ordering::Acquire) {
                         return Err("Cancelled".into());
                     }
-                    let host = Host::start(
+                    let mut host = Host::start(
                         ([0, 0, 0, 0], port).into(),
                         advertised,
                         zip,
                         media.encode(&initial, None, stop)?,
                         validate,
                     )?;
-                    let local = host.invitation.with_address(format!("127.0.0.1:{port}"));
-                    Ok((Some(host), local, None))
+                    let reach = if far {
+                        say(Event::Status("Asking your router for a way in...".into()));
+                        match host.let_in(stop) { Ok(()) => Reach::Everywhere, Err(Closed::Behind(_)) => Reach::Behind, Err(_) => Reach::NoWay }
+                    } else if by_hand { Reach::ByHand } else { Reach::House };
+                    let invite = host.invitation.with_address(format!("127.0.0.1:{port}"));
+                    Ok(Begun { host: Some(host), invite, guest: false, reach })
                 })?;
                 app.collaboration = Runtime {
                     worker: Some(worker),
@@ -498,6 +517,7 @@ pub fn command(app: &mut App, c: Command) {
                     shared: doc,
                     plugin_revision: app.plugins.edit_revision,
                     hosting: true,
+                    reach: if far { Reach::Asking } else if by_hand { Reach::ByHand } else { Reach::House },
                     ..Default::default()
                 };
                 app.state.collaborating = true;
@@ -507,15 +527,11 @@ pub fn command(app: &mut App, c: Command) {
             if let Err(e) = result {
                 return error(app, e);
             }
-            error(
-                app,
-                "Preparing project and starting the session server...".into(),
-            );
-            if let Some(f) = form(app) {
-                f.active = true;
-            }
+            app.collaboration.status = "Preparing the song...".into();
         }
     }
+    let now = now(app);
+    if let Some(f) = form(app) { f.now = now; }
     app.invalidate();
 }
 pub fn join(app: &mut App, text: String, name: String) {
@@ -528,9 +544,7 @@ pub fn join(app: &mut App, text: String, name: String) {
             Some(Err(e)) => return Err(e),
             None => return Err("Wait for the project to finish loading".into()),
         }
-        let worker = spawn_worker(dir.clone(), name, move |_, _| {
-            Ok((None, invitation, Some(())))
-        })?;
+        let worker = spawn_worker(dir.clone(), name, move |_, _, _| Ok(Begun { host: None, invite: invitation, guest: true, reach: Reach::House }))?;
         app.collaboration = Runtime {
             worker: Some(worker),
             folder: Some(dir),
@@ -546,7 +560,7 @@ pub fn join(app: &mut App, text: String, name: String) {
     })();
     match result {
         Ok(()) => {
-            error(app, "Connecting to the host...".into());
+            app.collaboration.status = "Looking for the host...".into();
             open(app);
         }
         Err(e) => error(app, e),
@@ -555,12 +569,7 @@ pub fn join(app: &mut App, text: String, name: String) {
 fn spawn_worker(
     dir: PathBuf,
     name: String,
-    prepare: impl FnOnce(
-        &AtomicBool,
-        &mut os_collab::assets::Media,
-    ) -> Result<(Option<Host>, Invitation, Option<()>)>
-    + Send
-    + 'static,
+    prepare: impl FnOnce(&AtomicBool, &mut os_collab::assets::Media, &dyn Fn(Event)) -> Result<Begun> + Send + 'static,
 ) -> Result<Worker> {
     let (tx, rx) = mpsc::sync_channel::<Proposal>(1);
     let (events, out) = mpsc::sync_channel::<Event>(8);
@@ -579,13 +588,13 @@ fn spawn_worker(
         .spawn(move || {
             let run = || -> Result<()> {
                 let mut media = os_collab::assets::Media::new(dir.join("assets"))?;
-                let (host, invite, download) = prepare(&halted, &mut media)?;
+                let Begun { host, invite, guest, reach } = prepare(&halted, &mut media, &|news| { let _ = events.try_send(news); })?;
                 let peer = os_collab::random_id()?;
                 let mut client = Client::connect(&invite, &peer, &name)?;
                 validate(&client.document)?;
-                let project = if download.is_some() {
+                let project = if guest {
                     let _ = events.try_send(Event::Status(
-                        "Downloading shared project and samples...".into(),
+                        "Getting the song and its sounds...".into(),
                     ));
                     let zip = dir.join("Shared project.zip");
                     let mut retries = 0;
@@ -616,6 +625,7 @@ fn spawn_worker(
                     .map_or_else(|| invite.encode(), |h| h.invitation.encode())?;
                 events
                     .send(Event::Ready {
+                        reach,
                         invitation: text,
                         project,
                         document: media.decode(&client.document.clone(), &mut client, &halted)?,
@@ -727,7 +737,7 @@ fn spawn_worker(
                                 ));
                             }
                             let _ = events.try_send(Event::Status(
-                                "Reconnecting — local work is retained...".into(),
+                                "Looking for the host again. Your work is safe.".into(),
                             ));
                             client = reconnect(&invite, &peer, &name, &halted)?;
                         }
@@ -766,6 +776,12 @@ fn write_recovery(dir: &std::path::Path, doc: &Document) -> Result<()> {
     }
     std::fs::rename(temp, dest).map_err(err)
 }
+/// What the line under the people says.
+const SYNCED: &str = "Everybody has the same song.";
+const SENDING: &str = "Sending your changes...";
+const CONFLICT: &str = "Conflicting edit";
+const CHOOSE: &str = "Two of you changed the same thing: choose under File > Collaborate.";
+
 fn reconnect(invite: &Invitation, peer: &str, name: &str, stop: &AtomicBool) -> Result<Client> {
     for _ in 0..20 {
         if stop.load(Ordering::Acquire) {
@@ -904,7 +920,7 @@ pub fn tick(app: &mut App) {
                     }
                     if !changes.is_empty() {
                         if changes.iter().any(|c| c.key == "schema") {
-                            failure = Some("Timebase changed. Start a new session.".into());
+                            failure = Some("The song counts time in another way now. Begin a new session.".into());
                         } else if validate(&current).is_ok() {
                             rt.seq += 1;
                             if rt
@@ -920,12 +936,12 @@ pub fn tick(app: &mut App) {
                             {
                                 rt.last_local = Some(app.state.project.clone());
                                 rt.inflight = Some(current);
-                                rt.status = "Syncing changes...".into();
+                                rt.status = SENDING.into();
                             } else {
                                 rt.seq -= 1;
                             }
                         } else {
-                            failure=Some("This edit cannot be shared in the current session. Local work is preserved.".into());
+                            failure=Some("This change cannot be shared. Your work is safe.".into());
                         }
                     }
                 }
@@ -948,19 +964,20 @@ pub fn tick(app: &mut App) {
                 }
             }
             Some(Err(mpsc::TryRecvError::Disconnected)) => {
-                failure.get_or_insert("Session connection closed. Local work is preserved.".into());
+                failure.get_or_insert("The session is over: the host has gone. Your work is safe.".into());
                 break;
             }
             _ => break,
         };
         match event {
             Event::Ready {
+                reach,
                 invitation,
                 project,
                 document,
             } => {
-                rt.invitation = invitation;
-                rt.status = "Connected — shared project".into();
+                (rt.invitation, rt.reach) = (invitation, reach);
+                rt.status = SYNCED.into();
                 if let Some(path) = project {
                     rt.pending_open = Some((path, document));
                 } else {
@@ -978,8 +995,8 @@ pub fn tick(app: &mut App) {
                 if accepted == Some(false) || rt.conflict.is_some() {
                     rt.inflight = None;
                     rt.conflict = Some(document);
-                    let reason = rejection.as_deref().unwrap_or("Conflicting edit");
-                    rt.status = format!("{reason}. Choose Keep my version or Use shared below. Both versions are preserved.");
+                    let reason = rejection.as_deref().unwrap_or(CONFLICT);
+                    rt.status = reason.into();
                     continue;
                 }
                 if !rt.ready {
@@ -990,6 +1007,7 @@ pub fn tick(app: &mut App) {
                     }
                     continue;
                 }
+                rt.people = peers;
                 let sent = if accepted == Some(true) {
                     rt.inflight.as_ref().unwrap_or(&rt.shared)
                 } else {
@@ -1024,8 +1042,7 @@ pub fn tick(app: &mut App) {
                         if accepted == Some(true) {
                             rt.inflight = None;
                         }
-                        rt.status =
-                            format!("Synced · {} connected · {}", peers.len(), peers.join(", "));
+                        rt.status = SYNCED.into();
                         if changed {
                             app.damage_win(Win::Playlist);
                             app.damage_win(Win::PianoRoll);
@@ -1035,8 +1052,8 @@ pub fn tick(app: &mut App) {
                     Err(e) => {
                         rt.inflight = None;
                         rt.conflict = Some(document);
-                        rt.status =
-                            format!("{e}. Choose which version to keep in File > Collaborate.");
+                        app.state.message = Some(crate::prefs::language::Language::current().text(CHOOSE).to_owned());
+                        rt.status = e;
                     }
                 }
             }
@@ -1060,211 +1077,21 @@ pub fn tick(app: &mut App) {
     rt.deferred_plugins
         .append(&mut app.collaboration.deferred_plugins);
     app.collaboration = rt;
-    let conflict = app.collaboration.conflict.is_some();
-    let (status, invite, active) = (
-        status(app),
-        app.collaboration.invitation.clone(),
-        app.collaboration.worker.is_some(),
-    );
-    if let Some(f) = form(app) {
-        if f.status != status || f.active != active || f.conflict != conflict {
-            f.status = status;
-            f.active = active;
-            f.conflict = conflict;
-            if !invite.is_empty() {
-                f.invite.set(&invite);
-            }
-            app.invalidate();
-        }
-    }
-}
-pub fn key(app: &mut App, key: &Key, ctrl: bool, alt: bool) {
-    if matches!(key, Key::Named(NamedKey::Escape)) {
-        app.state.dialogs.pop();
-        app.modal_changed();
-        return;
-    }
-    let shift = app.shift;
-    if let Some(f) = form(app) {
-        if matches!(key, Key::Named(NamedKey::Tab)) {
-            f.focus = (f.focus + if shift { 2 } else { 1 }) % 3;
-        } else {
-            let field = match f.focus {
-                0 => &mut f.name,
-                1 => &mut f.address,
-                _ => &mut f.invite,
-            };
-            field.key_limited(key, ctrl, alt, shift, 8192);
-        }
-    }
-    app.invalidate();
-}
-impl Form {
-    pub(crate) fn focus_field(&mut self, index: usize) -> Option<&mut Field> {
-        let field = match index {
-            0 => &mut self.name,
-            1 => &mut self.address,
-            2 => &mut self.invite,
-            _ => return None,
-        };
-        self.focus = index;
-        Some(field)
+    let (now, invite) = (now(app), app.collaboration.invitation.clone());
+    if let Some(f) = form(app) && f.now != now {
+        f.now = now;
+        if !invite.is_empty() { f.invite.set(&invite); }
+        app.invalidate();
     }
 }
 
-pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
-    for (i, label) in [
-        "Your name",
-        "Host address and port (LAN, VPN or forwarded internet address)",
-        "Private invitation (paste here to join)",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let y = r.y + 42. + i as f32 * 66.;
-        ui.c.text(Font::new(12), r.x + 18., y, ui.t.text_dim, label);
-        let b = Rect::new(r.x + 18., y + 19., r.w - 36., 30.);
-        ui.c.fill_rrect(b, 3., ui.t.sunken);
-        ui.c.stroke_rrect(
-            b,
-            3.,
-            1.,
-            if f.focus == i {
-                ui.t.accent
-            } else {
-                ui.t.button
-            },
-        );
-        let field = match i {
-            0 => &f.name,
-            1 => &f.address,
-            _ => &f.invite,
-        };
-        ui.hit(
-            b,
-            Action::Dlg(DHit::Collaboration(Command::Field(i))),
-            *label,
-        );
-        use crate::dialog::{text, TextTarget};
-        let font = Font::new(12);
-        let inner = Rect::new(b.x + 8.0, b.y, b.w - 16.0, b.h);
-        let origin = text::paint(ui, inner, field, f.focus == i, font, ui.t.text, ui.t.accent.with_alpha(90), "");
-        text::carets(ui, b, field, font, origin,
-            |pos| Action::Dlg(DHit::TextCaret(TextTarget::Collaboration(i), pos)), *label);
-    }
-    for (i, (label, c, enabled)) in [
-        ("Host session", Command::Host, !f.active),
-        ("Join session", Command::Join, !f.active),
-        (
-            "Copy invitation",
-            Command::Copy,
-            f.active && !f.invite.text.is_empty(),
-        ),
-        ("End / leave", Command::Leave, f.active),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let b = Rect::new(r.x + 18. + i as f32 * 139., r.y + 250., 130., 32.);
-        ui.c.fill_rrect(b, 4., ui.t.button);
-        ui.c.text_clip(
-            Font::new(12),
-            b.x + 10.,
-            b.y + 9.,
-            b.w - 20.,
-            if *enabled { ui.t.text } else { ui.t.text_dim },
-            label,
-        );
-        if *enabled {
-            ui.hit(b, Action::Dlg(DHit::Collaboration(*c)), *label);
-        }
-    }
-    for (i, (label, c)) in (if f.conflict {
-        [
-            ("Keep my version", Command::KeepLocal),
-            ("Use shared version", Command::UseShared),
-        ]
-    } else {
-        [
-            (
-                if f.follow {
-                    "Following host"
-                } else {
-                    "Follow host playback"
-                },
-                Command::Follow,
-            ),
-            ("Connection help", Command::Help),
-        ]
-    })
-    .iter()
-    .enumerate()
-    {
-        let b = Rect::new(r.x + 18. + i as f32 * 278., r.y + 286., 269., 28.);
-        ui.c.fill_rrect(b, 3., ui.t.button);
-        ui.c.text_clip(
-            Font::new(12),
-            b.x + 8.,
-            b.y + 7.,
-            b.w - 16.,
-            ui.t.text,
-            label,
-        );
-        ui.hit(b, Action::Dlg(DHit::Collaboration(*c)), *label);
-    }
-    let split = f
-        .status
-        .char_indices()
-        .filter(|(i, c)| *i <= 80 && c.is_whitespace())
-        .map(|(i, _)| i)
-        .last()
-        .filter(|_| f.status.len() > 80)
-        .unwrap_or(f.status.len());
-    ui.c.text_clip(
-        Font::new(12),
-        r.x + 18.,
-        r.y + 327.,
-        r.w - 36.,
-        ui.t.text,
-        &f.status[..split],
-    );
-    ui.c.text_clip(
-        Font::new(12),
-        r.x + 18.,
-        r.y + 344.,
-        r.w - 36.,
-        ui.t.text,
-        f.status[split..].trim(),
-    );
-    let recovery = Rect::new(r.x + r.w - 168., r.y + 322., 150., 22.);
-    if f.active {
-        ui.c.text_clip(
-            Font::new(11),
-            recovery.x,
-            recovery.y,
-            150.,
-            ui.t.accent,
-            "Open recovery folder",
-        );
-        ui.hit(
-            recovery,
-            Action::Dlg(DHit::Collaboration(Command::Recovery)),
-            "Open session checkpoints and preserved conflict versions",
-        );
-    }
-    ui.c.text_clip(
-        Font::new(11),
-        r.x + 18.,
-        r.y + 366.,
-        r.w - 36.,
-        ui.t.text_dim,
-        "Keep invitations private. The host must keep AQUILA open.",
-    );
-}
+pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) { window::key(app, key, ctrl, alt) }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{app::Action, dialog::DHit};
+    use winit::keyboard::{Key, NamedKey};
     #[test]
     fn collaboration_mixer_updates_preserve_editor_selections() {
         let mut app = App::new(None);
@@ -1295,36 +1122,105 @@ mod tests {
         model::put(&mut app.state, &capture(&remote).unwrap()).unwrap();
         assert!(app.state.playlist.sel.is_empty());
     }
+    fn there(app: &App, c: Command) -> Option<os_ui::Rect> { app.hits.iter().rev().find(|h| h.action == Action::Dlg(DHit::Collaboration(c))).map(|h| h.rect) }
+
     #[test]
-    fn collaboration_dialog_visibility_and_cancel() {
-        let mut a = App::new(None);
-        open(&mut a);
-        a.state.screen = (1000., 760.);
+    fn one_invites_or_was_invited_and_the_rest_is_out_of_the_way() {
+        let mut app = App::new(None);
+        open(&mut app);
+        app.state.screen = (1000., 760.);
         let mut canvas = os_ui::Canvas::new(1000, 760, 1.).unwrap();
-        a.paint(&mut canvas, None);
-        assert!(
-            a.hits
-                .iter()
-                .any(|h| h.action == Action::Dlg(DHit::Collaboration(Command::Host)))
-        );
-        if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
-            canvas
-                .pixmap
-                .save_png(PathBuf::from(dir).join("collaboration.png"))
-                .unwrap();
+        app.paint(&mut canvas, None);
+        let sheet = app.state.dialogs.last().unwrap().rect.get();
+        for c in [Command::Host, Command::Join, Command::Far, Command::ByHand, Command::Field(0), Command::Field(2)] {
+            let r = there(&app, c).unwrap_or_else(|| panic!("{c:?}"));
+            assert!(r.x >= sheet.x && r.right() <= sheet.right() && r.y >= sheet.y && r.bottom() <= sheet.bottom(), "{c:?}");
         }
-        key(&mut a, &Key::Named(NamedKey::Escape), false, false);
-        assert!(!a.collaboration.active());
-        assert!(a.state.dialogs.is_empty());
+        assert!(there(&app, Command::Field(1)).is_none() && there(&app, Command::Leave).is_none(), "addresses are for who wants them");
+        command(&mut app, Command::ByHand);
+        app.paint(&mut canvas, None);
+        assert!(there(&app, Command::Field(1)).is_some());
+        command(&mut app, Command::Far);
+        app.paint(&mut canvas, None);
+        assert!(there(&app, Command::Field(1)).is_none() && form(&mut app).unwrap().far, "from everywhere is never by hand");
+        // What is no invitation is told at once.
+        form(&mut app).unwrap().invite.set("https://example.com");
+        command(&mut app, Command::Join);
+        assert!(form(&mut app).unwrap().now.status.contains("not an AQUILA invitation") && !app.collaboration.active());
+        key(&mut app, &Key::Named(NamedKey::Escape), false, false);
+        assert!(app.state.dialogs.is_empty());
         crate::settings_file::set_flag(VISIBLE, false);
         let menu = (0..100)
             .filter_map(|i| crate::views::menus::item_at(0, i))
             .find(|item| item.label == LABEL)
             .expect("FILE has the collaboration entry");
-        assert!(!crate::views::menus::in_menu(&a.state, 0, &menu));
-        a.state.collaborating = true;
-        assert!(crate::views::menus::in_menu(&a.state, 0, &menu));
+        assert!(!crate::views::menus::in_menu(&app.state, 0, &menu));
+        app.state.collaborating = true;
+        assert!(crate::views::menus::in_menu(&app.state, 0, &menu));
         crate::settings_file::set_flag(VISIBLE, true);
+    }
+
+    #[test]
+    fn a_session_in_this_house_has_its_invitation_and_its_people() {
+        let mut app = App::new(None);
+        open(&mut app);
+        if form(&mut app).unwrap().far { command(&mut app, Command::Far); }
+        form(&mut app).unwrap().name.set("Giulia");
+        command(&mut app, Command::Host);
+        assert!(app.collaboration.active(), "{}", app.collaboration.status);
+        let begun = Instant::now();
+        while app.collaboration.people.is_empty() && begun.elapsed() < Duration::from_secs(20) {
+            app.tick();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!((app.collaboration.people.as_slice(), app.collaboration.reach), (&["Giulia".to_string()][..], Reach::House), "{}", app.collaboration.status);
+        let text = form(&mut app).unwrap().invite.text.clone();
+        let invitation = Invitation::parse(&text).unwrap();
+        assert!(text.starts_with(os_collab::PREFIX) && invitation.others.is_empty());
+        let mut canvas = os_ui::Canvas::new(1000, 760, 1.).unwrap();
+        app.state.screen = (1000., 760.);
+        app.paint(&mut canvas, None);
+        for c in [Command::Copy, Command::Leave, Command::Recovery] { assert!(there(&app, c).is_some(), "{c:?}"); }
+        assert!(there(&app, Command::Host).is_none());
+        // Somebody of the same house comes in.
+        let port = invitation.address.rsplit(':').next().unwrap();
+        let guest = Client::connect(&invitation.with_address(format!("127.0.0.1:{port}")), &os_collab::random_id().unwrap(), "Ade").unwrap();
+        while app.collaboration.people.len() < 2 && begun.elapsed() < Duration::from_secs(30) {
+            app.tick();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(app.collaboration.people.contains(&"Ade".to_string()), "{:?}", app.collaboration.people);
+        drop(guest);
+        command(&mut app, Command::Leave);
+        assert!(!app.collaboration.active() && form(&mut app).unwrap().invite.text.is_empty());
+    }
+
+    /// The window in all that it can show, for whoever wants to look: `AQUILA_SHOTS` is the folder.
+    #[test]
+    fn pictures() {
+        let Some(folder) = std::env::var_os("AQUILA_SHOTS").map(PathBuf::from) else { return };
+        crate::prefs::set_choice(&crate::prefs::INTERFACE_LANGUAGE, 5);
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.screen = (1440., 900.);
+        let mut canvas = os_ui::Canvas::new(2880, 1800, 2.).unwrap();
+        open(&mut app);
+        let people: Vec<String> = ["Ade", "Giulia", "Riccardo"].map(String::from).into();
+        let base = Now { active: true, status: SYNCED.into(), people, ..Default::default() };
+        for (name, now) in [
+            ("porta", Now::default()),
+            ("ospita", Now { hosting: true, reach: Reach::Everywhere, ..base.clone() }),
+            ("ospita-in-casa", Now { hosting: true, reach: Reach::Behind, people: vec!["Ade".into()], ..base.clone() }),
+            ("ospite", Now { follow: true, ..base.clone() }),
+            ("conflitto", Now { conflict: true, status: CONFLICT.into(), ..base }),
+        ] {
+            let f = form(&mut app).unwrap();
+            f.invite.set(if now.hosting { "aquila-session:x" } else { "" });
+            f.now = now;
+            app.paint(&mut canvas, None);
+            canvas.pixmap.save_png(folder.join(format!("insieme-{name}.png"))).unwrap();
+        }
+        crate::prefs::set_choice(&crate::prefs::INTERFACE_LANGUAGE, 0);
     }
     fn scratch() -> PathBuf {
         let p = std::env::temp_dir().join(format!(

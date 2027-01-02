@@ -174,6 +174,7 @@ impl Language {
     }
 
     pub fn french(self) -> bool { self.0 == 1 }
+    pub fn italian(self) -> bool { self.0 == 5 }
 
     pub fn english(self) -> bool {
         self.0 == 0
@@ -352,7 +353,7 @@ impl Language {
             "Define 1 inch / 2.54 cm or set display's PPI" => ["Définir 2,54 cm ou régler la densité de l’écran", "Definir 2,54 cm o ajustar la densidad de pantalla", "2,54 cm festlegen oder Bildschirm-PPI einstellen", "Definir 2,54 cm ou ajustar a densidade da tela", "Definisci 2,54 cm o imposta i PPI dello schermo"],
             _ => {
                 let text = extra::text(self.0, source);
-                let text = if text == source && self.0 == catalog::ITALIAN { catalog::italian(source) } else { text };
+                let text = if text == source { catalog::own(self.0, source) } else { text };
                 let text = if text == source { functions::text(self.0, source) } else { text };
                 #[cfg(feature = "shots")]
                 if text == source && self.0 == catalog::ITALIAN { missing(source); }
@@ -394,14 +395,15 @@ mod deeper_tests {
     use super::*;
     #[test]
     fn stem_separation_speaks_italian() {
-        use crate::stem_engine::{Model, Progress};
-        let size = |model: Model| format!("Download the separation model ({} MB)?", model.megabytes());
-        let (four, six) = (size(Model::Four), size(Model::Six));
+        use crate::stem_engine::Progress;
+        let size = "Download the separation model (166 MB)?";
+        let said = |p: Progress| p.told().unwrap().0;
         for words in [
-            "Yes", "Separate", "Stem separation", "Stem separation...", "4 stems", "6 stems", "Drum separation", "All stems", "Vocals",
-            "Drums", "Bass", "Instruments", "Guitar", "Original", "Mute clip", "Mute track", "Do nothing", "Group Playlist tracks",
-            "Assign to new Mixer tracks", "Limit CPU usage", "Safe mode", &four, &six, "Preparing stem separation...",
-            Progress::Downloading(0, 1).told().0, Progress::Separating(0.0).told().0, "Stopping stem separation...",
+            "Yes", "Separate", "Stem separation", "Stem separation...", "Vocals", "Lead voice", "Backing voices", "Drums", "Bass", "Guitar", "Everything else",
+            "How many parts the song is taken apart into", "Divide it further", "Make it one track again", "Download and separate", "Best quality", "Cleaner parts, but it takes longer", "Back to the song", "It goes on by itself; the tracks appear when they are ready.",
+            "Original", "Mute clip", "Mute track", "Do nothing", "Group Playlist tracks",
+            "Assign to new Mixer tracks", "Limit CPU usage", size, "Preparing stem separation...",
+            said(Progress::Downloading(0, 1)), said(Progress::Separating(0.0)), "Stopping stem separation...",
             "Your original sample is unchanged.", "Remove the old separation engine?", "The stems it made are kept.", "Remove", "Keep",
         ] {
             assert_ne!(Language(catalog::ITALIAN).text(words), words);

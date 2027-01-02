@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! An output of its own for the voice that sings (`os_session::live_voice`): any pair of any output device, beside the one the
-//! song plays on. On a stage the voice goes to one fader of the desk and the song to another, or to another loudspeaker.
+//! An output of its own for the voice that sings (`os_session::live_voice`), or for what a DJ hears in the headphones
+//! (`os_session::booth`): any pair of any output device, beside the one the song plays on. On a stage the voice goes to one fader of the desk and the song to another, or to another loudspeaker.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +20,10 @@ const MOST: usize = 1024;
 /// A pair of a device's outputs, by its first channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Place { pub device: String, pub first: u16 }
+
+/// What is let out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum What { Voice, Headphones }
 
 /// The voice on its way out; dropped, it stops.
 pub(crate) struct Playing {
@@ -58,14 +62,16 @@ fn pairs(device: &str, channels: u16) -> Vec<(String, Place)> {
 }
 
 /// Opens `place` and lets the voice out there. `song`: the device the song plays on, whose rate stays as it is.
-pub(crate) fn open(place: &Place, song: &str) -> Result<Playing, String> {
+pub(crate) fn open(place: &Place, song: &str) -> Result<Playing, String> { let_out(What::Voice, place, song) }
+
+pub(crate) fn let_out(what: What, place: &Place, song: &str) -> Result<Playing, String> {
     let cfg = AudioCfg::current();
     let rate = cfg.rate.filter(|_| song == place.device);
     let out = audio_cfg::output(&AudioCfg { asio: false, device: Some(place.device.clone()), rate, ..cfg })?;
     if out.name != place.device || out.config.channels < place.first + 1 { return Err(format!("{} is not connected", place.device)); }
     let failed = Arc::new(AtomicBool::new(false));
     let mut config = out.config;
-    let make = |config: &StreamConfig| build_any(&out.device, out.format, config, place.first, &failed);
+    let make = |config: &StreamConfig| build_any(&out.device, out.format, config, place.first, &failed, what);
     let mut stream = make(&config);
     if stream.is_err() && config.buffer_size != BufferSize::Default {
         // A buffer length the device refuses: its own.
@@ -78,19 +84,20 @@ pub(crate) fn open(place: &Place, song: &str) -> Result<Playing, String> {
     Ok(Playing { _stream: stream, place: place.clone(), name, rate: config.sample_rate, failed })
 }
 
-fn build_any(device: &cpal::Device, format: SampleFormat, config: &StreamConfig, first: u16, failed: &Arc<AtomicBool>) -> Result<cpal::Stream, String> {
+fn build_any(device: &cpal::Device, format: SampleFormat, config: &StreamConfig, first: u16, failed: &Arc<AtomicBool>, what: What) -> Result<cpal::Stream, String> {
     match format {
-        SampleFormat::F32 => build::<f32>(device, config, first, failed.clone()),
-        SampleFormat::F64 => build::<f64>(device, config, first, failed.clone()),
-        SampleFormat::I16 => build::<i16>(device, config, first, failed.clone()),
-        SampleFormat::I24 => build::<cpal::I24>(device, config, first, failed.clone()),
-        SampleFormat::I32 => build::<i32>(device, config, first, failed.clone()),
-        SampleFormat::U16 => build::<u16>(device, config, first, failed.clone()),
+        SampleFormat::F32 => build::<f32>(device, config, first, failed.clone(), what),
+        SampleFormat::F64 => build::<f64>(device, config, first, failed.clone(), what),
+        SampleFormat::I16 => build::<i16>(device, config, first, failed.clone(), what),
+        SampleFormat::I24 => build::<cpal::I24>(device, config, first, failed.clone(), what),
+        SampleFormat::I32 => build::<i32>(device, config, first, failed.clone(), what),
+        SampleFormat::U16 => build::<u16>(device, config, first, failed.clone(), what),
         other => Err(format!("unsupported output sample format {other:?}")),
     }
 }
 
-fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: &StreamConfig, first: u16, failed: Arc<AtomicBool>) -> Result<cpal::Stream, String> {
+fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: &StreamConfig, first: u16, failed: Arc<AtomicBool>, what: What) -> Result<cpal::Stream, String> {
+    let (mut ear, rate) = (os_session::booth::Ear::default(), config.sample_rate);
     let (channels, first) = (usize::from(config.channels), usize::from(first));
     let mut voice = vec![0.0f32; 2 * MOST];
     let hz = f64::from(config.sample_rate);
@@ -102,13 +109,13 @@ fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: &Strea
             let frames = part.len() / channels;
             let voice = &mut voice[..2 * frames];
             voice.fill(0.0);
-            os_session::live_voice::voice().add_aside(voice, at);
+            match what { What::Voice => os_session::live_voice::voice().add_aside(voice, at), What::Headphones => ear.fill(voice, rate) }
             put(part, channels, first, voice);
             at = at.map(|at| at + Duration::from_secs_f64(frames as f64 / hz));
         }
     }, move |e| {
         use cpal::ErrorKind::*;
-        if e.kind() == Xrun { os_session::live_voice::voice().record_xrun(); }
+        if e.kind() == Xrun && what == What::Voice { os_session::live_voice::voice().record_xrun(); }
         // It plays on after these.
         if !matches!(e.kind(), Xrun | DeviceChanged | RealtimeDenied) { failed.store(true, Ordering::Release); }
     }, None).map_err(|e| e.to_string())

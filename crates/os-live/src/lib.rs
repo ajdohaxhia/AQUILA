@@ -9,6 +9,9 @@
 use std::collections::BTreeMap;
 
 pub mod karaoke;
+pub mod sounds;
+
+pub use sounds::{At, Layer, Sound, Touch};
 
 // ---------- Setlist ----------
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -29,6 +32,8 @@ pub struct Song {
     pub count_in_bars: u8,
     pub notes: String,
     pub missing_assets: Vec<String>,
+    /// What its keyboard plays, one sound after the other.
+    pub sounds: Vec<Sound>,
 }
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Setlist { pub name: String, pub songs: Vec<Song>, pub auto_advance: bool, pub auto_transition_secs: f64 }
@@ -76,6 +81,7 @@ impl Setlist {
             if let Some(l) = &s.lyrics_file { out.push_str(&format!("lyrics_file={}\n", esc(l))); }
             for st in &s.stems { out.push_str(&format!("stem={}\n", esc(st))); }
             for l in &s.lyrics { out.push_str(&format!("lyric={}\n", esc(l))); }
+            for sound in &s.sounds { out.push_str(&sound.save()); }
         }
         out
     }
@@ -93,6 +99,8 @@ impl Setlist {
                 "lyrics_file" => { if let Some(s) = sl.songs.last_mut() { s.lyrics_file = nonempty(unesc(v)); } }
                 "stem" => { if let Some(s) = sl.songs.last_mut() { s.stems.push(unesc(v)); } }
                 "lyric" => { if let Some(s) = sl.songs.last_mut() { s.lyrics.push(unesc(v)); } }
+                "sound" => { if let Some(s) = sl.songs.last_mut() { s.sounds.push(Sound { name: unesc(v), layers: Vec::new() }); } }
+                "layer" => { if let Some(s) = sl.songs.last_mut().and_then(|s| s.sounds.last_mut()) { s.layers.extend(Layer::load(v)); } }
                 _ => {}
             }
         }

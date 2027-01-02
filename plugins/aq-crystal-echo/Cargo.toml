@@ -1,0 +1,13 @@
+[package]
+name = "aq-crystal-echo"
+description = "AQ Crystal Echo: Granular reverse echo with pitch shifting, splice window, recycle and translucent feedback for glassy ambiences."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

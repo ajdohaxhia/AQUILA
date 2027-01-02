@@ -1,0 +1,29 @@
+OSPRESET 1
+plugin=AQ Poly Analog	id=clap:com.aquila.studio.aq-poly-analog	format=clap	body=params
+Cutoff = 489
+Resonance = 30
+Attack = 50
+Release = 231
+Drift = 18
+Width = 25
+Osc 1 = 2
+Osc Mix = 45
+Detune = 560
+PWM = 30
+Sub = 5
+Noise = 5
+Filter = 2
+Env Amount = 35
+Key Track = 85
+Glide = 5
+Decay = 319
+Sustain = 65
+F Attack = 50
+F Decay = 298
+F Sustain = 30
+Vel Filter = 35
+LFO Pitch = 18
+Delay = 30
+Reverb = 30
+Drive = 8
+Level = 90

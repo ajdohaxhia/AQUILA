@@ -1,0 +1,16 @@
+Kick 0 4880 Kick
+Rim 0 5050 Snap
+Snare 0 8212 Snare
+Clap 0 16391 Clap
+Snare 0 7223 Snare Brush
+Bass 0 11157 Sub Bass
+Closed 0 7265 Closed Hat
+Tom 0 10025 Low Tom
+Closed 0 7135 Hat Brush
+Tom 0 8425 High Tom
+Open 0 40803 Open Hat
+Perc -7 14429 Shaker
+Perc 0 5297 Bongo
+Ride 0 80725 Ride
+Fx -18 285029 Vinyl
+Kick 0 3814 Kick Soft

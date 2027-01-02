@@ -91,6 +91,8 @@ struct Slot<V> {
     /// What it was let through with at the end of the last frames, left and right.
     through: Option<[f32; 2]>,
     fade: f32,
+    /// How strong its last frames were, for a picture.
+    strength: f32,
 }
 
 /// Seconds a voice takes to make room.
@@ -131,7 +133,7 @@ impl<V: Voice> Player<V> {
     /// `rate`: the voices' own, which may be a multiple of the host's. `most`: how many `voices` can be set to.
     pub fn new(rate: f32, most: usize) -> Player<V> {
         let note = Note { key: 0, velocity: 0.0, pitch: 0.0, pressure: 0.0, wheel: 0.0, brightness: 0.5, down: false, part: (0, 1), seed: 0 };
-        let slot = || Slot { voice: V::new(rate), note, state: State::Free, host: (0, None), born: 0, at: 0.0, slide: 0.0, tuning: 0.0, gain: 1.0, pan: 0.0, through: None, fade: 1.0 };
+        let slot = || Slot { voice: V::new(rate), note, state: State::Free, host: (0, None), born: 0, at: 0.0, slide: 0.0, tuning: 0.0, gain: 1.0, pan: 0.0, through: None, fade: 1.0, strength: 0.0 };
         Player {
             slots: (0..most + SPARE).map(|_| slot()).collect(),
             rate, born: 0, keys: Vec::with_capacity(256), ended: Vec::with_capacity(512), room: [vec![0.0; LONGEST], vec![0.0; LONGEST]], last: None,
@@ -149,10 +151,24 @@ impl<V: Voice> Player<V> {
         (self.bend, self.wheel, self.pressure, self.brightness, self.expression, self.pedal) = (0.0, 0.0, 0.0, 0.5, 1.0, false);
     }
 
+    /// Keys that are down, or whose tone the pedal holds.
+    pub fn held(&self) -> usize { self.slots.iter().filter(|s| matches!(s.state, State::Down | State::Pedal)).count() }
+
     pub fn playing(&self) -> bool { self.slots.iter().any(|s| s.state != State::Free) }
     pub fn wheel(&self) -> f32 { self.wheel }
     /// The voice that came last, for a picture.
     pub fn newest(&self) -> Option<&V> { self.slots.iter().filter(|s| !matches!(s.state, State::Free | State::Cut)).max_by_key(|s| s.born).map(|s| &s.voice) }
+
+    /// The voice that began last, whether or not it still sounds.
+    pub fn latest(&self) -> Option<&V> { self.slots.iter().max_by_key(|s| s.born).map(|s| &s.voice) }
+
+    /// The voices that sound, with their notes, for a picture.
+    pub fn sounding(&self) -> impl Iterator<Item = (&V, &Note)> { self.slots.iter().filter(|s| !matches!(s.state, State::Free | State::Cut)).map(|s| (&s.voice, &s.note)) }
+
+    /// Adds how strong each key sounds, for a picture: the level of its voices, as one.
+    pub fn strengths(&self, out: &mut [f32; 128]) {
+        for s in self.slots.iter().filter(|s| s.state != State::Free) { let o = &mut out[usize::from(s.note.key & 127)]; *o = o.hypot(s.strength); }
+    }
 
     /// The keys that sound, a bit each.
     pub fn lit(&self) -> [u64; 2] {
@@ -308,6 +324,13 @@ impl<V: Voice> Player<V> {
         })
     }
 
+    /// Every voice, sounding or not, with what the last [`render`](Self::render) let it through with: for an instrument whose voices
+    /// make more than the two channels asked of them.
+    pub fn every(&mut self) -> impl Iterator<Item = (&mut V, f32)> {
+        let expression = self.expression;
+        self.slots.iter_mut().map(move |s| (&mut s.voice, s.gain * expression * s.fade))
+    }
+
     /// Adds the voices' next frames, at their own rate.
     pub fn render(&mut self, patch: &V::Patch, left: &mut [f32], right: &mut [f32]) {
         let frames = left.len().min(LONGEST);
@@ -331,6 +354,7 @@ impl<V: Voice> Player<V> {
                 for (k, (y, x)) in out.iter_mut().zip(x).enumerate() { *y += x * (from + step * (k + 1) as f32); }
             }
             slot.through = Some(want);
+            slot.strength = gain * (a.iter().chain(&*b).map(|x| x * x).sum::<f32>() / (2 * frames).max(1) as f32).sqrt();
             if !more || slot.fade <= 0.0 {
                 end(&mut self.ended, slot);
                 slot.state = State::Free;

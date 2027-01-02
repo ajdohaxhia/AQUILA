@@ -1,0 +1,20 @@
+OSPRESET 1
+plugin=AQ Graphic 31	id=clap:com.aquila.studio.aq-graphic-31	format=clap	body=params
+50 Hz = 140
+63 Hz = 145
+80 Hz = 150
+100 Hz = 150
+125 Hz = 145
+160 Hz = 135
+2 kHz = 125
+2.5 kHz = 130
+3.15 kHz = 140
+4 kHz = 145
+5 kHz = 150
+6.3 kHz = 155
+8 kHz = 155
+10 kHz = 150
+12.5 kHz = 150
+16 kHz = 145
+20 kHz = 140
+Output = 90

@@ -1138,6 +1138,7 @@ impl RhythmEditor {
         true
     }
     pub fn wheel(&self, x: f32, y: f32, notches: f32) -> bool {
+        if !os_plugkit::control_input::turning() { return false; }
         let mut local = self.local.lock().unwrap();
         if local.menu.is_some() {
             return false;

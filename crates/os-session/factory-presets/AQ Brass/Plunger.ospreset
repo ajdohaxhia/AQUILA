@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Brass	id=clap:com.aquila.studio.aq-brass	format=clap	body=params
+Style = 3
+Scoop = 80
+Fall = 30
+Growl = 34
+Space = 20
+Bright = 80
+Wheel Swell = 100
+Level = 216

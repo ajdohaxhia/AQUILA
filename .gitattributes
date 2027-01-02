@@ -6,3 +6,9 @@
 *.wav -text
 *.flp -text
 *.desktop text eol=lf
+# Lists the program reads line by line and part by part: the same everywhere.
+plugins/aq-ui/assets/*.txt text eol=lf
+plugins/aq-suite/assets/players/*.txt text eol=lf
+plugins/ml-drums/assets/kits/*.txt text eol=lf
+*.takes -text
+*.flacs -text

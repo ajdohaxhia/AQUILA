@@ -1,0 +1,19 @@
+OSPRESET 1
+plugin=AQ Workstation	id=clap:com.aquila.studio.aq-workstation	format=clap	body=params
+Tone = 106
+Attack = 335
+Release = 494
+Space = 68
+Width = 96
+Slot 1 Family = 5
+Slot 2 Family = 4
+Slot 2 Level = 60
+Slot 3 Family = 6
+Slot 3 Level = 65
+Slot 4 Family = 3
+Slot 4 Level = 55
+Slot 4 Oct = 1
+Chorus = 28
+Delay = 18
+Reverb = 58
+Drive = 12

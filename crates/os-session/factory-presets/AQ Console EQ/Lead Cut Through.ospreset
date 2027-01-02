@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Console EQ	id=clap:com.aquila.studio.aq-console-eq	format=clap	body=params
+Low Mid = 120
+LM Freq = 359
+High Mid = 190
+HM Freq = 357
+High = 170
+High Freq = 434
+HPF = 359
+Output = 100

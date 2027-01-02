@@ -364,6 +364,8 @@ pub enum Action {
     NewTracks,
     NewTrack(crate::new_tracks::Kind),
     NewTrackNone,
+    /// Something on the opening window.
+    Start(crate::start_page::Do),
     /// AQUILA Memory panel actions (`crate::memory`).
     Memory(crate::memory::MemAct),
     /// AQUILA Remote panel actions (`crate::remote`).
@@ -376,6 +378,7 @@ pub enum Action {
     Live(crate::live::LAct),
     /// Karaoke (`crate::stage`).
     Stage(crate::stage::Act),
+    Dj(crate::dj::Act),
     /// Another track with the selected one's instrument and settings.
     PlDuplicateTrack,
     /// Practice speed step (-1 = -5%, +1 = +5%, 0 = reset to 1.00x), pitch preserved.
@@ -896,7 +899,7 @@ pub struct Keep {
     parts: Vec<Part>,
     next: Vec<Part>,
     /// This paint covers the whole frame (drawn bounds are complete, nothing is skipped).
-    full: bool,
+    pub(crate) full: bool,
 }
 
 /// A detached window's part of the app's input and paint state (`App::on_surface`): swapped in while that window paints
@@ -1046,7 +1049,7 @@ pub struct Ui<'a> {
     pub mouse: (f32, f32),
     /// The window being painted (tags hits).
     pub win: Option<Win>,
-    keep: &'a mut Keep,
+    pub(crate) keep: &'a mut Keep,
     live: &'a mut Vec<(Live, Rect)>,
     /// Square toolbar buttons are drawn flat (the Toolbars menu, spec: ui/toolbar-menu.md §3).
     pub flat: bool,
@@ -1110,6 +1113,11 @@ impl Ui<'_> {
 
     pub fn hit_count(&self) -> usize {
         self.hits.len()
+    }
+
+    /// Where `action` can be pressed in this picture, as far as it is painted.
+    pub fn place_of(&self, action: &Action) -> Option<Rect> {
+        self.hits.iter().rev().find(|h| h.action == *action).map(|h| h.rect)
     }
 
     /// Where the hits and live regions stand now, for `forget`.
@@ -1271,6 +1279,12 @@ pub enum Drag {
     ArrangerVolume { y: f32, start: u8, changed: bool },
     ArrangerRoute { origin: (f32,f32) },
     ArrangerStrength { y: f32, start: u8 },
+    /// The slider of Mix Lens.
+    MixLens,
+    /// The pencil that draws the energy of a song.
+    Energy,
+    /// How close to the beat the drums of the mouth are.
+    Mouth,
     ArrangerList {grid:crate::arranger::ScrollList, y:f32, offset:usize, scale:u32, limit:usize},
     ArrangerStyle {index:usize, x:f32, y:f32},
     ArrangerChordMarquee,
@@ -1489,6 +1503,9 @@ pub struct State {
     pub(crate) start_free: bool,
     /// Karaoke, while somebody is on its stage (`crate::stage`).
     pub(crate) stage: Option<Box<crate::stage::Stage>>,
+    /// The DJ mode, while it is open, and what was played in it until it was closed.
+    pub(crate) dj: Option<Box<crate::dj::Dj>>,
+    pub(crate) dj_set: Vec<crate::dj::Part>,
     pub(crate) neon_3036: bool,
     pub(crate) synthwave: crate::synthwave::Motion,
     pub(crate) neon_colors: crate::vintage::NeonColors,
@@ -1572,6 +1589,8 @@ pub struct State {
     pub(crate) loop_starter: Option<Box<crate::loop_starter::Form>>,
     /// The first real loop of a fresh project sets its tempo and key (`crate::loop_fit`).
     pub(crate) first_loop: crate::loop_fit::FirstLoopState,
+    /// The clip whose song comes apart while one works, and how far that is.
+    pub(crate) apart: Option<(os_model::Id, f32)>,
     /// Rows show mini piano rolls instead of steps.
     pub rack_roll_view: bool,
     /// Channel shown in the plugin window, and where that window is.
@@ -1710,6 +1729,8 @@ pub struct State {
     /// Size of the shell window in logical pixels (set each paint).
     pub screen: (f32, f32),
     pub guide: crate::help::View,
+    pub(crate) story: crate::story::Page,
+    pub(crate) start: crate::start_page::Start,
     pub native_view: Option<Win>,
     pub native_input: Option<Win>,
     pub native_detached: Vec<Win>,
@@ -2350,7 +2371,7 @@ impl App {
         os_plugkit::set_translator(plugkit_words);
         #[cfg(test)]
         TESTED.with(|tested| if !tested.replace(true) { os_theme::keep_to_this_thread(); });
-        crate::prefs::sync_control_speeds();
+        crate::prefs::sync_plugin_windows();
         #[cfg(not(test))]
         crate::transport::set_low_latency_monitoring(crate::prefs::check(&crate::prefs::LOW_LATENCY_MONITORING));
         lemon_sampler::set_live_resampling_points(crate::prefs::playback_resampling_points());
@@ -2409,6 +2430,8 @@ impl App {
                 new_tracks: false,
                 start_free: false,
                 stage: None,
+                dj: None,
+                dj_set: Vec::new(),
                 playlist_brightness_preview: None,
                 plugdb: Default::default(),
                 sample_tempo_requests: Vec::new(),
@@ -2427,6 +2450,7 @@ impl App {
                 rack: Default::default(),
                 loop_starter: None,
                 first_loop: crate::loop_fit::FirstLoopState::new(130.0, first_harmony),
+                apart: None,
                 rack_roll_view: false,
                 plugin_channel: 0,
                 plugin_moved: false,
@@ -2557,6 +2581,8 @@ impl App {
                 wins: crate::arrange::default_wins(),
                 screen: (1920.0, 1080.0),
                 guide: Default::default(),
+                story: Default::default(),
+                start: Default::default(),
                 native_view: None, native_input: None, native_detached: Vec::new(), native_frames:Vec::new(), native_layout_generation:0,
                 display_scale: 1.0,
                 ui_scale: 1.0,
@@ -2785,6 +2811,7 @@ impl App {
 
     pub fn open(&mut self, path: PathBuf) {
         self.routing=None;
+        if self.state.start.open { crate::start_page::close(self); }
         // The project directory is also the first search location for relocated samples.
         // A bare filename has an empty parent until it is resolved against the working directory.
         let path = if path.is_relative() { std::path::absolute(&path).unwrap_or(path) } else { path };
@@ -3064,6 +3091,7 @@ impl App {
                 if let Some(task) = self.release_active.take() {
                     return self.release_render_done(task, r);
                 }
+                if let Ok((secs, files)) = &r && crate::journey::on() { crate::story::exported(&self.state, *secs, files); }
                 self.state.message = Some(match r {
                     Ok((secs, files)) => {
                         if self.export_reveal {
@@ -3437,6 +3465,7 @@ impl App {
             }
             Next::Quit => self.quit_answer = Some(true),
             Next::NewProject => {
+                if self.state.start.open { crate::start_page::close(self); }
                 self.new_project();
                 self.offer_new_form();
             }
@@ -3448,7 +3477,8 @@ impl App {
             Next::CollaborationJoin(invite,name) => crate::collaboration::join(self,invite,name),
             Next::ImportMidi(p) => self.import_pending(p),
             Next::Revert(b) => self.revert_from(b),
-            Next::NoTracksTemplate => { self.start_no_tracks(); self.offer_new_form(); }
+            Next::NoTracksTemplate => { crate::start_page::close(self); self.start_no_tracks(); self.offer_new_form(); }
+            Next::StartTemplate(k) => crate::start_templates::make(self, k),
             Next::Template(f) => self.new_from_pick(f),
         }
         self.invalidate();
@@ -3497,12 +3527,7 @@ impl App {
             Then::MidiControllerPreset(device, save) => {
                 if let Some(path) = file { self.controller_preset_done(&device, &path, save); }
             }
-            Then::StemDownload(i, selected) => { if reply == Reply::Button(Answer::Yes) { crate::stem_separation::start(self, i, true, selected); } }
-            Then::StemChoose(i, selected) => { if reply == Reply::Button(Answer::Ok) { crate::stem_separation::selected(self, i, selected); } }
-            Then::StemCancel => {
-                crate::stem_separation::cancel(self);
-                crate::stage::use_as_is_if_splitting(self);
-            }
+            Then::StemDownload(i, selected) => { if reply == Reply::Button(Answer::Yes) { crate::stem_separation::start(self, i, selected, true); } }
             Then::StemOldEngine(folder) => crate::stem_old_engine::answer(self, folder, reply == Reply::Button(Answer::Yes)),
             Then::ExtractMidiDownload(i) => { if reply == Reply::Button(Answer::Yes) { crate::midi_extraction::start(self, i, true); } }
             Then::ExtractMidiCancel => crate::midi_extraction::cancel(self),
@@ -3599,6 +3624,8 @@ impl App {
             }
             Then::ClearSongMemory => { if reply == Reply::Button(Answer::Yes) { crate::song_memory::clear(self); } }
             Then::StageSong => { if let Some(path) = file { crate::stage::song(self, path); } }
+            Then::HowMade => { if let Some(path) = file { crate::how_made::song(self, path); } }
+            Then::DjSongs => { if !files.is_empty() { crate::dj::add(self, &files); } }
             Then::StageOwnFiles => { if !files.is_empty() { crate::stage::own_files(self, &files); } }
             Then::StageSetlistAddProject => { if let Some(path) = file { crate::stage_setlist::add_paths(self, &[path]); } }
             Then::StageSetlistAddFiles => { if !files.is_empty() { crate::stage_setlist::add_paths(self, &files); } }
@@ -4009,6 +4036,7 @@ impl App {
         crate::input_bindings::cancel_sequence(self);
         self.close_arranger_for_project_change();
         crate::mix_lens::leave_project(self);
+        crate::stem_separation::leave_project(self);
         self.smart_cancel();
         self.transport.silence();
         crate::practice::switch().reset();
@@ -4262,6 +4290,25 @@ impl App {
         self.damage_rect(crate::loading::panel_rect(self.state.screen).outset(4.0));
     }
 
+    /// Instrument `index` of the list comes to life in channel `row`.
+    pub(crate) fn host_instrument(&mut self, row: usize, index: usize) {
+        self.slow_load_frame = None;
+        self.slow_load_frame_drawn = false;
+        match self.state.session.plugins.create(row, index) {
+            Ok(name) => {
+                self.state.session.plugins.added(&self.state.session.settings, row);
+                self.state.session.hosted_rows.push(row);
+                self.transport.set_instruments(self.state.session.plugins.instruments());
+                self.state.piano.dirty = true;
+                let format = self.state.session.plugins.descriptor(row).map_or("", |d| crate::plugins::format_name(d.format));
+                self.state.message = Some(format!("Added {name} (hosted {format} plugin)"));
+                self.state.session.pending_open = Some(row);
+            }
+            Err(e) => self.state.message = Some(format!("Plugin: {e}")),
+        }
+        self.invalidate();
+    }
+
     /// Starts the opened project's plugin channels and mixer effects until `deadline` (`project_plugins::sync_wrapped`
     /// and the other hosts stop after the instance that passes it): true when none is left to start.
     fn host_plugins(&mut self, deadline: std::time::Instant) -> bool {
@@ -4432,10 +4479,16 @@ impl App {
         self.export_tick();
         crate::mix_assistant::tick(self);
         crate::mix_lens::tick(self);
+        crate::out_of_sight::tick();
+        crate::how_it_was::tick(self);
+        crate::what_now::tick(self);
+        crate::how_made::tick(self);
+        crate::mouth::tick(self);
         crate::visualizer_video::tick(self);
         crate::missing::tick(self);
         crate::zipped::tick(self);
         self.midi_tick();
+        crate::help::tour::tick(self);
         self.sync_midi_outs();
         self.mixer_tick();
         if let Err(e)=crate::clip_effects::prepare_existing(self){self.transport.stop();self.state.message=Some(e);}
@@ -4502,21 +4555,7 @@ impl App {
             // Waiting for the frame with "Loading <name>…" to be painted before blocking the UI thread.
         } else if let Some((row, index)) = pending {
             self.state.session.pending_plugin = None;
-            self.slow_load_frame = None;
-            self.slow_load_frame_drawn = false;
-            match self.state.session.plugins.create(row, index) {
-                Ok(name) => {
-                    self.state.session.plugins.added(&self.state.session.settings, row);
-                    self.state.session.hosted_rows.push(row);
-                    self.transport.set_instruments(self.state.session.plugins.instruments());
-                    self.state.piano.dirty = true;
-                    let format = self.state.session.plugins.descriptor(row).map_or("", |d| crate::plugins::format_name(d.format));
-                    self.state.message = Some(format!("Added {name} (hosted {format} plugin)"));
-                    self.state.session.pending_open = Some(row);
-                }
-                Err(e) => self.state.message = Some(format!("Plugin: {e}")),
-            }
-            self.invalidate();
+            self.host_instrument(row, index);
         }
         if let Some(row) = self.state.pending_open.filter(|&row| crate::arcade::needs_browser(self, row)) {
             self.state.pending_open = None;
@@ -4594,7 +4633,7 @@ impl App {
         // armed, so the microphone is not held (and shown in use) the rest of the time.
         crate::device::want_inputs(self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed)));
         let monitoring = self.state.session.project.mixer.iter().any(|m| m.monitored()) && crate::device::input_source().is_some();
-        let listen = self.editors.editor_open() || monitoring || crate::input_monitor::monitor().on() || self.on_stage;
+        let listen = self.editors.editor_open() || monitoring || crate::input_monitor::monitor().on() || self.on_stage || self.state.dj.is_some() || crate::how_it_was::is_open(&self.state) || crate::what_now::is_open(&self.state) || crate::how_made::is_open(&self.state);
         if listen {
             self.sync_live();
         }
@@ -5209,6 +5248,8 @@ impl App {
         // An input's paint can come before the next tick (Windows paints before `about_to_wait`): what follows the
         // settings is brought up to date first, so the frame shows it.
         self.follow_settings();
+        // Before the scrolled pixels are moved: a Playlist brought back to its tracks is painted anew.
+        if crate::playlist::keep_rows_in_view(&mut self.state) { self.invalidate(); }
         if crate::help::active(&self.state) && (!matches!(self.damage, Damage::None) || self.scrolled.is_some()) {
             // A moved guide outline must not leave pixels behind on an incremental repaint.
             self.invalidate();
@@ -6178,6 +6219,24 @@ impl App {
 
     pub(crate) fn live_rect(&self,kind:Live)->Option<Rect>{self.live.iter().find_map(|(k,r)|(*k==kind).then_some(*r))}
 
+    /// Repaints these faders wherever this window draws them: on the strips, in the inspector and in the track headers.
+    fn damage_faders(&mut self, group: &[(u16, f64)]) {
+        let moved = |n: u16| group.iter().any(|&(t, _)| t == n);
+        let rects: Vec<_> = self.hits.iter().filter_map(|h| match h.action {
+            Action::Fader(n) if moved(n) => Some(h.rect.outset(10.)),
+            _ => None,
+        }).chain(self.live.iter().filter_map(|&(kind, r)| match kind {
+            Live::MixerGainReadout(n) if moved(n) => Some(r),
+            _ => None,
+        })).collect();
+        for r in rects { self.damage_rect(r); }
+        self.damage_track_levels();
+        if self.state.studio {
+            // A strip writes its fader's level above it.
+            for &(t, _) in group { self.damage_live(Live::Meter(t)); }
+        }
+    }
+
     /// Repaints the volume sliders in the track headers.
     fn damage_track_levels(&mut self) {
         let rects: Vec<Rect> = self.hits.iter().filter(|h| matches!(h.action, Action::PlLevel(_))).map(|h| h.rect.outset(4.0)).collect();
@@ -6406,8 +6465,12 @@ impl App {
     pub(crate) fn frame_paced_drag(&self) -> Option<Win> {
         use crate::playlist::{Overlay as PlaylistOverlay, PlDrag};
         if self.pattern_brush_active() { return Some(Win::Playlist); }
-        if matches!(self.drag, Some(Drag::Fader { .. })) && !self.state.rec.armed && !self.state.params.capture_armed {
-            return Some(Win::Mixer);
+        if !self.state.rec.armed && !self.state.params.capture_armed {
+            match &self.drag {
+                Some(Drag::Fader { .. }) => return Some(Win::Mixer),
+                Some(Drag::TrackLevel { .. }) => return Some(Win::Playlist),
+                _ => {}
+            }
         }
         match &self.drag {
             Some(Drag::Pl(PlDrag::Move { copy_on_move: false, .. })) => Some(Win::Playlist),
@@ -6428,6 +6491,8 @@ impl App {
         crate::voice_assistant::animating(self)
             || self.state.ai.orb_active()
             || self.state.stage.is_some()
+            || self.state.dj.is_some()
+            || crate::start_page::animating(&self.state)
             || crate::playlist_tools::animating(&self.state)
             || crate::input_monitor::monitor().on()
             || self.transport.playing()
@@ -6599,6 +6664,7 @@ impl App {
         crate::collaboration::tick(self);
         crate::release::tick(self);
         if self.pads.busy() { crate::live_pads::tick(self); }
+        crate::live_sounds::tick(self);
         crate::vocal_comp::tick(self);
         crate::vocal_studio::tick(self);
         // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md §1).
@@ -6662,6 +6728,9 @@ impl App {
         self.playlist_stroke_edge_scroll();
         crate::stem_separation::tick(self);
         crate::stage::tick(self);
+        crate::dj::tick(self);
+        crate::start_page::tick(self);
+        crate::story::tick(self);
         crate::midi_extraction::tick(self);
         crate::headphones::tick(self);
         let picker_visible = self.state.playlist.picker_visible && self.state.shown(Win::Playlist)
@@ -7246,7 +7315,9 @@ impl App {
         self.state.ui_scale = canvas.scale;
         self.state.studio = self.studio_skin();
         self.state.own_strips = self.state.studio && self.theme.colors.appearance.mixer.is_none();
-        crate::dock::settle(&mut self.state);
+        // The opening window has a size of its own: nothing of the studio is laid out for it.
+        let laid = !crate::start_page::alone(&self.state);
+        if laid { crate::dock::settle(&mut self.state); }
         if self.state.studio && let Some(popup) = self.state.playlist.popup.as_mut().filter(|p| p.sub.is_none()) {
             views::popup::tidy(&mut popup.items);
         }
@@ -7254,7 +7325,7 @@ impl App {
             self.state.toolbar_actions = views::toolbar::ActionSizes::measure(self.state.ai.enabled, self.state.vintage_2005);
             views::toolbar::refresh_layout(&mut self.state);
         }
-        if !guide_only {
+        if !guide_only && laid {
             crate::layout::apply_startup_layout(&mut self.state);
             crate::clean_preview::apply_layout(&mut self.state);
             if crate::rack::size_after_channel_change(&mut self.state) && damage.is_some() {self.invalidate();}
@@ -7262,10 +7333,11 @@ impl App {
         self.state.motion.get_mut().begin_frame(None);
         // The main window or the workspace shrank: the windows keep their part in it (`win_clamp::keep_all`). Moved
         // during a partial paint, the next frame is painted whole.
-        let reflowed = self.state.native_view.is_none() && crate::win_clamp::reflow_workspace(&mut self.state);
-        if ((self.state.native_view.is_none() && crate::win_clamp::keep_all(&mut self.state)) || reflowed) && damage.is_some() {
+        let reflowed = laid && self.state.native_view.is_none() && crate::win_clamp::reflow_workspace(&mut self.state);
+        if ((laid && self.state.native_view.is_none() && crate::win_clamp::keep_all(&mut self.state)) || reflowed) && damage.is_some() {
             self.invalidate();
         }
+        if laid && crate::playlist::keep_rows_in_view(&mut self.state) && damage.is_some() { self.invalidate(); }
         // Plugin editors in this process colour their waveforms as the views do (spec: ui/settings-choices.md
         // "Display: Colorful waveforms (2026-10-16)").
         let (standard_palette, theme_text) = if compare {
@@ -7621,7 +7693,7 @@ impl App {
     }
 
     pub fn drop_file(&mut self, path: PathBuf) {
-        if crate::stage::dropped(self, &path) { return; }
+        if crate::stage::dropped(self, &path) || crate::dj::dropped(self, std::slice::from_ref(&path)) { return; }
         // Explorer/OLE drops are delivered to winit's parent window even over a
         // docked native plugin child. Resolve that child before the rack/playlist.
         #[cfg(any(windows, target_os = "macos"))]
@@ -9270,6 +9342,7 @@ impl App {
 
     /// Mouse moved; returns whether a repaint is needed.
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
+        crate::start_page::stir(&self.state);
         self.mouse_move_with_span(x, y, None)
     }
 
@@ -9278,7 +9351,7 @@ impl App {
         self.mouse_move_with_span(x, y, Some(motion.x_span));
         // A queued fader or detached knob is consumed just before presentation.
         // Deliver its edit now instead of waiting for the following UI tick.
-        if matches!(self.drag, Some(Drag::Fader { .. } | Drag::Knob { .. }))
+        if matches!(self.drag, Some(Drag::Fader { .. } | Drag::TrackLevel { .. } | Drag::Knob { .. }))
             && !self.state.piano.dirty && !self.state.rec.armed && !self.state.params.capture_armed
             && !self.state.mixer.level_edits.is_empty() && self.transport.can_update_mixer_levels()
         {
@@ -9300,7 +9373,7 @@ impl App {
     }
 
     fn mouse_move_with_span(&mut self, x: f32, y: f32, x_span: Option<[f32; 2]>) -> bool {
-        if crate::stage_setlist::drag_move(self, x, y) || crate::stage::voice_drag(self, x, false) {
+        if crate::stage_setlist::drag_move(self, x, y) || crate::stage::voice_drag(self, x, false) || crate::dj::drag(self, x, y) || crate::live_stage::drag(self, x, y) {
             self.mouse = (x, y);
             self.invalidate();
             return true;
@@ -9934,6 +10007,9 @@ impl App {
                         if f.strength()!=value {crate::arranger::command(self,crate::arranger::Hit::Strength(value));}
                     }
                 }
+                Drag::MixLens => crate::mix_lens::drag(self, x),
+                Drag::Energy => crate::energy::drag(self, x, y),
+                Drag::Mouth => crate::mouth::drag(self, x),
                 Drag::Dialog { dx, dy } => self.dialog_drag(x - dx, y - dy),
                 Drag::Immersive(hit) => crate::immersive::drag(self, hit, x, y),
                 Drag::DialogText(target) => self.dialog_text_drag(target,x),
@@ -10023,21 +10099,8 @@ impl App {
                     let v=crate::mixer::move_faders(&mut self.state,&group,track,v0,delta);
                     for &(t,_) in &group {self.smart_record_host(&Action::Fader(t));}
                     self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
-                    let moved = |n: u16| group.iter().any(|&(t, _)| t == n);
-                    let rects: Vec<_> = self.hits.iter().filter_map(|h| match h.action {
-                        Action::Fader(n) if moved(n) => Some(h.rect.outset(10.)),
-                        _ => None,
-                    }).chain(self.live.iter().filter_map(|&(kind, r)| match kind {
-                        Live::MixerGainReadout(n) if moved(n) => Some(r),
-                        _ => None,
-                    })).collect();
-                    for r in rects { self.damage_rect(r); }
+                    self.damage_faders(&group);
                     self.damage_band(HINT_RECT);
-                    self.damage_track_levels();
-                    if self.state.studio {
-                        // A strip writes its fader's level above it.
-                        for &(t,_) in &group {self.damage_live(Live::Meter(t));}
-                    }
                 }
                 Drag::SendFader { src, dst, y0, v0, delta, per_px } => {
                     if crate::mixer::locked(&self.state, src) {
@@ -10064,14 +10127,15 @@ impl App {
                     if let Some(&(first, _)) = faders.first() {
                         crate::mixer::move_faders(&mut self.state, &faders, first, v0, delta);
                         for &(t, _) in &faders { self.smart_record_host(&Action::Fader(t)); }
-                        if self.state.shown(Win::Mixer) { self.damage_win(Win::Mixer); }
+                        self.damage_faders(&faders);
+                        // The mixer in a window of its own is no part of this one's faders.
+                        if self.state.shown(Win::Mixer) && self.state.is_detached(Win::Mixer) { self.damage_win(Win::Mixer); }
                     }
                     if let Some(&(first, _)) = knobs.first() {
                         crate::rack_controls::apply(&mut self.state, first, v0 as f32, value as f32, &knobs);
                         for &(k, _) in &knobs { self.record_knob(k); }
                         if self.state.shown(Win::ChannelRack) { self.damage_win(Win::ChannelRack); }
                     }
-                    self.state.piano.dirty = true;
                     self.hint = Cow::Owned(crate::mixer::level_text("Volume", value));
                     self.damage_track_levels();
                     self.damage_band(HINT_RECT);
@@ -10302,15 +10366,26 @@ impl App {
                 let s = &self.state;
                 let pg = crate::playlist::PGeom::new(s, g);
                 let hit = crate::playlist::clip_at(s, &pg, x, y);
-                // Hover reveals automation points or the clip's fade and gain handles.
+                let handle = hit.and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
+                let tool_resizes = matches!(s.playlist.tool, crate::playlist::PlTool::Draw | crate::playlist::PlTool::Paint)
+                    || (s.studio && s.playlist.tool == crate::playlist::PlTool::Select);
+                let at_edge = tool_resizes && hit.is_some_and(|i| {
+                    let clip = &crate::playlist::clips(s)[i];
+                    !crate::playlist::clip_position_locked(s, clip) && crate::playlist::edge(pg.clip_rect(clip), x) != 0
+                });
+                let menu = handle.is_none() && !at_edge && self.drag.is_none() && hit.is_some_and(|i| {
+                    let clip = &crate::playlist::clips(s)[i];
+                    crate::playlist::clip_menu_hit(pg.clip_rect(clip), crate::playlist::source_kind(s, clip.source), x, y)
+                });
+                // Hover reveals automation points or the clip's fade and gain handles, and lights its menu button.
                 let hovered_clip = hit.filter(|&i| {
                     let clip = &crate::playlist::clips(s)[i];
-                    (s.fl_aero && crate::workspace_visibility::shown("visible_aero-clip-preview"))
+                    menu || (s.fl_aero && crate::workspace_visibility::shown("visible_aero-clip-preview"))
                         || matches!(clip.source, os_model::ClipSource::Channel(ch) if s.session.project.automation(ch).is_some())
                         || crate::playlist::clip_has_fade_handles(s, &pg, clip)
                 });
-                let handle = hit.and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
-                if hovered_clip != self.state.playlist.hover_clip || handle != self.state.playlist.hover_handle {
+                if hovered_clip != self.state.playlist.hover_clip || handle != self.state.playlist.hover_handle
+                    || menu != self.state.playlist.hover_menu {
                     // Repaint only the clips that lost and gained them (or whose lit handle changed).
                     for i in [self.state.playlist.hover_clip, hovered_clip].into_iter().flatten() {
                         match crate::playlist::clips(&self.state).get(i) {
@@ -10320,16 +10395,14 @@ impl App {
                     }
                     self.state.playlist.hover_clip = hovered_clip;
                     self.state.playlist.hover_handle = handle;
+                    self.state.playlist.hover_menu = menu;
                 }
                 if let (Some(i), Some(h)) = (hit, handle) {
                     hint = Cow::Owned(crate::playlist::handle_hint(&crate::playlist::clips(&self.state)[i], h));
                 } else if let Some(i) = hit {
                     let clip = &crate::playlist::clips(&self.state)[i];
-                    let r = pg.clip_rect(clip);
                     let locked = crate::playlist::clip_position_locked(&self.state, clip);
-                    let tool_resizes = matches!(self.state.playlist.tool, crate::playlist::PlTool::Draw | crate::playlist::PlTool::Paint)
-                        || (self.state.studio && self.state.playlist.tool == crate::playlist::PlTool::Select);
-                    resize |= !locked && tool_resizes && crate::playlist::edge(r, x) != 0;
+                    resize |= at_edge;
                     if hint.is_empty() || hint == "Arranger" {
                         hint = if locked && crate::workspace_visibility::shown(crate::playlist::CLIP_LOCK_VISIBILITY) {
                             Cow::Borrowed("Clip position locked")
@@ -10341,6 +10414,7 @@ impl App {
             }
         } else if let Some(i) = self.state.playlist.hover_clip.take() {
             self.state.playlist.hover_handle = None;
+            self.state.playlist.hover_menu = false;
             let r = self.pl_grid.zip(crate::playlist::clips(&self.state).get(i)).map(|(g, c)| crate::playlist::PGeom::new(&self.state, g).clip_rect(c));
             match r {
                 Some(r) => self.damage_rect(self.pl_grid.map_or(r.outset(6.0), |g| r.outset(6.0).intersect(&g.outset(4.0)))),
@@ -10747,6 +10821,7 @@ impl App {
     pub fn mouse_down(&mut self) {
         crate::tips::pressed(self);
         if self.routing.is_some(){self.routing_press(false);return;}
+        if crate::dj::press(self) || crate::live_stage::press(self) { return; }
         if !self.modal_open()
             && let Some(Action::Stage(crate::stage::Act::Setlist(crate::stage_setlist::SAct::Row(i)))) =
                 self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.action.clone())
@@ -11763,6 +11838,7 @@ impl App {
         crate::tips::pressed(self);
         self.right_down = true;
         if self.routing.is_some(){self.routing_press(true);return;}
+        if crate::dj::right(self) || crate::live_stage::right(self) { return; }
         self.clear_menu_key();
         self.control_click = None;
         if crate::input_bindings::press(self, 1) { return; }
@@ -12478,7 +12554,7 @@ impl App {
         }
     }
     pub fn mouse_up(&mut self) {
-        if crate::stage_setlist::drag_end(self) || crate::stage::voice_drag_end(self) { return; }
+        if crate::stage_setlist::drag_end(self) || crate::stage::voice_drag_end(self) || crate::dj::release(self) || crate::live_stage::release(self) { return; }
         if self.state.live.open { crate::live_pads::release(self); }
         if self.routing.is_some(){self.routing_release();return;}
         if matches!(self.drag, Some(Drag::MidiWarp { .. })) {
@@ -13441,7 +13517,7 @@ impl App {
             }
             return;
         }
-        if crate::plugin_picker::wheel(self,dy) || crate::stage_setlist::wheel(self, dy) { return; }
+        if crate::plugin_picker::wheel(self,dy) || crate::stage_setlist::wheel(self, dy) || crate::dj::wheel(self, dy) { return; }
         if self.drag.is_none() && self.state.playlist.popup.is_none()
             && self.top_hit(self.mouse.0, self.mouse.1).is_some_and(|hit| matches!(hit.action, Action::Harmony(crate::harmony::HCmd::Card(_))))
         {
@@ -13715,6 +13791,8 @@ impl App {
     }
 
     fn wheel_act(&mut self, dx: f32, dy: f32, shift: bool, ctrl: bool) -> Option<Win> {
+        os_paths::control_input::turns(ctrl);
+        if crate::start_page::wheel(self, dx + dy) { return None; }
         let (x, y) = self.mouse;
         let area = self.top_hit(x, y).map(|h| match h.action {
             Action::Mix(crate::mixer::MHit::AttachedRecord(row)) => Action::PlHeader(row),
@@ -14179,7 +14257,7 @@ impl App {
 
     /// The menu and Ctrl/Cmd+H share the same panic path, including browser previews.
     fn stop_sound(&mut self) {
-        self.midi_release_all();
+        self.midi_panic();
         self.typing_release_all();
         self.transport.stop_preview();
         self.state.playlist.picker_ui.stop_previews();
@@ -14285,7 +14363,7 @@ impl App {
     pub fn key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) {
         if self.routing.is_some(){self.routing_key(key,ctrl);return;}
         self.invalidate();
-        if crate::stage::key(self, key) { return; }
+        if crate::stage::key(self, key) || crate::dj::key(self, key) || crate::start_page::key(self, key) || crate::live_sounds::key(self, key) { return; }
         if *key == Key::Named(NamedKey::Escape) && self.cancel_playlist_clip_preview() {
             return;
         }
@@ -14870,6 +14948,8 @@ impl App {
         let play_start=crate::record_lead::begin(&mut self.state,start);
         crate::warp::mark_started(self, warp.as_ref());
         self.transport.play_counted_with_warp(&project, self.play_mode(), play_start, bars, warp);
+        // A start that waited for its audio counts in like any other.
+        self.begin_count_in(bars, play_start);
     }
 
     fn transport_project(&self) -> (Project, crate::transport::WarpBuffer) {
@@ -14980,7 +15060,7 @@ impl App {
         let settings = &s.settings;
         self.modal_open() || (self.arranger_focused() && matches!(s.dialogs.last().map(|m| &m.body),
             Some(crate::dialog::Body::Arranger(f)) if f.styles_open() || f.rhythm_search_open() || f.rename.is_some()))
-            || s.playlist.edit.is_some() || s.pat_ui.name_box.is_some() || s.release.editing.is_some()
+            || s.playlist.edit.is_some() || s.pat_ui.name_box.is_some() || s.release.editing.is_some() || s.live.naming.is_some()
             || crate::harmony::typed::active(s) || self.browser_has_focus() || s.perf.finding || s.plugdb.finding
             || (s.plugin_picker.open && !s.plugin_picker.minimized)
             || self.info_editing() || self.folder_cell_editing() || self.name_editing() || self.theme_editor_focused()
@@ -15005,10 +15085,12 @@ impl App {
                 self.perform_note(note, TYPING_VELOCITY, false);
                 return true;
             }
-            let Some(i) = self.typing_held.iter().position(|h| h.0 == code) else { return false };
-            let (_, row, key) = self.typing_held.remove(i);
-            if !self.typing_held.iter().any(|&(_, r, k)| r == row && k == key) {
-                self.transport.note_off(row, key);
+            if !self.typing_held.iter().any(|h| h.0 == code) { return false; }
+            while let Some(i) = self.typing_held.iter().position(|h| h.0 == code) {
+                let (_, row, key) = self.typing_held.remove(i);
+                if !self.typing_held.iter().any(|&(_, r, k)| r == row && k == key) {
+                    self.transport.note_off(row, key);
+                }
             }
             self.typing_lit_changed();
             self.step_edit_up(crate::step_edit::Src::Typing(code));
@@ -15052,6 +15134,15 @@ impl App {
         }
         let Some(key) = self.typing_layout.note(code, self.typing_octave, &self.state.piano.harmony)
             else { return false };
+        if let Some(notes) = u8::try_from(key).ok().and_then(|k| crate::live_sounds::notes(&self.state, k, TYPING_VELOCITY)) {
+            self.sync_live();
+            for (row, key, velocity) in notes {
+                if !self.typing_held.iter().any(|&(_, r, k)| r == row && k == key) { self.transport.note_on(row, key, velocity); }
+                self.typing_held.push((code, row, key));
+            }
+            self.typing_lit_changed();
+            return true;
+        }
         // A channel locked to the computer keyboard takes its notes (spec: ui/channel-rack.md §18 Receive notes from).
         let row = self.state.rack.note_row(crate::rack::NoteSrc::Typing, self.state.selected_channel);
         if row >= self.state.session.project.channels.len() {
@@ -16579,7 +16670,9 @@ impl App {
             Action::NewTracks => crate::new_tracks::open(self),
             Action::NewTrack(kind) => crate::new_tracks::choose(self, kind),
             Action::NewTrackNone => crate::new_tracks::none(self),
+            Action::Start(what) => crate::start_page::act(self, what),
             Action::Stage(act) => crate::stage::act(self, act),
+            Action::Dj(act) => crate::dj::act(self, act),
             Action::PlDuplicateTrack => crate::new_tracks::duplicate(self),
             Action::BrowserMore => {
                 let at = self.top_hit(self.mouse.0, self.mouse.1).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0));
@@ -16663,7 +16756,7 @@ impl App {
                     }
                 }
             }
-            Action::Util(Util::Help) => self.open_web(crate::help_links::HELP_INDEX_URL),
+            Action::Util(Util::Help) => return crate::help::open(self),
             Action::Util(Util::Save) => self.menu_item(0, views::menus::FILE_SAVE_AS),
             Action::Util(Util::AudioEditor) => self.audio_editor(0, false),
             Action::Util(Util::NewAudioEditor) => self.audio_editor(0, true),
@@ -17202,6 +17295,8 @@ impl App {
 
     pub(crate) fn menu_item(&mut self, menu: usize, item: usize) {
         use views::menus::*;
+        // The system's own menu bar is there over the opening window too: what it asks for happens in the studio.
+        if self.state.start.open { crate::start_page::close(self); }
         // FILE's first entries go by their place; every other entry by its command (`MenuCmd`), never its label.
         match (menu, item) {
             (OPTIONS_MENU, OPT_MIDI_ROUTING)=>crate::midi_routing::run(self,crate::midi_routing::Command::Open(None,false)),
@@ -17274,6 +17369,9 @@ impl App {
             // The plugin menus' display mode, as their own radios set it (spec: ui/plugin-menu.md §2-3).
             MenuCmd::View(v) => self.state.message = crate::plugin_menu::run(self, crate::plugin_menu::PlugCmd::View(v)),
             MenuCmd::Web(url) => self.open_web(url),
+            MenuCmd::Topic(title) => crate::help::open_topic(self, title),
+            MenuCmd::Tutorials => crate::help::open_tours(self),
+            MenuCmd::Start => crate::start_page::open(self),
             MenuCmd::SaveMidiClip => self.save_midi_clipboard(),
             MenuCmd::SaveAudioClip => self.save_audio_clipboard(),
             MenuCmd::Diagnostics => self.save_diagnostics(),
@@ -17356,6 +17454,7 @@ impl App {
             MenuCmd::Release => crate::release::open(self),
             MenuCmd::VocalStudio => crate::vocal_studio::open(self),
             MenuCmd::Live => crate::live::open(self),
+            MenuCmd::Dj => crate::dj::act(self, crate::dj::Act::Open),
             MenuCmd::DumpAudioLog => {
                 let m = self.dump_audio_log();
                 self.state.message = Some(m);
@@ -23378,6 +23477,8 @@ mod tests {
             app.state.z = vec![Win::Playlist];
             app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
             app.state.playlist_bar_w = 167.5;
+            // More tracks than fit, for the scrolling below.
+            pl::arr_mut(&mut app.state).visible_tracks = Some(60);
             let ppq = u32::from(app.state.project.ppq);
             let bar_ticks = 4 * ppq;
             let pattern = os_model::ClipSource::Pattern(app.state.project.current_pattern.unwrap());
@@ -34778,6 +34879,14 @@ app.state.cables.borrow_mut().animate(false);
         click(&mut app, &mut c, r0);
         let si = rows(&app.state).iter().position(|r| r.item == Item::Generator(0)).expect("sampler row");
         let ch0 = app.state.session.project.channels.len();
+        // Under the instruments that come before it in the list.
+        for _ in 0..40 {
+            if app.hits.iter().any(|h| h.action == Action::BrowserRow(si)) { break; }
+            app.mouse_move(100.0, 500.0);
+            app.wheel(0.0, -5.0, false, false);
+            app.ease_to_end();
+            frame(&mut app, &mut c, None);
+        }
         let src = hit_rect(&app, &Action::BrowserRow(si));
         app.mouse_move(src.cx(), src.cy());
         app.mouse_down();
@@ -35522,7 +35631,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.session.project.channels[0].name=Some("Hi-hat loop".into());
         app.state.session.project.channels[0].sample_path=Some("automation-hat-fixture.wav".into());
         let peaks=(0..1500).map(|i|{let a=((i%95) as f32/95.0*7.0).exp().recip()*0.9;(-a,a)}).collect();
-        app.state.playlist.waves.borrow_mut().insert("automation-hat-fixture.wav".into(),Some(std::rc::Rc::new(pl::Wave{fine:Default::default(),rate:48000,frames:96000,per:64,source_peak:1.0,peaks})));
+        app.state.playlist.waves.borrow_mut().insert("automation-hat-fixture.wav".into(),Some(std::rc::Rc::new(pl::Wave::with_peaks(48000,96000,64,1.0,peaks))));
         pl::arr_mut(&mut app.state).clips=vec![Clip::new(384,768,2,ClipSource::Channel(0))];
         app.state.playlist.sel=vec![0];app.state.show_browser=false;
         app.state.z=vec![Win::Mixer];
@@ -44711,6 +44820,113 @@ app.state.cables.borrow_mut().animate(false);
         }
     }
 
+    /// The menu in a clip's title has a button to see, with the name after it, and it lights up under the pointer
+    /// (GitHub #9).
+    #[test]
+    fn a_clip_shows_its_menu_button_and_lights_it_under_the_pointer() {
+        use crate::playlist as pl;
+        for design in Design::ALL {
+            let mut canvas = Canvas::new(1920, 1080, 1.).unwrap();
+            let (mut app, _, _, bar) = ruler_app(&mut canvas);
+            app.set_design(design, false);
+            app.state.show_browser = false;
+            app.state.playlist_bar_w = 160.;
+            // Two clips alike but for their names.
+            let named = |n: u16, name: &str| Pattern {
+                number: n, name: Some(name.into()), color: Some(os_model::Rgb::new(0x4a, 0x86, 0xe0)), notes: vec![Note::step(0, 0)], ..Pattern::default()
+            };
+            app.state.session.project.patterns = vec![named(1, "Illi"), named(2, "WWWW")];
+            pl::arr_mut(&mut app.state).clips = [(0, 1), (2 * bar, 2)].into_iter()
+                .map(|(at, n)| os_model::Clip::new(at, bar, 1, os_model::ClipSource::Pattern(n))).collect();
+            app.state.pattern = 3;
+            app.state.playlist.tool = pl::PlTool::Draw;
+            app.mouse_move(900., 900.);
+            frame(&mut app, &mut canvas, None);
+            app.take_damage();
+            let g = pl::PGeom::new(&app.state, app.pl_grid().unwrap());
+            let rects = [0, 1].map(|i| g.clip_rect(&pl::clips(&app.state)[i]));
+            let zone = |c: &Canvas, r: Rect| -> Vec<u8> {
+                let w = c.pixmap.width() as usize;
+                ((r.y + 2.) as usize..(r.y + pl::TITLE_H - 2.) as usize)
+                    .flat_map(|y| c.pixmap.data()[4 * (y * w + r.x as usize + 3)..4 * (y * w + r.x as usize + 14)].chunks(4).map(|p| p[0]).collect::<Vec<_>>()).collect()
+            };
+            let plain = rects.map(|r| zone(&canvas, r));
+            assert_eq!(plain[0], plain[1], "{design:?}: the name begins after the button");
+            let (low, high) = (plain[0].iter().min().unwrap(), plain[0].iter().max().unwrap());
+            assert!(high - low > 50, "{design:?}: there is a button to see ({low}..{high})");
+            for (i, r) in rects.into_iter().enumerate() {
+                app.mouse_move(r.x + 12., r.y + pl::TITLE_H / 2.);
+                let damage = app.take_damage();
+                frame_damage(&mut app, &mut canvas, damage);
+                let mut full = Canvas::new(1920, 1080, 1.).unwrap();
+                frame(&mut app, &mut full, None);
+                assert_same(&canvas, &full, "the lit button");
+                assert_ne!(zone(&canvas, r), plain[i], "{design:?}: it lights up");
+                if let Some(dir) = std::env::var_os("LEMON_POLISH_PREVIEW").filter(|_| i == 1) {
+                    let mut big = Canvas::new(3840, 2160, 2.).unwrap();
+                    frame(&mut app, &mut big, None);
+                    big.pixmap.save_png(std::path::Path::new(&dir).join(format!("clip-menu-{design:?}.png"))).unwrap();
+                    frame(&mut app, &mut canvas, None);
+                }
+                assert_eq!(zone(&canvas, rects[1 - i]), plain[1 - i], "{design:?}: only the one under the pointer");
+                app.mouse_move(r.x + 90., r.y + pl::TITLE_H / 2.);
+                let damage = app.take_damage();
+                frame_damage(&mut app, &mut canvas, damage);
+                assert_eq!(zone(&canvas, r), plain[i], "{design:?}: and goes out again");
+                app.mouse_move(r.x + 2., r.y + pl::TITLE_H / 2.);
+                let damage = app.take_damage();
+                frame_damage(&mut app, &mut canvas, damage);
+                assert_eq!(zone(&canvas, r), plain[i], "{design:?}: at its edge a press resizes the clip");
+            }
+        }
+    }
+
+    /// With the mixer closed the Playlist is taller than its tracks: it comes back to the first one by itself, for its
+    /// scroll bar has nothing left to scroll (GitHub #12).
+    #[test]
+    fn a_playlist_that_grows_or_loses_tracks_stays_on_them() {
+        use crate::playlist as pl;
+        for design in Design::ALL {
+            let mut canvas = Canvas::new(1600, 1000, 1.).unwrap();
+            let (mut app, _, _, bar) = ruler_app(&mut canvas);
+            app.set_design(design, false);
+            app.state.startup_layout_pending = false;
+            app.state.show_browser = false;
+            app.state.playlist.row_h = 90.;
+            let size = |app: &mut App, h: f32| {
+                app.state.wins[Win::Playlist.slot().unwrap()] = WinState { rect: Rect::new(0., 90., 1600., h), maxed: false, mini: false };
+                app.invalidate();
+            };
+            let clip = |row: u16| os_model::Clip::new(0, bar, row, os_model::ClipSource::Pattern(1));
+            pl::arr_mut(&mut app.state).clips = vec![clip(0), clip(1)];
+            pl::arr_mut(&mut app.state).visible_tracks = Some(2);
+            size(&mut app, 240.);
+            frame(&mut app, &mut canvas, None);
+            app.scroll_set(Scroll::PlaylistY, f32::MAX);
+            let scrolled = app.state.playlist_scroll.1;
+            assert!(scrolled > 30., "{design:?}: the small one scrolls, {scrolled}");
+            frame(&mut app, &mut canvas, None);
+            assert_eq!(app.state.playlist_scroll.1, scrolled, "{design:?}: and stays where it is put");
+            size(&mut app, 880.);
+            frame(&mut app, &mut canvas, None);
+            assert!(app.bar(Scroll::PlaylistY).unwrap().max <= 0., "{design:?}: everything fits");
+            assert_eq!(app.state.playlist_scroll.1, 0., "{design:?}: the first track is cut off and no bar brings it back");
+            // With more tracks than fit, it ends at the last one.
+            pl::arr_mut(&mut app.state).clips.push(clip(30));
+            size(&mut app, 240.);
+            frame(&mut app, &mut canvas, None);
+            app.scroll_set(Scroll::PlaylistY, f32::MAX);
+            size(&mut app, 880.);
+            frame(&mut app, &mut canvas, None);
+            let max = app.bar(Scroll::PlaylistY).unwrap().max;
+            assert!(max > 0. && (app.state.playlist_scroll.1 - max).abs() < 0.01, "{design:?}: {} of {max}", app.state.playlist_scroll.1);
+            pl::arr_mut(&mut app.state).clips.pop();
+            app.invalidate();
+            frame(&mut app, &mut canvas, None);
+            assert_eq!(app.state.playlist_scroll.1, 0., "{design:?}: its tracks are gone");
+        }
+    }
+
     #[test]
     fn midi_clip_fade_handles_edit_and_reopen_just_that_placement() {
         use crate::playlist as pl;
@@ -48408,7 +48624,7 @@ MLStudioColor.detail_edge=#778899");
         let audio = app.state.session.project.channels.iter_mut().rfind(|c| c.kind == ChannelKind::AudioClip).unwrap();
         audio.sample_path = Some("shot.wav".into());
         let peaks = (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
-        let wave = pl::Wave { fine: Default::default(), rate: 44100, frames: 400 * 64, per: 64, source_peak: 1.0, peaks };
+        let wave = pl::Wave::with_peaks(44100, 400 * 64, 64, 1.0, peaks);
         app.state.playlist.waves.borrow_mut().insert("shot.wav".into(), Some(std::rc::Rc::new(wave)));
         for design in [Design::Citrus, Design::Lemon] {
             app.set_design(design, false);

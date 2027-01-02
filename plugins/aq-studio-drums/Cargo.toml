@@ -1,0 +1,13 @@
+[package]
+name = "aq-studio-drums"
+description = "AQ Studio Drums: Acoustic studio drum kit with kick, snare, four toms, hi-hat, crash and ride; multi-mic Close/Overhead/Room blend, velocity layers, round-robin feel and style MIDI kits."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

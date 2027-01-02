@@ -31,11 +31,6 @@ pub mod export_form;
 pub mod memory;
 pub mod release;
 pub mod vocal_studio;
-pub mod live;
-mod live_mics;
-mod live_feedback;
-mod live_pads;
-mod live_remote;
 
 pub mod remote;
 pub mod save_form;
@@ -262,8 +257,8 @@ pub fn browser_content(s: &State) -> Rect {
 /// docked plugin windows.
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let (w, h) = ui.c.size();
-    if crate::stage::shown(s) {
-        crate::stage::paint(ui, s, f);
+    if crate::stage::shown(s) || crate::dj::shown(s) {
+        if crate::stage::shown(s) { crate::stage::paint(ui, s, f); } else { crate::dj::paint(ui, s, f); }
         let overlays = ui.hit_count();
         // Settings were open there unseen too; their lists go over them.
         if s.settings.open {
@@ -271,10 +266,16 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             crate::synthwave::rim(ui, s, settings::rect(s).inset(1.));
         }
         playlist::paint_overlays(ui, s);
+        crate::help::paint_tour(ui, s);
         // What the program asks, how far a work is and what went wrong is over the stage as it is over all else: it stood
         // there unseen, and took the clicks.
         dialog::paint(ui, s);
         return overlays;
+    }
+    if crate::start_page::covers(ui, s) {
+        crate::start_page::paint(ui, s);
+        dialog::paint(ui, s);
+        return 0;
     }
     // A maximized Playlist or Piano roll paints all of its rect (`framed`): the workspace under it needs no clear.
     let cover = s.docked().filter(|w| matches!(w, Win::Playlist | Win::PianoRoll)).map(|w| s.win_rect(w));
@@ -435,11 +436,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.scaled(scale, |ui, k| toolbar::paint_palette(ui, s, f, w / k));
     }
     crate::new_tracks::paint(ui, s);
+    if s.live.open { crate::live_stage::paint(ui, s, f); }
     memory::paint(ui, s, f);
     remote::paint(ui, s, f);
     release::paint(ui, s, f);
     vocal_studio::paint(ui, s, f);
-    live::paint(ui, s, f);
     if let Some(m) = s.menu_open {
         ui.scaled(popup_scale(ui.c.scale), |ui, k| menus::paint_dropdown(ui, s, m, k));
     }
@@ -481,6 +482,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     }
     if !crate::plugin_picker::floating(s) { crate::plugin_picker::paint(ui, s); }
     crate::help::paint_spotlight(ui, s);
+    crate::help::paint_tour(ui, s);
+    let whole = ui.keep.full;
+    crate::start_page::come(ui, s, whole);
     // Message boxes and file dialogs go over everything (spec: ui/dialogs.md).
     dialog::paint_mcp_orb(ui, s);
     dialog::paint_voice_dock(ui, s);

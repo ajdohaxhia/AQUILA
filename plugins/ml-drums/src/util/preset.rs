@@ -254,7 +254,10 @@ pub fn apply_to_kit(preset: &Preset, kit: &mut DrumKit, pattern_bank: &mut Patte
 fn resolve_audio(path: Option<&str>, embedded: Option<&Channels>, rate: f32, source_level: bool) -> Channels {
     if let Some((Some(left), right)) = embedded { return (Some(left.clone()), right.clone()); }
     let Some(path) = path.filter(|path| !path.is_empty()) else { return (None, None); };
-    if path.starts_with("factory://") { return (crate::util::default_kit::sample(path, rate), None); }
+    if path.starts_with("factory://") {
+        if let Some((left, right)) = crate::engine::stock_kits::sample(path, rate) { return (Some(left), right); }
+        return (crate::util::default_kit::sample(path, rate), None);
+    }
     if !sample_path_likely_present(path) {
         tracing::warn!("Missing drum sample: {path}");
         return (None, None);

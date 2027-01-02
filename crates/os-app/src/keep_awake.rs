@@ -10,16 +10,18 @@ use std::sync::Mutex;
 pub(crate) enum Source {
     Karaoke,
     Live,
+    Dj,
 }
 
 #[derive(Default)]
 struct State {
     karaoke: bool,
     live: bool,
+    dj: bool,
     hold: Option<PlatformHold>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { karaoke: false, live: false, hold: None });
+static STATE: Mutex<State> = Mutex::new(State { karaoke: false, live: false, dj: false, hold: None });
 
 /// Updates whether `source` needs the display and computer kept awake.
 pub(crate) fn set(source: Source, on: bool) {
@@ -27,8 +29,9 @@ pub(crate) fn set(source: Source, on: bool) {
     match source {
         Source::Karaoke => state.karaoke = on,
         Source::Live => state.live = on,
+        Source::Dj => state.dj = on,
     }
-    let want = state.karaoke || state.live;
+    let want = state.karaoke || state.live || state.dj;
     if want && state.hold.is_none() {
         state.hold = PlatformHold::acquire();
     } else if !want {
@@ -43,6 +46,7 @@ pub(crate) fn source_active(source: Source) -> bool {
     match source {
         Source::Karaoke => state.karaoke,
         Source::Live => state.live,
+        Source::Dj => state.dj,
     }
 }
 

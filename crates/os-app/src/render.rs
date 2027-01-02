@@ -101,6 +101,16 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     Ok(Opts { rate, seconds, from, hosted, ..Opts::new(project, out) })
 }
 
+/// An app that only renders: it opens no device of the user's (an ASIO driver opens at start), and its audio thread has
+/// ended before the song opens. Opening a song sends Stop to that thread, and a Stop that came late silenced the notes
+/// the render had begun.
+fn render_host() -> crate::app::App {
+    crate::transport::headless();
+    let mut app = crate::app::App::new(None);
+    app.transport.shutdown();
+    app
+}
+
 /// Renders `o.project` into `o.out`. Progress and what plays each channel go to standard error.
 pub fn render(o: &Opts) -> Result<(), String> {
     let approved = crate::export::existing_files([o.out.clone()]).map_err(|e| e.to_string())?;
@@ -111,9 +121,7 @@ pub fn render(o: &Opts) -> Result<(), String> {
         Ok(())
     };
     protect_project(&o.project)?;
-    // The audio thread must not open the user's audio device (an ASIO driver opens at start).
-    crate::transport::headless();
-    let mut app = crate::app::App::new(None);
+    let mut app = render_host();
     match o.hosted {
         Hosted::Builtin => app.plugins = crate::plugins::Plugins::builtins(),
         Hosted::LastScan => {
@@ -185,7 +193,6 @@ pub fn render(o: &Opts) -> Result<(), String> {
     });
     let peak = audio.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     eprintln!("RENDERED {:.2} s (song {:.2} s) at {} Hz in {:.1} s, peak {peak:.3}", audio.len() as f64 / 2.0 / rate as f64, len as f64 / rate as f64, o.rate, t1.elapsed().as_secs_f64());
-    app.transport.shutdown();
     app.reset_hosted();
     drop(app);
     crate::plugins::retire_at_exit();
@@ -222,6 +229,28 @@ fn report(app: &crate::app::App) { // This code is a part of L e m o n S t u d i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_hosts_are_not_reset_by_a_late_stop() {
+        use std::sync::{Arc, Mutex};
+        struct Voice(bool);
+        impl os_engine::Instrument for Voice {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) { self.0 = true; }
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn reset(&mut self) { self.0 = false; }
+            fn process(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
+                let v = if self.0 { 0.125 } else { 0.0 };
+                l.fill(v);
+                r.fill(v);
+            }
+        }
+        let app = render_host();
+        let held = Arc::new(Mutex::new(Voice(true)));
+        app.transport.set_instruments(vec![(0, held.clone())]);
+        app.transport.stop();
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(held.lock().unwrap().0, "offline note cut off by transport reset");
+    }
 
     /// Renders `OS_RENDER_FLP` into `OS_RENDER_OUT`:
     /// `OS_RENDER_FLP=<project.flp> OS_RENDER_OUT=<out.wav> cargo test -p os-app --bin ml-studio render_project -- --ignored --nocapture`.

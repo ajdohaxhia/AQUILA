@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Upright	id=clap:com.aquila.studio.aq-upright	format=clap	body=params
+Tone = 94
+Felt = 88
+Detune = 10
+Mechanics = 58
+Room = 62
+Decay = 65
+Release = 390
+Room Size = 507
+Level = 169

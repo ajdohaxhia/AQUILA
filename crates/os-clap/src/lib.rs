@@ -213,6 +213,8 @@ pub fn standard_dirs() -> Vec<PathBuf> {
         }
         v.push(PathBuf::from("/usr/lib/clap"));
         v.push(PathBuf::from("/usr/local/lib/clap"));
+        // The plug-ins a Flatpak desktop offers to its programs; outside a Flatpak there is no such folder.
+        v.push(PathBuf::from("/app/extensions/Plugins/clap"));
     }
     if let Some(extra) = std::env::var_os("CLAP_PATH") {
         v.extend(std::env::split_paths(&extra).filter(|p| p.is_absolute()));
@@ -2165,6 +2167,9 @@ impl os_host::Plugin for Plugin {
             .is_some_and(|preset| preset_discovery::load(self, preset))
     }
     fn mpe_support(&self)->u8{if self.bend.is_none(){2}else{1}}
+    fn empties_on_reset(&self) -> bool {
+        self.linked
+    }
     fn desc(&self) -> &Descriptor {
         &self.desc
     }

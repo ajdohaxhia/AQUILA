@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=AQ Strings	id=clap:com.aquila.studio.aq-strings	format=clap	body=params
+Tone = 110
+Attack = 222
+Width = 55
+Space = 28
+Motion = 5
+Articulation = 2
+Ensemble = 0
+Divisi = 30
+Body = 50
+Bow Noise = 35
+Vibrato = 0
+Velocity = 2
+Chorus = 12

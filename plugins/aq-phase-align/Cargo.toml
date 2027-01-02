@@ -1,0 +1,13 @@
+[package]
+name = "aq-phase-align"
+description = "AQ Phase Align: Sub-sample delay and all-pass phase rotator with a cross-correlation meter for aligning multi-microphone recordings."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

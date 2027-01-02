@@ -8,6 +8,7 @@
 //! existing export path (project clones only, so the song is never changed), analysis and package writing run on
 //! worker threads, and a package holds only audio that Release rendered from the song.
 
+use crate::covers::{Cover, Look};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::TryRecvError;
@@ -42,6 +43,9 @@ pub enum RelAct {
     ExportLyrics(u8),
     ValidateLyrics,
     FindArtwork,
+    /// One of the pictures of `covers`, and how the words stand on the cover.
+    Cover(usize),
+    CoverLook(crate::covers::Look),
     CycleArtworkSize,
     ArtworkQuality(i8),
     ExportArtwork(u8),
@@ -171,7 +175,7 @@ impl Default for ReleaseUi {
             artwork_path: None,
             artwork_bytes: Vec::new(),
             artwork_busy: false,
-            artwork_size_idx: 2,
+            artwork_size_idx: 0,
             artwork_quality: 90,
             artwork_exports: Vec::new(),
             package_dir: None,
@@ -710,6 +714,46 @@ pub fn artwork_chosen(app: &mut App, path: PathBuf) {
     app.invalidate();
 }
 
+/// The cover of the song: a picture of AQUILA's, or the file that was chosen.
+pub(crate) fn cover(s: &State) -> Option<Cover> {
+    let own = !s.release.artwork_bytes.is_empty();
+    match Cover::read(&s.release.metadata.cover) {
+        Some(Cover { picture: None, .. }) if !own => None,
+        None if own => Some(Cover { picture: None, look: Look::Bare }),
+        said => said,
+    }
+}
+
+/// It stays with the song, as its title does.
+fn set_cover(app: &mut App, cover: Cover) {
+    let said = app.state.message.take();
+    let m = os_release::Metadata { cover: cover.write(), ..app.state.release.metadata.clone() };
+    let editing = app.state.release.editing.take();
+    write_metadata(app, m);
+    (app.state.message, app.state.release.editing) = (said, editing);
+}
+
+/// What a cover is made of, for a thread that has the time.
+struct ToMake { cover: Cover, own: Vec<u8>, title: String, artist: String }
+
+impl ToMake {
+    fn of(s: &State) -> Option<ToMake> {
+        let r = &s.release;
+        cover(s).map(|cover| ToMake { cover, own: if cover.picture.is_none() { r.artwork_bytes.clone() } else { Vec::new() }, title: r.metadata.title.clone(), artist: r.metadata.artist.clone() })
+    }
+
+    fn square(&self, size: u32) -> Option<tiny_skia::Pixmap> {
+        let photo = self.cover.picture.map_or(self.own.as_slice(), |k| crate::covers::PHOTOS[k]);
+        Some(crate::covers::make(crate::covers::square(photo, size)?, (&self.title, 1.0), (&self.artist, 1.0), self.cover.look).px)
+    }
+
+    fn jpeg(&self, size: u32, quality: u8) -> Result<Vec<u8>, String> {
+        let px = self.square(size).ok_or("Artwork could not be decoded (PNG or JPEG)")?;
+        let rgb: Vec<u8> = px.data().as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        os_release::artwork::encode_jpeg(size, size, &rgb, quality)
+    }
+}
+
 fn cycle_artwork_size(app: &mut App) {
     let r = &mut app.state.release;
     r.artwork_size_idx = (r.artwork_size_idx + 1) % ARTWORK_SIZES.len();
@@ -730,16 +774,18 @@ fn export_artwork(app: &mut App, format: u8) {
         app.invalidate();
         return;
     }
-    if app.state.release.artwork_bytes.is_empty() {
-        app.state.message = Some("Release: choose an artwork file first".into());
+    let Some(made) = ToMake::of(&app.state) else {
+        app.state.message = Some("Release: choose a cover first".into());
         app.invalidate();
         return;
-    }
+    };
     let s = &app.state;
     let size = ARTWORK_SIZES[s.release.artwork_size_idx.min(ARTWORK_SIZES.len() - 1)];
     let quality = s.release.artwork_quality;
-    let bytes = s.release.artwork_bytes.clone();
-    let stem = s.release.artwork_path.as_ref().and_then(|p| Path::new(p).file_stem()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "cover".into());
+    let stem = match made.cover.picture {
+        None => s.release.artwork_path.as_ref().and_then(|p| Path::new(p).file_stem()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "cover".into()),
+        Some(_) => { let words: Vec<&str> = [made.artist.trim(), made.title.trim()].into_iter().filter(|w| !w.is_empty()).collect(); if words.is_empty() { "cover".into() } else { words.join(" - ") } }
+    };
     let dir = base_dir(s).join("Artwork");
     let ext = if format == 1 { "jpg" } else { "png" };
     let safe = crate::playlist::file_safe(&stem);
@@ -751,28 +797,13 @@ fn export_artwork(app: &mut App, format: u8) {
         app,
         move || {
             let result = (|| -> Result<String, String> {
-                let (w, h, px) = crate::wallpaper::decode(&bytes).ok_or("Artwork could not be decoded (PNG or JPEG)")?;
-                let mut rgb = Vec::with_capacity(w * h * 3);
-                for p in &px {
-                    rgb.push((p >> 16) as u8);
-                    rgb.push((p >> 8) as u8);
-                    rgb.push(*p as u8);
-                }
-                let resized = os_release::artwork::square_crop_resize(w as u32, h as u32, &rgb, size)?;
                 std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-                if format == 1 {
-                    let jpeg = os_release::artwork::encode_jpeg(size, size, &resized, quality)?;
-                    std::fs::write(&path, jpeg).map_err(|e| format!("{}: {e}", path.display()))?;
+                let file = if format == 1 {
+                    made.jpeg(size, quality)?
                 } else {
-                    let mut rgba = Vec::with_capacity((size as usize) * (size as usize) * 4);
-                    for c in resized.chunks_exact(3) {
-                        rgba.extend_from_slice(&[c[0], c[1], c[2], 255]);
-                    }
-                    let isize_ = tiny_skia::IntSize::from_wh(size, size).ok_or("Invalid artwork size")?;
-                    let pm = tiny_skia::Pixmap::from_vec(rgba, isize_).ok_or("Could not build the artwork image")?;
-                    let png = pm.encode_png().map_err(|e| format!("PNG encode: {e}"))?;
-                    std::fs::write(&path, png).map_err(|e| format!("{}: {e}", path.display()))?;
-                }
+                    made.square(size).ok_or("Artwork could not be decoded (PNG or JPEG)")?.encode_png().map_err(|e| format!("PNG encode: {e}"))?
+                };
+                std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display()))?;
                 Ok(path.display().to_string())
             })();
             Done::ArtworkExport(result)
@@ -828,12 +859,11 @@ fn build_package(app: &mut App) {
     }
     let s = &app.state;
     let (artist, title) = artist_title(s);
-    let artwork_name = s
-        .release
-        .artwork_path
-        .as_ref()
-        .and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "cover.png".into());
+    // A file as it was chosen goes into the package as it is; a cover with words on it is made there.
+    let made = ToMake::of(s).filter(|made| made.cover.picture.is_some() || made.cover.look != Look::Bare);
+    let artwork_name = if made.is_some() { "cover.jpg".into() } else {
+        s.release.artwork_path.as_ref().and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| "cover.png".into())
+    };
     let input = PackageInput {
         parent,
         metadata: s.release.metadata.clone(),
@@ -850,7 +880,13 @@ fn build_package(app: &mut App) {
     app.state.message = Some("Writing the release package on a worker thread...".into());
     spawn_worker(
         app,
-        move || Done::Package(package_worker(input)),
+        move || {
+            let mut input = input;
+            if let Some(made) = made {
+                match made.jpeg(ARTWORK_SIZES[0], 92) { Ok(file) => input.artwork_bytes = file, Err(e) => return Done::Package(Err(e)) }
+            }
+            Done::Package(package_worker(input))
+        },
         || Done::Package(Err("Release package worker failed".into())),
     );
     app.invalidate();
@@ -1048,6 +1084,11 @@ pub fn act(app: &mut App, a: RelAct) {
             app.invalidate();
         }
         RelAct::FindArtwork => find_artwork(app),
+        RelAct::Cover(k) => {
+            let look = cover(&app.state).map_or(Look::Big, |c| c.look);
+            set_cover(app, Cover { picture: Some(k), look: if look == Look::Bare { Look::Big } else { look } });
+        }
+        RelAct::CoverLook(look) => if let Some(now) = cover(&app.state) { set_cover(app, Cover { look, ..now }); },
         RelAct::CycleArtworkSize => cycle_artwork_size(app),
         RelAct::ArtworkQuality(delta) => artwork_quality(app, delta),
         RelAct::ExportArtwork(format) => export_artwork(app, format),
@@ -1137,6 +1178,7 @@ pub fn tick(app: &mut App) {
                         app.state.release.artwork = Some(info);
                         app.state.release.artwork_path = Some(source);
                         app.state.release.artwork_bytes = bytes;
+                        set_cover(app, Cover { picture: None, look: Look::Bare });
                         app.state.message = Some(msg);
                     }
                     Err(e) => app.state.message = Some(e),
@@ -1160,6 +1202,7 @@ pub fn tick(app: &mut App) {
                 app.state.release.package_busy = false;
                 match result {
                     Ok(done) => {
+                        if crate::journey::on() { crate::story::packaged(&app.state); }
                         app.state.release.package_dir = Some(done.root.display().to_string());
                         app.state.release.qc = done.qc;
                         app.state.message = Some(format!(
@@ -1492,6 +1535,61 @@ mod tests {
         let _ = crate::history::redo(&mut app.state);
         tick(&mut app);
         assert_eq!(app.state.release.metadata.get("artist"), "val0", "redo returns the metadata");
+    }
+
+    /// One of the pictures becomes the cover: the words are written on it, it stays with the song and goes out as a file.
+    /// `AQUILA_SHOTS=<dir>` saves the page.
+    #[test]
+    fn a_cover_is_chosen_written_on_kept_with_the_song_and_saved() {
+        use winit::keyboard::{Key, NamedKey};
+        let mut app = test_app();
+        let paint = |app: &mut App, name: &str| {
+            let mut c = os_ui::Canvas::new(1920, 1400, 2.0).unwrap();
+            app.paint(&mut c, None);
+            if let Some(dir) = std::env::var_os("AQUILA_SHOTS") { c.pixmap.save_png(PathBuf::from(dir).join(name)).unwrap(); }
+        };
+        let place = |app: &App, what: RelAct| app.hits.iter().rev().find(|h| h.action == Action::Release(what.clone())).map(|h| h.rect);
+        act(&mut app, RelAct::Open);
+        act(&mut app, RelAct::Tab(TABS.iter().position(|t| t.1 == RelTab::Artwork).unwrap()));
+        paint(&mut app, "cover-0.png");
+        assert!(cover(&app.state).is_none() && place(&app, RelAct::ExportArtwork(0)).is_none(), "there is nothing to save yet");
+        let all: Vec<_> = (0..crate::covers::PHOTOS.len()).map(|k| place(&app, RelAct::Cover(k)).expect("every picture can be chosen")).collect();
+        assert!(all.iter().enumerate().all(|(k, a)| all[k + 1..].iter().all(|b| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y)), "two of them overlap");
+        act(&mut app, RelAct::Cover(11));
+        for (key, text) in [("title", "Otto battute"), ("artist", "Ade")] {
+            paint(&mut app, "cover-1.png");
+            assert!(place(&app, RelAct::EditField(key.into())).is_some(), "the {key} can be written where it stands");
+            act(&mut app, RelAct::EditField(key.into()));
+            typed(&mut app, text);
+            paint(&mut app, "cover-2.png");
+            app.key(&Key::Named(NamedKey::Enter), false, false);
+        }
+        for (look, name, _) in crate::covers::LOOKS {
+            act(&mut app, RelAct::CoverLook(look));
+            paint(&mut app, &format!("cover-{name}.png"));
+        }
+        act(&mut app, RelAct::Cover(3));
+        assert_eq!(cover(&app.state), Some(Cover { picture: Some(3), look: Look::Big }), "a picture that is chosen has words again");
+        act(&mut app, RelAct::CoverLook(Look::Film));
+        paint(&mut app, "cover-film-2.png");
+        // With the song, as its title is: it is there when the song is opened again.
+        let kept = os_release::Metadata::from_store(app.state.project.info.release_metadata.as_deref().unwrap()).unwrap();
+        assert_eq!((kept.cover.as_str(), kept.title.as_str(), kept.artist.as_str()), ("04 film", "Otto battute", "Ade"));
+        app.state.release.metadata = os_release::Metadata::default();
+        read_project(&mut app);
+        assert_eq!(cover(&app.state), Some(Cover { picture: Some(3), look: Look::Film }));
+        assert!(!app.state.release.metadata.to_json().contains("film"), "how the cover is made is nobody's business outside");
+        while ARTWORK_SIZES[app.state.release.artwork_size_idx] != 600 { act(&mut app, RelAct::CycleArtworkSize); }
+        act(&mut app, RelAct::ExportArtwork(1));
+        finish_release(&mut app);
+        let file = PathBuf::from(app.state.release.artwork_exports.last().cloned().expect("the cover is saved"));
+        assert_eq!(file.file_name().unwrap().to_string_lossy(), "Ade - Otto battute - 600.jpg");
+        let bytes = std::fs::read(&file).unwrap();
+        let info = os_release::inspect_artwork(&bytes).unwrap();
+        assert_eq!((info.format.as_str(), info.width, info.height), ("JPEG", 600, 600));
+        let bare = ToMake { cover: Cover { picture: Some(3), look: Look::Bare }, ..ToMake::of(&app.state).unwrap() }.jpeg(600, 90).unwrap();
+        assert_ne!(crate::wallpaper::decode(&bytes).unwrap().2, crate::wallpaper::decode(&bare).unwrap().2, "the words are on it");
+        let _ = std::fs::remove_dir_all(base_dir(&app.state));
     }
 
     #[test]

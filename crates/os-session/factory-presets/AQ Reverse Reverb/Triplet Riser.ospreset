@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Reverse Reverb	id=clap:com.aquila.studio.aq-reverse-reverb	format=clap	body=params
+Sync = 4
+Decay = 382
+Low Cut = 277
+Duck = 20
+Mix = 34
+Output = 115

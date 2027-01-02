@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ World Winds	id=clap:com.aquila.studio.aq-world-winds	format=clap	body=params
+Style = 2
+Space = 30
+Tight = 30
+Echo = 26
+Level = 174

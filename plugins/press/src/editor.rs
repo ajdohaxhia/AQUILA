@@ -573,6 +573,7 @@ impl Logic {
 
     /// Wheel: 1/32 of the range per notch (at least one step); spinners one step; switches and radios step.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(_m.ctrl) { return vec![]; }
         let Some(t) = self.hit(x, y) else { return vec![] };
         let d = notches.signum() as i32;
         let b = self.b();

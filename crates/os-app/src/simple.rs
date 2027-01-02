@@ -16,8 +16,18 @@ use crate::workspace_visibility::GROUPS;
 
 pub(crate) const MODE: Check = Check { key: "simple_mode", label: "Simple mode", default: false };
 
+thread_local! { static WHOLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 pub(crate) fn on() -> bool {
-    crate::prefs::check(&MODE)
+    !WHOLE.get() && crate::prefs::check(&MODE)
+}
+
+/// What `f` finds in the whole program, as with Simple mode off: the function search lists what the menus leave out.
+pub(crate) fn whole<T>(f: impl FnOnce() -> T) -> T {
+    let was = WHOLE.replace(true);
+    let out = f();
+    WHOLE.set(was);
+    out
 }
 
 /// The first start of all.

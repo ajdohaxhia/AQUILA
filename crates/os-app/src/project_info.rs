@@ -87,6 +87,15 @@ pub fn spent_days(s: &State, now: Instant) -> f64 {
     s.project.work_time.map_or(0.0, |w| w.spent) + s.credits.clock.elapsed(now).as_secs_f64() / 86_400.0
 }
 
+/// A day as a number that grows by one at midnight, by the clock on the wall.
+pub(crate) fn day_of(at: std::time::SystemTime) -> u32 { os_flp::project::work_time_at(at).started as u32 }
+
+pub(crate) fn today() -> u32 {
+    #[cfg(test)]
+    if let Some(day) = tests::TODAY.get() { return day; }
+    day_of(std::time::SystemTime::now())
+}
+
 /// The date and time now, as a project's start (days since 1899-12-30): fixed in a test that runs the motions' clock
 /// (`anim::set_clock_at`, the equivalence harness), so a project made new starts the same on every run.
 fn work_time_now() -> WorkTime {
@@ -516,8 +525,11 @@ fn line_key(f: &mut Field, key: NamedKey, extend: bool) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    thread_local! { /// The day it is in a test.
+        pub(crate) static TODAY: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) }; }
     use crate::app::Action;
     use crate::views::settings::SAct;
 

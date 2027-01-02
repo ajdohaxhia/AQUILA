@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Choir	id=clap:com.aquila.studio.aq-choir	format=clap	body=params
+Vowel = 52
+Breath = 20
+Attack = 303
+Space = 54
+Vowel Drift = 100
+Drift Time = 349
+Release = 374
+Level = 186

@@ -27,7 +27,8 @@ struct HtDemucs {
     model: Model,
     hears: [NodeId; 2],
     answers: [NodeId; 2],
-    options: RunOptions,
+    /// With all of its threads, and with half of them.
+    options: [RunOptions; 2],
     fourier: Fourier,
     spectrum: Vec<f32>,
 }
@@ -38,8 +39,8 @@ pub fn open(model: Vec<u8>, stems: &'static [Stem], threads: usize) -> Result<Bo
     let model = ModelOptions::with_all_ops().prepack_weights(true).load(model).map_err(failed)?;
     let node = |name| model.node_id(name).map_err(failed);
     let (hears, answers) = ([node(HEARS[0])?, node(HEARS[1])?], [node(ANSWERS[0])?, node(ANSWERS[1])?]);
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(threads).max(1);
-    let options = RunOptions::default().with_thread_pool(Some(Arc::new(ThreadPool::with_num_threads(threads))));
+    let threads = crate::nn::threads(threads);
+    let options = [threads, threads.div_ceil(2)].map(|n| RunOptions::default().with_thread_pool(Some(Arc::new(ThreadPool::with_num_threads(n)))));
     Ok(Box::new(HtDemucs {
         stems, model, hears, answers, options, fourier: Fourier::new(), spectrum: vec![0.0; 2 * VALUES],
     }))
@@ -71,7 +72,7 @@ impl Network for HtDemucs {
             (self.hears[1], NdTensorView::from_data([1, 2, SEGMENT], mix).into()),
         ];
         let [spectra, waveforms] =
-            self.model.run_n(inputs, self.answers, Some(self.options.clone())).map_err(failed)?;
+            self.model.run_n(inputs, self.answers, Some(self.options[usize::from(crate::nn::aside())].clone())).map_err(failed)?;
         if stop.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }

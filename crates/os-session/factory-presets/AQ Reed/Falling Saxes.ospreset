@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Reed	id=clap:com.aquila.studio.aq-reed	format=clap	body=params
+Scoop = 24
+Fall = 88
+Bite = 40
+Space = 26
+Players = 2
+Human = 50
+Level = 186

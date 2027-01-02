@@ -162,20 +162,37 @@ impl Layout {
 
     /// Frames `at .. at + left.len()` (all inside the file) from `file`, through `bytes`: the first two channels, a
     /// mono file's one on both sides. A failed read gives silence.
-    fn read(&self, file: &mut File, at: usize, left: &mut [f32], right: &mut [f32], bytes: &mut Vec<u8>) {
+    /// Goes through the file with a handle of its own, for an analysis in the background: a playing voice never waits for
+    /// it. `visit` says whether to go on; false when it stopped or the file could not be read.
+    pub fn scan(&self, path: &Path, mut visit: impl FnMut(&[f32], &[f32]) -> bool) -> bool {
+        let Ok(mut file) = File::open(path) else { return false };
+        let size = (262144 / self.block().max(1)).clamp(1, 16384);
+        let (mut l, mut r, mut bytes) = (vec![0.; size], vec![0.; size], Vec::new());
+        for pos in (0..self.frames).step_by(size) {
+            let count = size.min(self.frames - pos);
+            // A failed read is no silence.
+            if !self.read(&mut file, pos, &mut l[..count], &mut r[..count], &mut bytes) { return false; }
+            if !visit(&l[..count], &r[..count]) { return false; }
+        }
+        true
+    }
+
+    /// False, and silence, when the frames could not be read.
+    fn read(&self, file: &mut File, at: usize, left: &mut [f32], right: &mut [f32], bytes: &mut Vec<u8>) -> bool {
         let (w, block) = (self.kind.bytes(), self.block());
         bytes.resize(left.len() * block, 0);
         let ok = file.seek(SeekFrom::Start(self.data + (at * block) as u64)).is_ok() && file.read_exact(bytes).is_ok();
         if !ok {
             left.fill(0.0);
             right.fill(0.0);
-            return;
+            return false;
         }
         for (k, fr) in bytes.chunks_exact(block).enumerate() {
             let l = self.value(&fr[..w]);
             left[k] = l;
             right[k] = if self.channels > 1 { self.value(&fr[w..2 * w]) } else { l };
         }
+        true
     }
 }
 

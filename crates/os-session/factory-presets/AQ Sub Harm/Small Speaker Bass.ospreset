@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Sub Harm	id=clap:com.aquila.studio.aq-sub-harm	format=clap	body=params
+Octave = 240
+Twelfth = 180
+Harmonics = 85
+Track = 438

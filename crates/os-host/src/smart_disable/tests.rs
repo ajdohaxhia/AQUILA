@@ -255,6 +255,21 @@ fn long_silent_delay_gap_and_latency_preserve_every_sample() {
 }
 
 #[test]
+fn busy_effects_avoid_tail_queries_until_both_inputs_are_silent() {
+    let (p, probe) = plugin();
+    let mut p = p.lock().unwrap();
+    p.set_smart_disable_fx(true);
+    for _ in 0..500 {
+        p.process_fx(1000, &mut [1.; 10], &mut [0.; 10]);
+        p.process_fx_keyed(1000, &mut [0.; 10], &mut [0.; 10], (&[0.; 10], &[1.; 10]));
+    }
+    assert_eq!(probe.lock().unwrap().calls, 1000);
+    assert_eq!(probe.lock().unwrap().queries, 0);
+    p.process_fx(1000, &mut [0.; 10], &mut [0.; 10]);
+    assert_eq!(probe.lock().unwrap().queries, 1);
+}
+
+#[test]
 fn audio_and_sidechain_wake_on_the_same_block() {
     let (p, probe) = plugin();
     let mut p = p.lock().unwrap();

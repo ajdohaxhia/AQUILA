@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Cassette	id=clap:com.aquila.studio.aq-cassette	format=clap	body=params
+Type = 0
+Azimuth = 15
+Output = 130

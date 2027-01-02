@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Brass	id=clap:com.aquila.studio.aq-brass	format=clap	body=params
+Instrument = 2
+Swell = 90
+Space = 66
+Players = 3
+Bright = 124
+Release = 403
+Swell Time = 466
+Room Size = 577
+Level = 220

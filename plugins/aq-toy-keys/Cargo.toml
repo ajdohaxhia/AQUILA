@@ -1,0 +1,13 @@
+[package]
+name = "aq-toy-keys"
+description = "AQ Toy Keys: Toy piano, celesta, music box, vibraphone, glockenspiel and bell keys with delicate mallet transients and a sweet octave shimmer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

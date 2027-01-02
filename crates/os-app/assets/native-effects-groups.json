@@ -22,7 +22,15 @@
     "Lemon Limiter",
     "Lemon Soft Clipper",
     "Lemon Transient Processor",
-    "Press"
+    "Press",
+    "AQ Multiband Comp",
+    "AQ Tube Comp",
+    "AQ Diode Comp",
+    "AQ Expander",
+    "AQ Glue VCA",
+    "AQ Clip Pro",
+    "AQ Envelope Shaper",
+    "AQ Loudness Rider"
   ],
   "EQ and Filters": [
     "ML EQ",
@@ -33,7 +41,17 @@
     "ML Low End",
     "Lemon Filter",
     "Lemon Parametric EQ",
-    "Pulp Filter"
+    "Pulp Filter",
+    "AQ Dynamic EQ",
+    "AQ Resonator",
+    "AQ Resonance",
+    "AQ Tilt EQ",
+    "AQ Tube Program EQ",
+    "AQ Console EQ",
+    "AQ Graphic 31",
+    "AQ Better 1 or 2",
+    "AQ Linear EQ",
+    "AQ Formant Filter"
   ],
   "Reverb and Delay": [
     "ML Reverb",
@@ -42,7 +60,19 @@
     "ML Space",
     "ML Multiband Delay",
     "Lemon Reverb",
-    "Lemon Delay"
+    "Lemon Delay",
+    "AQ Multi Echo",
+    "AQ Plate",
+    "AQ Room Verb",
+    "AQ Vintage Verb",
+    "AQ Massive Space",
+    "AQ Shimmer",
+    "AQ Spring",
+    "AQ Reverse Reverb",
+    "AQ Crystal Echo",
+    "AQ Grain Delay",
+    "AQ Tape Echo",
+    "AQ BBD Delay"
   ],
   "Modulation": [
     "ML Riser",
@@ -54,7 +84,18 @@
     "Lemon Flanger",
     "Lemon Phaser",
     "Lemon Vocoder",
-    "Lemon Chorus"
+    "Lemon Chorus",
+    "AQ Tremolo",
+    "AQ HalfTime",
+    "AQ Beat Shaper",
+    "AQ Auto Pan",
+    "AQ Vibrato",
+    "AQ Formant Shifter",
+    "AQ Sweep Filter",
+    "AQ Ring Mod",
+    "AQ Harmonizer",
+    "AQ Stutter",
+    "AQ Filter Bank"
   ],
   "Distortion": [
     "ML Fast Distortion",
@@ -64,7 +105,19 @@
     "ML Pedals",
     "ML Amp",
     "ML Waveshaper",
-    "Lemon Fast Distortion"
+    "Lemon Fast Distortion",
+    "AQ Analog Drive",
+    "AQ Lo-Fi Box",
+    "AQ Preamp",
+    "AQ Tube Warmth",
+    "AQ Bitcrush Pro",
+    "AQ Multiband Sat",
+    "AQ Console Bus",
+    "AQ Reel Tape",
+    "AQ Cassette",
+    "AQ Vinyl",
+    "AQ Cabinet",
+    "AQ Sub Harm"
   ],
   "Stereo and Utility": [
     "ML Width",
@@ -82,7 +135,11 @@
     "Lemon Stereo Enhancer",
     "Lemon Stereo Shaper",
     "AudioVisualizer",
-    "ML Audio Visualizer"
+    "ML Audio Visualizer",
+    "AQ Micro Width",
+    "AQ MidSide",
+    "AQ Phase Align",
+    "AQ Sidechain Duck"
   ],
   "Audio Editing": [
     "ML Tesla",
@@ -96,10 +153,13 @@
   "Metering and Reference": [
     "ML Meter",
     "ML Reference",
-    "ML Video Player"
+    "ML Video Player",
+    "AQ Loudness Meter",
+    "AQ Spectrum Lab"
   ],
   "Mastering": [
     "ML Master Assistant",
-    "Lemon Master Assistant"
+    "Lemon Master Assistant",
+    "AQ Maximizer"
   ]
 }

@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Shimmer	id=clap:com.aquila.studio.aq-shimmer	format=clap	body=params
+Decay = 261
+Size = 28
+Damping = 25
+Shimmer = 40
+Feedback = 35
+Modulation = 20
+Rate = 14
+Mix = 24

@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Granular	id=clap:com.aquila.studio.aq-granular	format=clap	body=params
+Sound = 16
+Grain = 381
+Density = 70
+Space = 60
+Drift = 60
+Drift Time = 449
+Attack = 381
+Release = 405
+Level = 158

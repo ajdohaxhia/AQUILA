@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Tape Echo	id=clap:com.aquila.studio.aq-tape-echo	format=clap	body=params
+Sync = 3
+Heads = 0
+Wow = 15
+Flutter = 10
+Feedback = 18
+Spring = 15
+Mix = 40
+Output = 145

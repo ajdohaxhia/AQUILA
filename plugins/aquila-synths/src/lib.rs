@@ -22,6 +22,8 @@ use std::sync::atomic::Ordering::Relaxed;
 pub use aquila_fx::control::{self, Param, Scale};
 pub use aquila_fx::filter;
 pub use aquila_fx::panel::{self, Panel};
+/// The shared AQ Suite chrome, palette and control kit (the very same code `aq-ui::AqEditor` uses).
+pub use aquila_fx::aq_chrome;
 pub use lemon_small_fx::Spec;
 use lemon_small_fx::Shared;
 use lemon_small_fx::editor::{Btn, Extension, FxEditor, Mods};

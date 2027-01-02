@@ -126,6 +126,8 @@ pub fn standard_dirs() -> Vec<PathBuf> {
         }
         v.push(PathBuf::from("/usr/lib/vst3"));
         v.push(PathBuf::from("/usr/local/lib/vst3"));
+        // The plug-ins a Flatpak desktop offers to its programs; outside a Flatpak there is no such folder.
+        v.push(PathBuf::from("/app/extensions/Plugins/vst3"));
     }
     v
 }
@@ -239,6 +241,22 @@ fn shared_of<I: ComInterface + ?Sized>(p: &VstPtr<I>) -> SharedVstPtr<I> {
 /// An interface pointer a call handed out with a reference for us.
 unsafe fn owned<I: ComInterface + ?Sized>(p: *mut c_void) -> Option<VstPtr<I>> {
     unsafe { VstPtr::owned(p as *mut *mut _) }
+}
+
+/// These Windows revisions can crash in CRT exit tables after successful teardown.
+/// Keep all classes in an affected DLL on the same lifetime policy.
+#[cfg(windows)]
+pub fn needs_detach_workaround(desc: &os_host::Descriptor) -> bool {
+    let guitar_rig = desc.id.eq_ignore_ascii_case("5653544E692452677569746172207269")
+        && desc.version == "6.4.0 (R0)";
+    let waveshell = desc.vendor == "Waves" && desc.version == "15.5.79.262"
+        && desc.path.file_name().and_then(|s| s.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("WaveShell1-VST3 15.5_x64.vst3"));
+    let serum = desc.id.eq_ignore_ascii_case("56534558667350736572756D20320000")
+        && desc.version == "2.1.5";
+    let kontakt = desc.id.eq_ignore_ascii_case("5653544E694B386B6F6E74616B742038")
+        && desc.version == "8.7.0";
+    guitar_rig || waveshell || serum || kontakt
 }
 
 /// A loaded VST 3 module (one `.vst3` bundle or file) and the audio classes it offers.
@@ -849,20 +867,9 @@ impl Plugin {
             }
             p.refresh_param_ids();
             p.setup_buses();
-            // These Windows revisions can crash in their CRT exit tables after
-            // successful instance teardown. WaveShell's classes share one DLL.
             #[cfg(windows)]
-            {
-                let guitar_rig = p.desc.id.eq_ignore_ascii_case("5653544E692452677569746172207269")
-                    && p.desc.version == "6.4.0 (R0)";
-                let waveshell = p.desc.vendor == "Waves" && p.desc.version == "15.5.79.262"
-                    && p.desc.path.file_name().and_then(|s| s.to_str())
-                        .is_some_and(|name| name.eq_ignore_ascii_case("WaveShell1-VST3 15.5_x64.vst3"));
-                let serum = p.desc.id.eq_ignore_ascii_case("56534558667350736572756D20320000")
-                    && p.desc.version == "2.1.5";
-                if guitar_rig || waveshell || serum {
-                    os_host::guard::avoid_process_detach_on_exit();
-                }
+            if needs_detach_workaround(&p.desc) {
+                os_host::guard::avoid_process_detach_on_exit();
             }
             Ok(p)
         }
@@ -2250,6 +2257,7 @@ impl os_engine::Instrument for Plugin {
     }
     fn set_split_outputs(&mut self, split: bool) { self.aux.split = split; }
     fn extra_outputs(&self) -> usize { self.aux.count() }
+    fn silent_extra_outputs(&self) -> u64 { self.aux.silent_mask() }
     fn extra_output(&mut self, port: usize, left: &mut [f32], right: &mut [f32]) -> bool {
         self.aux.read(port, left, right)
     }

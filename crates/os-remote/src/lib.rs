@@ -35,11 +35,11 @@ pub const COMMANDS: &[&str] = &[
 /// Destructive or state-ending commands that must carry a fresh id (replay protection applies to all commands anyway).
 pub const DESTRUCTIVE: &[&str] = &["record.undo_take", "record.again", "record.keep", "stop"];
 
-/// Permissions a new device gets without the owner doing anything: transport control and lyrics only.
-pub const DEFAULT_PERMISSIONS: &[&str] = &["transport", "lyrics"];
+/// Permissions a new device gets without the owner doing anything: transport control, lyrics and hearing the mix only.
+pub const DEFAULT_PERMISSIONS: &[&str] = &["transport", "lyrics", "listen"];
 /// Session-scoped, desktop-only grants. A normal transport grant never operates the stage.
 pub const LIVE_PERMISSIONS: &[&str] = &["live.lyrics", "live.setlist", "live.playback", "live.levels", "live.mute", "live.effects", "live.pads", "live.recording"];
-pub const ALL_PERMISSIONS: &[&str] = &["transport", "record", "mixer", "vocals", "lyrics"];
+pub const ALL_PERMISSIONS: &[&str] = &["transport", "record", "mixer", "vocals", "lyrics", "listen"];
 
 pub const SESSION_TTL: Duration = Duration::from_secs(8 * 3600);
 pub const PAIR_TTL: Duration = Duration::from_secs(300);
@@ -54,6 +54,15 @@ pub const MAX_BODY_BYTES: usize = 16 * 1024;
 const REQUEST_TIME_LIMIT: Duration = Duration::from_millis(500);
 #[cfg(not(test))]
 const REQUEST_TIME_LIMIT: Duration = Duration::from_secs(5);
+
+/// Devices that may be a loudspeaker at the same time; each has a connection of its own for as long as it listens.
+pub const MAX_LISTENERS: usize = 4;
+/// How often a listener gets what was played since the last time.
+const LISTEN_PACE: Duration = Duration::from_millis(20);
+
+/// Where the mix is read from, on the listener's own thread. It is told how many frames were read so far (0 at first), puts
+/// the stereo frames that were played since then into the vector, and returns how many there are now and their rate.
+pub type Source = Arc<dyn Fn(u64, &mut Vec<f32>) -> (u64, u32) + Send + Sync>;
 
 /// A validated command from a paired device. The application drains these on its own thread.
 #[derive(Debug, Clone, PartialEq)]
@@ -115,6 +124,8 @@ struct Inner {
     bind_host: String,
     local_ips: Vec<IpAddr>,
     last_error: Option<String>,
+    source: Option<Source>,
+    listeners: usize,
 }
 
 /// A running Remote server. Dropping it stops the listener thread.
@@ -217,6 +228,8 @@ pub fn start(host: &str, port: u16) -> Result<RemoteServer, String> {
         bind_host: host.rsplit(':').next().unwrap_or(host).trim_matches(['[', ']']).to_owned(),
         local_ips,
         last_error: None,
+        source: None,
+        listeners: 0,
     }));
     let worker = inner.clone();
     let thread = std::thread::Builder::new()
@@ -477,6 +490,7 @@ fn execute(req: &Request, inner: &mut Inner) -> Vec<u8> {
             json_response("202 Accepted", serde_json::json!({"status": "pending"}))
         }
         ("GET", "/api/state") => {
+            let has_source = inner.source.is_some();
             let Some(s) = find_session(inner, req) else {
                 return json_response("401 Unauthorized", serde_json::json!({"error": "pair first"}));
             };
@@ -488,6 +502,7 @@ fn execute(req: &Request, inner: &mut Inner) -> Vec<u8> {
             let permissions = s.device.permissions.clone();
             let mut state: serde_json::Value = serde_json::from_str(&inner.state).unwrap_or_else(|_| serde_json::json!({}));
             if state.is_object() {
+                state["can_listen"] = serde_json::json!(has_source && permissions.iter().any(|p| p == "listen"));
                 let lyric_perm = if inner.live { "live.lyrics" } else { "lyrics" };
                 if !permissions.iter().any(|p| p == lyric_perm) {
                     state["lyrics"] = serde_json::json!([]);
@@ -574,6 +589,65 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
+/// A listener leaves its place when its connection ends, however it ends.
+struct Seat(Arc<Mutex<Inner>>);
+impl Drop for Seat {
+    fn drop(&mut self) {
+        let mut inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        inner.listeners = inner.listeners.saturating_sub(1);
+    }
+}
+
+/// Takes a seat for the device that asks, or says why there is none.
+fn seat(req: &Request, inner: &Arc<Mutex<Inner>>) -> Result<(Source, String, Seat), Vec<u8>> {
+    let refuse = |status: &str, why: &str| Err(json_response(status, serde_json::json!({"error": why})));
+    let mut guard = inner.lock().unwrap_or_else(|e| e.into_inner());
+    if !authorize_host(req, &guard) { return refuse("403 Forbidden", "host or origin not allowed"); }
+    let Some(session) = find_session(&mut guard, req) else { return refuse("401 Unauthorized", "pair first") };
+    if !session.device.permissions.iter().any(|p| p == "listen") { return refuse("403 Forbidden", "this device may not listen"); }
+    let token = session.device.token.clone();
+    let Some(source) = guard.source.clone() else { return refuse("503 Service Unavailable", "a microphone is open on the computer: this device stays silent") };
+    if guard.listeners >= MAX_LISTENERS { return refuse("503 Service Unavailable", "too many devices are listening"); }
+    guard.listeners += 1;
+    Ok((source, token, Seat(inner.clone())))
+}
+
+/// The mix as it is played: 16 bits, two sides, one chunk after the other until somebody has enough of it, the device loses its
+/// permission or the sound changes its rate (then the page asks again).
+fn listen(stream: &mut TcpStream, req: &Request, inner: &Arc<Mutex<Inner>>) -> std::io::Result<()> {
+    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+    let (source, token, _seat) = match seat(req, inner) { Ok(seat) => seat, Err(refusal) => return stream.write_all(&refusal) };
+    let mut frames = Vec::new();
+    let (mut at, rate) = source(0, &mut frames);
+    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nX-Rate: {rate}\r\nCache-Control: no-store\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+    let (mut chunk, mut quiet) = (Vec::new(), 0u32);
+    loop {
+        std::thread::sleep(LISTEN_PACE);
+        {
+            let (mut guard, now) = (inner.lock().unwrap_or_else(|e| e.into_inner()), Instant::now());
+            if guard.stop.load(Ordering::SeqCst) || guard.source.is_none() { break; }
+            let Some(session) = guard.sessions.iter_mut().find(|s| s.device.token == token && s.device.expires > now) else { break };
+            if !session.device.permissions.iter().any(|p| p == "listen") { break; }
+            session.device.last_seen = now;
+        }
+        frames.clear();
+        let (to, now) = source(at, &mut frames);
+        if now != rate { break; }
+        at = to;
+        // Nothing is played: a moment of silence once in a second tells whether anybody is still there.
+        quiet = if frames.is_empty() { quiet + 1 } else { 0 };
+        if quiet > 50 { (quiet, frames) = (0, vec![0.0; 2]); }
+        if frames.is_empty() { continue; }
+        chunk.clear();
+        write!(chunk, "{:x}\r\n", frames.len() * 2)?;
+        for v in &frames { chunk.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes()); }
+        chunk.extend_from_slice(b"\r\n");
+        stream.write_all(&chunk)?;
+    }
+    stream.write_all(b"0\r\n\r\n")?;
+    stream.flush()
+}
+
 fn handle(mut stream: TcpStream, inner: &Arc<Mutex<Inner>>) -> std::io::Result<()> {
     let deadline = Instant::now() + REQUEST_TIME_LIMIT;
     let mut raw = Vec::with_capacity(2048);
@@ -636,6 +710,8 @@ fn handle(mut stream: TcpStream, inner: &Arc<Mutex<Inner>>) -> std::io::Result<(
         }
         if req.body.len() > MAX_BODY_BYTES {
             json_response("413 Payload Too Large", serde_json::json!({"error": "body too large"}))
+        } else if (req.method.as_str(), req.path.as_str()) == ("GET", "/api/listen") {
+            return listen(&mut stream, &req, inner);
         } else {
             let mut guard = inner.lock().unwrap_or_else(|e| e.into_inner());
             execute(&req, &mut guard)
@@ -650,6 +726,12 @@ fn handle(mut stream: TcpStream, inner: &Arc<Mutex<Inner>>) -> std::io::Result<(
 }
 
 impl RemoteServer {
+    /// What the paired devices hear; `None` and there is nothing to hear.
+    pub fn set_source(&self, source: Option<Source>) { self.inner.lock().unwrap_or_else(|e| e.into_inner()).source = source; }
+
+    /// How many devices are listening now.
+    pub fn listeners(&self) -> usize { self.inner.lock().unwrap_or_else(|e| e.into_inner()).listeners }
+
     pub fn port(&self) -> u16 {
         self.inner.lock().map(|i| i.port).unwrap_or(0)
     }
@@ -823,7 +905,6 @@ pub fn destructive(cmd: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read as _;
 
     fn request(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -863,8 +944,79 @@ mod tests {
         serde_json::from_str::<serde_json::Value>(&body).unwrap()["token"].as_str().unwrap().to_owned()
     }
 
+    /// Listens for so many frames and returns the head of the answer and the samples, or what came instead.
+    fn heard(port: u16, token: &str, frames: usize) -> (String, Vec<i16>) {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        write!(s, "GET /api/listen HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\r\n").unwrap();
+        let (mut raw, mut buf) = (Vec::new(), [0u8; 4096]);
+        let whole = |raw: &[u8]| -> (String, Vec<i16>) {
+            let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else { return (String::new(), Vec::new()) };
+            let (head, mut rest, mut bytes) = (String::from_utf8_lossy(&raw[..end]).into_owned(), &raw[end + 4..], Vec::new());
+            while let Some(line) = rest.windows(2).position(|w| w == b"\r\n") {
+                let Some(size) = std::str::from_utf8(&rest[..line]).ok().and_then(|n| usize::from_str_radix(n, 16).ok()).filter(|n| *n > 0) else { break };
+                if rest.len() < line + 4 + size { break; }
+                bytes.extend_from_slice(&rest[line + 2..line + 2 + size]);
+                rest = &rest[line + 4 + size..];
+            }
+            (head, bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect())
+        };
+        loop {
+            match s.read(&mut buf) { Ok(0) | Err(_) => return whole(&raw), Ok(n) => raw.extend_from_slice(&buf[..n]) }
+            let (head, samples) = whole(&raw);
+            if samples.len() >= 2 * frames { return (head, samples); }
+        }
+    }
+
     #[test]
-    fn pairing_needs_desktop_confirmation_defaults_to_transport_and_lyrics_and_hides_pair_code() {
+    fn a_paired_device_hears_the_mix_without_a_hole_and_nobody_else_does() {
+        let server = start("127.0.0.1", 0).unwrap();
+        let port = server.port();
+        let token = paired(&server, "Phone");
+        let auth = format!("Bearer {token}");
+        let can = |server: &RemoteServer| { let _ = server; serde_json::from_str::<serde_json::Value>(&request(port, "GET", "/api/state", &[("Authorization", &auth)], "").1).unwrap()["can_listen"] == true };
+        assert!(heard(port, &token, 1).0.starts_with("HTTP/1.1 503"), "there is nothing to hear yet");
+        assert!(!can(&server));
+        // A mix in which the left side counts the frames and the right one counts them backwards, at 48 kHz.
+        let begun = Instant::now();
+        server.set_source(Some(Arc::new(move |from, out: &mut Vec<f32>| {
+            let now = (begun.elapsed().as_secs_f64() * 48_000.0) as u64;
+            let from = if from == 0 { now } else { from };
+            for n in from..now { let v = (n % 20_000) as f32 / 32_767.0; out.extend([v, -v]); }
+            (now, 48_000)
+        })));
+        assert!(can(&server));
+        let (head, samples) = heard(port, &token, 9_600);
+        assert!(head.starts_with("HTTP/1.1 200") && head.contains("X-Rate: 48000"), "{head}");
+        for w in samples.chunks_exact(2).collect::<Vec<_>>().windows(2) {
+            assert!((i32::from(w[1][0]) - i32::from(w[0][0])).rem_euclid(20_000) <= 2 && (i32::from(w[0][0]) + i32::from(w[0][1])).abs() <= 1, "{w:?}");
+        }
+        // Who is not paired, who comes from elsewhere and who lost the permission hear nothing.
+        assert!(heard(port, "somebody", 1).0.starts_with("HTTP/1.1 401"));
+        assert_eq!(request(port, "GET", "/api/listen", &[("Authorization", &auth), ("Origin", "http://evil.example")], "").0, 403);
+        server.set_permission(&token, "listen", false);
+        assert!(heard(port, &token, 1).0.starts_with("HTTP/1.1 403") && !can(&server));
+        // And a device that listens stops as soon as it may not any more, or there is nothing to hear.
+        server.set_permission(&token, "listen", true);
+        let stops = |end: &dyn Fn()| {
+            let listener = std::thread::spawn({ let token = token.clone(); move || heard(port, &token, usize::MAX / 4) });
+            let waited = Instant::now();
+            while server.listeners() == 0 { assert!(waited.elapsed() < Duration::from_secs(3)); std::thread::sleep(Duration::from_millis(5)); }
+            std::thread::sleep(Duration::from_millis(120));
+            end();
+            assert!(!listener.join().unwrap().1.is_empty());
+            let waited = Instant::now();
+            while server.listeners() > 0 { assert!(waited.elapsed() < Duration::from_secs(3), "its place is free again"); std::thread::sleep(Duration::from_millis(5)); }
+        };
+        let source = server.inner.lock().unwrap().source.clone();
+        stops(&|| server.set_source(None));
+        assert!(!can(&server));
+        server.set_source(source);
+        stops(&|| server.revoke_all());
+    }
+
+    #[test]
+    fn pairing_needs_desktop_confirmation_defaults_to_transport_lyrics_and_listening_and_hides_pair_code() {
         let server = start("127.0.0.1", 0).unwrap();
         let port = server.port();
         let code = server.pairing_code();
@@ -908,7 +1060,7 @@ mod tests {
         assert_eq!(devices[0].name, "Test Phone");
         let mut perms = devices[0].permissions.clone();
         perms.sort();
-        assert_eq!(perms, vec!["lyrics".to_string(), "transport".to_string()]);
+        assert_eq!(perms, ["listen", "lyrics", "transport"]);
         let auth = format!("Bearer {token}");
         // State works, carries no pairing code, and text says the project.
         server.set_state("{\"project\":\"Song\",\"bpm\":120}".into());

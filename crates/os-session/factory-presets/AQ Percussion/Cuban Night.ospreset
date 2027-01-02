@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Percussion	id=clap:com.aquila.studio.aq-percussion	format=clap	body=params
+Space = 24
+Congas = 96
+Bongos = 92
+Bells = 84
+Room Size = 321
+Level = 157

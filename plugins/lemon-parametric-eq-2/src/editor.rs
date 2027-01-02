@@ -930,6 +930,7 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(m.ctrl) { return vec![]; }
         let before=self.snapshot();
         let Some(t) = self.hit(x, y).map(Target::control) else { return vec![] };
         let notches=os_plugkit::control_input::wheel(notches)*if m.shift{0.2}else{1.};

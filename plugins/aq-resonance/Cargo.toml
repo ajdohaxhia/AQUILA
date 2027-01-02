@@ -1,0 +1,13 @@
+[package]
+name = "aq-resonance"
+description = "AQ Resonance: Adaptive spectral resonance suppressor using a dynamic FFT, with selectivity, sharpness, delta monitoring, mid/side and automatic or manual modes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

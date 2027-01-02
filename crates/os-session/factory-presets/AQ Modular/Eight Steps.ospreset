@@ -1,0 +1,16 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+Cutoff = 301
+Resonance = 54
+Space = 20
+Step 1 = 160
+Step 2 = 20
+Step 3 = 120
+Step 4 = 190
+Step 5 = 60
+Step 6 = 140
+Step 7 = 10
+Cutoff from = 6
+To Cutoff = 160
+Echo = 24
+Level = 152

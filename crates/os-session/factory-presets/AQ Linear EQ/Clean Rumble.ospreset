@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=AQ Linear EQ	id=clap:com.aquila.studio.aq-linear-eq	format=clap	body=params
+Low Cut = 124
+High Cut = 573

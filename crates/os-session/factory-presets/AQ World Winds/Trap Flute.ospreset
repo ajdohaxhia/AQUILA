@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=AQ World Winds	id=clap:com.aquila.studio.aq-world-winds	format=clap	body=params
+Vibrato = 30
+Scoop = 20
+Space = 36
+Bright = 80
+Tight = 40
+Play = 2
+Glide = 283
+Tone = 86
+Echo = 20
+Level = 201

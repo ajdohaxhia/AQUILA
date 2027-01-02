@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Supersaw	id=clap:com.aquila.studio.aq-supersaw	format=clap	body=params
+Detune = 26
+Cutoff = 254
+Envelope = 148
+Space = 20
+Second Level = 62
+Sub = 24
+Octave = 0
+Filter Attack = 278
+Filter Decay = 381
+Filter Sustain = 40
+Echo = 0
+Level = 148

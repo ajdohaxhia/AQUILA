@@ -9,18 +9,21 @@ use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteAct {
-    Cycle,
+    Choose(usize),
+    Pair,
     Toggle(Instant, usize),
 }
 
 pub fn act(app: &mut App, action: RemoteAct) {
+    if action == RemoteAct::Pair { return crate::remote_web::open(app); }
     let remote = &mut app.state.remote;
     if !app.state.live.open || remote.devices.is_empty() {
         return;
     }
     let i = remote.live_index.min(remote.devices.len() - 1);
     match action {
-        RemoteAct::Cycle => remote.live_index = (i + 1) % remote.devices.len(),
+        RemoteAct::Choose(k) => remote.live_index = k.min(remote.devices.len() - 1),
+        RemoteAct::Pair => {}
         RemoteAct::Toggle(stamp, grant) => {
             let Some(name) = os_remote::LIVE_PERMISSIONS.get(grant) else { return };
             let Some(server) = &remote.server else { return };

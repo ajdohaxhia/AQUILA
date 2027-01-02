@@ -60,7 +60,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::Patch(f)=>{let r=place(s,m,(s.screen.0-24.).clamp(720.,1360.),(s.screen.1-30.).clamp(510.,820.));frame(ui,r,"ML Patch");crate::ml_patch::paint(ui,r,f);},
             Body::Arcade(browser) => super::arcade::paint(ui, s, m, browser),
             Body::ClipFx(channel,page)=>{let r=place(s,m,510.,386.);frame(ui,r,"Clip Effects");crate::clip_effects::paint(ui,s,r,*channel,*page);},
-            Body::Collaboration(f)=>{let r=place(s,m,594.,400.);frame(ui,r,"Collaborate - direct host");crate::collaboration::paint(ui,r,f);},
+            Body::Collaboration(f) => crate::collaboration::paint(ui, s, m, f),
             Body::Normalize(f)=>{let r=place(s,m,440.,260.);frame(ui,r,"Normalize audio clips");crate::clip_normalize::paint(ui,r,f);},
             Body::Immersive(view) => {
                 let (w, h) = crate::immersive::SIZE;
@@ -86,6 +86,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::Arranger(_) => {}
             Body::MixAssistant(form) => crate::mix_assistant::paint(ui, s, m, form),
             Body::MixLens(form) => crate::mix_lens::paint(ui, s, m, form),
+            Body::Energy(form) => crate::energy::paint(ui, s, m, form),
+            Body::HowItWas(form) => crate::how_it_was::paint(ui, s, m, form),
+            Body::WhatNow(form) => crate::what_now::paint(ui, s, m, form),
+            Body::HowMade(form) => crate::how_made::paint(ui, s, m, form),
+            Body::Stems(form) => crate::stem_separation::paint(ui, s, m, form),
+            Body::Mouth(form) => crate::mouth::paint(ui, s, m, form),
             Body::AnalogConsole(form) => crate::analog_console::paint(ui, s, m, form),
             Body::MixerInsert(f) => mixer_insert_box(ui, s, m, f),
             Body::Headphones(f) => headphones_box(ui,s,m,f),
@@ -195,12 +201,7 @@ fn mixer_insert_box(ui: &mut Ui, s: &State, m: &Modal, form: &crate::mixer::Inse
 }
 
 fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
-    if studio::on(ui) {
-        return match msg.then {
-            crate::dialog::Then::StemChoose(_, options) => studio::stems(ui, s, m, msg, options),
-            _ => studio::alert(ui, s, m, msg),
-        };
-    }
+    if studio::on(ui) { return studio::alert(ui, s, m, msg); }
     let t = ui.t;
     let lemon = lemon(ui);
     let font = Font::new(14);
@@ -213,10 +214,8 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     // and Project data size warning (2026-10-16)").
     let remember_label = studio::remember_label(msg);
     let remember_w = if msg.remember.is_some() { super::remember_width(ui, remember_label) + 24.0 } else { 0.0 };
-    let mut w = (text_w + TEXT_X + TEXT_R).max(buttons_w + 24.0 + remember_w).max(if msg.progress.is_some() {500.0} else {MIN_W}).ceil();
-    let choices = if let crate::dialog::Then::StemChoose(_, options)=msg.then {Some(options)} else {None};
-    if choices.is_some() { w = w.max(480.0); }
-    let body_h = (27.0 + lines.len() as f32 * LINE).max(91.0) + if choices.is_some() {270.0} else {0.0} + if msg.progress.is_some() {48.0} else {0.0};
+    let w = (text_w + TEXT_X + TEXT_R).max(buttons_w + 24.0 + remember_w).max(if msg.progress.is_some() {500.0} else {MIN_W}).ceil();
+    let body_h = (27.0 + lines.len() as f32 * LINE).max(91.0) + if msg.progress.is_some() {48.0} else {0.0};
     let r = place(s, m, w, 28.0 + body_h + 63.0);
     frame(ui, r, &msg.title);
     let body = Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, body_h);
@@ -241,62 +240,6 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let label=if total==crate::dialog::PERCENT {format!("{done}%")} else if total>0 {format!("{:.1} / {:.1} MB  -  {}%",done as f64/1_000_000.0,total as f64/1_000_000.0,(fraction*100.0).floor() as u32)} else {"Preparing files...".into()};
         ui.c.text(Font::new(12),bar.x,bar.y+14.0,t.text_dim,&label);
     }
-    if let Some(options) = choices {
-        use crate::stem_separation::{Choice, Model, SourceAction, DRUM_VISIBILITY};
-        let x = r.x + TEXT_X;
-        let y = body.bottom() - 306.0;
-        ui.c.text(font, x, y, t.text_dim, tr("Model"));
-        ui.c.text(font, x, y + 50.0, t.text_dim, tr("Stems to extract"));
-        ui.c.text(font, x, y + 166.0, t.text_dim, tr("When done"));
-        ui.c.text(font, x, y + 242.0, t.text_dim, tr("Troubleshooting"));
-        let mut option = |choice, label, on, x, y, width, radio| {
-            let b = Rect::new(x, y + 4.0, 15.0, 15.0);
-            let area = Rect::new(x - 4.0, y, width, 24.0);
-            let hover = hit(ui, area, DHit::StemOption(choice), label);
-            let radius = if radio { 7.5 } else { 2.0 };
-            ui.c.fill_rrect(b, radius, t.s(WELL));
-            ui.c.stroke_rrect(b, radius, 1.0, if hover { t.glyph_dim } else { t.text_dim });
-            if on {
-                if radio {
-                    ui.c.fill_rrect(Rect::new(b.x + 4.0, b.y + 4.0, 7.0, 7.0), 3.5, t.glyph);
-                } else {
-                    kit::tick(ui.c, b, t.glyph);
-                }
-            }
-            let label = tr(label);
-            let font = ui.c.fit_font(font, label, width - 26.0);
-            ui.c.text(font, b.x + 22.0, y + 2.0, t.text, label);
-        };
-        option(Choice::Model(Model::Four), "4 stems", options.model == Model::Four, x, y + 20.0, 104.0, true);
-        option(Choice::Model(Model::Six), "6 stems", options.model == Model::Six, x + 110.0, y + 20.0, 104.0, true);
-        if crate::workspace_visibility::shown(DRUM_VISIBILITY) {
-            let mode = if options.model.drums() { options.model } else { Model::Drums };
-            option(Choice::Model(mode), "Drum separation", options.model.drums(), x + 220.0, y + 20.0, 174.0, true);
-            if options.model.drums() {
-                let mix = options.model == Model::FullMixDrums;
-                let toggle = if mix { Model::Drums } else { Model::FullMixDrums };
-                option(Choice::Model(toggle), "Full mix (isolate drums)", mix, x + 198.0, y + 139.0, 200.0, false);
-            }
-        }
-        let count = options.model.mask().count_ones() as usize;
-        for (index, label) in options.model.labels().iter().take(count).enumerate() {
-            let column = (index % 2) as f32 * 198.0;
-            let row = (index / 2) as f32 * 23.0;
-            option(Choice::Stem(index), label, options.selected & (1 << index) != 0, x + column, y + 70.0 + row, 184.0, false);
-        }
-        option(Choice::All, "All stems", options.selected == options.model.mask(), x, y + 139.0, 184.0, false);
-        for (index, (action, label)) in [
-            (SourceAction::MuteClip, "Mute source clip"),
-            (SourceAction::MuteTrack, "Mute source track"),
-            (SourceAction::Keep, "Do nothing"),
-        ].into_iter().enumerate() {
-            option(Choice::Source(action), label, options.source == action, x + index as f32 * 132.0, y + 185.0, 130.0, true);
-        }
-        option(Choice::Group, "Group Playlist tracks", options.grouped, x, y + 211.0, 188.0, false);
-        option(Choice::Route, "Assign to new Mixer tracks", options.route, x + 198.0, y + 211.0, 200.0, false);
-        option(Choice::LimitCpu, "Limit CPU usage", options.limit_cpu, x, y + 261.0, 188.0, false);
-        option(Choice::Safe, "Safe mode", options.safe, x + 198.0, y + 261.0, 188.0, false);
-    }
     let by = body.bottom() + 20.0;
     if let Some((_, ticked)) = msg.remember {
         super::remember_check(ui, r.x + 14.0, by + BTN_H / 2.0, ticked, remember_label, Action::Dlg(DHit::Remember));
@@ -310,9 +253,8 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let b = Rect::new(bx, by, bw, BTN_H);
         let act = Action::Dlg(DHit::Button(i));
         let down = ui.down(b, &act);
-        let enabled=!(choices.is_some_and(|options| options.selected == 0) && msg.buttons[i]==crate::dialog::Answer::Ok);
-        let hov = enabled && ui.hit(b, act, msg.label(i));
-        button(ui, b, msg.label(i), i == msg.focus, hov, down, enabled && show_accelerators);
+        let hov = ui.hit(b, act, msg.label(i));
+        button(ui, b, msg.label(i), i == msg.focus, hov, down, show_accelerators);
         bx += bw + 6.0;
     }
 }
@@ -326,6 +268,11 @@ fn said(msg: &Msg) -> Vec<(String, bool)> {
 }
 
 /// Breaks the text runs into lines at most `max_w` wide (at spaces; a longer word anywhere) and at "\n".
+/// `text` in lines that are no wider than this.
+pub(crate) fn lines(ui: &mut Ui, font: Font, text: &str, max_w: f32) -> Vec<String> {
+    wrap(ui, font, &[(text.to_owned(), false)], max_w).into_iter().map(|line| line.into_iter().map(|run| run.0).collect()).collect()
+}
+
 fn wrap(ui: &mut Ui, font: Font, text: &[(String, bool)], max_w: f32) -> Vec<Vec<(String, bool)>> {
     fn push(lines: &mut [Vec<(String, bool)>], s: &str, hi: bool) {
         let line = lines.last_mut().expect("a line");

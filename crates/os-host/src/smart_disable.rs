@@ -105,7 +105,23 @@ impl SmartDisable {
 }
 
 pub(crate) fn silent(left: &[f32], right: &[f32]) -> bool {
-    left.iter().chain(right).all(|&sample| sample == 0.0)
+    os_engine::exact_silence(left) && os_engine::exact_silence(right)
+}
+
+#[cfg(test)]
+#[test]
+fn exact_quiet_test_preserves_soft_tails_on_either_side() {
+    let zeros = [-0.0; 257];
+    assert!(silent(&zeros, &zeros));
+    assert!(silent(&[], &[]));
+    for position in [0, 1, 127, 128, 255, 256] {
+        for value in [f32::from_bits(1), -1e-20, 1e-8, f32::INFINITY, f32::NAN] {
+            let mut signal = zeros;
+            signal[position] = value;
+            assert!(!silent(&signal, &zeros));
+            assert!(!silent(&zeros, &signal));
+        }
+    }
 }
 
 #[cfg(test)]

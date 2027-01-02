@@ -1041,7 +1041,9 @@ impl Logic {
 
     /// Wheel (spec §4): one notch = 8 px of drag; Ctrl 4, Shift 16; Alt jumps.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        let turns = os_plugkit::control_input::turns(m.ctrl);
         match self.at(x, y) {
+            Some(Target::Knob(_) | Target::Slider(..)) if !turns => return vec![],
             Some(Target::Knob(id)) | Some(Target::Slider(id, _)) => {
                 let cur = self.vals.norm(&id);
                 let v = if m.alt {

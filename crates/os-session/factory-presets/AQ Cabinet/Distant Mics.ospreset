@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Cabinet	id=clap:com.aquila.studio.aq-cabinet	format=clap	body=params
+Cabinet = 2
+Mic A = 1
+Blend = 70
+Axis = 40
+Distance = 80
+Room = 60

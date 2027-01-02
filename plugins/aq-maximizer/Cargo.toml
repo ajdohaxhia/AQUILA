@@ -1,0 +1,13 @@
+[package]
+name = "aq-maximizer"
+description = "AQ Maximizer: Mastering true-peak limiter with oversampled detection, Transparent, Punch, Dynamic and Crisp modes, IRC-style release and integrated LUFS readout."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

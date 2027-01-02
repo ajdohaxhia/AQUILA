@@ -581,7 +581,7 @@ fn mcu_messages(s: &crate::app::State, bank: u16, touched: u16, playing: bool) -
 mod tests {
     use super::*;
     fn event(device: &str, msg: Msg) -> Ev {
-        Ev { dev: std::sync::Arc::from(device), msg }
+        Ev { arrived: None, dev: std::sync::Arc::from(device), msg }
     }
     #[test]
     fn controller_ports_keep_keys_separate_and_mcu_releases_do_not_play_notes() {

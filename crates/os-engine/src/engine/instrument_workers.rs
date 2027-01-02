@@ -47,6 +47,7 @@ pub(super) struct Job {
     pub audio: Vec<(Vec<f32>, Vec<f32>)>,
     pub ports: usize,
     pub extra_active: u64,
+    pub extra_silent: u64,
     pub active: bool,
     pub delay: u32,
     pub rendered: bool,
@@ -74,7 +75,10 @@ impl Job {
         self.ports = 1 + inst.extra_outputs().min(crate::instrument::MAX_INSTRUMENT_AUX_OUTPUTS);
         self.audio.resize_with(self.audio.len().max(self.ports), Default::default);
         self.extra_active = 0;
+        // Job bit 0 is the main port. The host mask starts at the first auxiliary.
+        self.extra_silent = if self.ports > 1 { inst.silent_extra_outputs() << 1 } else { 0 };
         for port in 1..self.ports {
+            if self.extra_silent & (1 << port) != 0 { continue; }
             let (left, right) = &mut self.audio[port];
             left.resize(self.frames, 0.);
             right.resize(self.frames, 0.);

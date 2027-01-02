@@ -1,0 +1,13 @@
+[package]
+name = "aq-glue-vca"
+description = "AQ Glue VCA: Stereo VCA mix-bus compressor with stepped attack and release, sidechain tilt and parallel Mix."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

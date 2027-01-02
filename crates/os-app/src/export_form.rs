@@ -32,7 +32,7 @@ pub const SEG_HINTS: [&str; 3] = [
     "The sound after the end: cut it, let it ring out, or wrap it to the start (a seamless loop)",
 ];
 /// The checks, by `FHit::Check` number.
-pub const CHECKS: [&str; 14] = [
+pub const CHECKS: [&str; 16] = [
     "Dither",
     "HQ for plugins",
     "Split mixer tracks",
@@ -47,8 +47,10 @@ pub const CHECKS: [&str; 14] = [
     "Gapless",
     "Solo Playlist tracks",
     "Auto-number duplicate exports",
+    "Slowed + reverb",
+    "Sped up",
 ];
-pub const CHECK_HINTS: [&str; 14] = [
+pub const CHECK_HINTS: [&str; 16] = [
     "Triangular dither on 16 and 24-bit files",
     "Hosted plugins render in their high quality (offline) mode",
     "Also write every mixer track alone (WAV and FLAC), into a stems folder",
@@ -63,7 +65,11 @@ pub const CHECK_HINTS: [&str; 14] = [
     "An Info frame first, so players that read it skip the encoder's delay (some DAWs still play it as silence)",
     "Render each audible Playlist track through its buses and Master, using current effect bypass states",
     "Add a number to the new export when the name is taken. Turn off to ask before replacing files.",
+    "A second version at 85 % of the speed, deeper, with a room around it",
+    "A second version at 125 % of the speed, and higher",
 ];
+/// The checks of the other versions of a song, on both pages.
+pub const VERSIONS: [u8; 2] = [14, 15];
 pub const TILE_HINTS: [&str; 4] =
     ["WAV: uncompressed audio", "FLAC: lossless compressed audio", "MP3: lossy compressed audio", "OGG: Ogg Vorbis lossy compressed audio"];
 /// The combos' hints, by `FHit::Combo` number (`ExportForm::list_items`).
@@ -170,9 +176,14 @@ impl ExportForm {
             10 => (o.reveal, true),
             12 => (o.playlist_solo, self.song && !self.to_clip && !self.regions),
             NUMBER_CHECK => (self.auto_number, true),
+            14 => (o.slowed, self.whole()),
+            15 => (o.sped, self.whole()),
             _ => (o.mp3_gapless, o.formats[ex::MP3]),
         }
     }
+
+    /// Whether one whole song comes out, of which there can be other versions.
+    pub fn whole(&self) -> bool { self.tracks.is_empty() && !self.to_clip && !self.regions && !self.o.playlist_solo }
 
     fn toggle(&mut self, k: u8) {
         let o = &mut self.o;
@@ -189,6 +200,8 @@ impl ExportForm {
             9 => &mut o.tempo,
             10 => &mut o.reveal,
             12 => &mut o.playlist_solo,
+            14 => &mut o.slowed,
+            15 => &mut o.sped,
             _ => &mut o.mp3_gapless,
         };
         *f = !*f;
@@ -491,7 +504,7 @@ impl App {
                     ex::set_auto_number(f.auto_number);
                 }
             }
-            FHit::Check(k) if (advanced_controls || k == 10) && f.check(k).1 => f.toggle(k),
+            FHit::Check(k) if (advanced_controls || k == 10 || VERSIONS.contains(&k)) && f.check(k).1 => f.toggle(k),
             FHit::Combo(k) if advanced_controls && ExportForm::combo_format(k).is_none_or(|t| f.o.formats[t]) => f.list = Some(k),
             FHit::Folder => self.export_folder_pick(),
             FHit::Main => return self.export_form_accept(),

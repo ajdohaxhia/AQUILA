@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+Cutoff = 343
+Space = 24
+LFO 1 = 163
+Pitch A from = 3
+Pitch B from = 3
+Cutoff from = 9
+To Pitch A = 112
+To Pitch B = 112
+To Cutoff = 160
+Play = 2
+Glide = 307
+Level = 173

@@ -83,6 +83,12 @@ pub enum MenuCmd {
     CheckUpdates,
     /// HELP's entries that open a page in the web browser (`crate::help_links`).
     Web(&'static str),
+    /// An article of the built-in guide, by its title.
+    Topic(&'static str),
+    /// HELP ▸ Tutorials (`crate::help::tour`).
+    Tutorials,
+    /// HELP ▸ Opening window (`crate::start_page`).
+    Start,
     /// The menu bar's ways into the browser.
     Jump(crate::browser::Jump),
     /// A settings tab.
@@ -108,6 +114,7 @@ pub enum MenuCmd {
     VocalStudio,
     /// TOOLS > Live (`crate::live`).
     Live,
+    Dj,
     DumpAudioLog,
     /// The last tweaked parameters' entries.
     Params(crate::params::MenuEntry),
@@ -155,7 +162,6 @@ pub enum Sub {
     Editors,
     KeyFocus,
     Declick,
-    Tutorials,
     /// OPTIONS > Project key and scale (`crate::harmony`).
     ProjectKey,
 }
@@ -455,6 +461,7 @@ const TOOLS_A: &[Item] = &[
     it("Release...", "").on().cmd(MenuCmd::Release),
     it("Vocal Studio...", "").on().cmd(MenuCmd::VocalStudio),
     it("Live...", "").on().cmd(MenuCmd::Live),
+    it("DJ...", "").on().cmd(MenuCmd::Dj),
     it("Control builder", ""),
     head("Clipboard"),
     it(SAVE_AUDIO_CLIP_LABEL, "").on().cmd(MenuCmd::SaveAudioClip),
@@ -494,10 +501,10 @@ const TOOLS_B: &[Item] = &[
 
 const HELP: &[Item] = &[
     it(crate::help::LABEL, "").on(),
-    it("Tutorials", "").sub().cmd(MenuCmd::Sub(Sub::Tutorials)),
-    it("Keyboard shortcuts", "").on().cmd(MenuCmd::Web(crate::help_links::SHORTCUTS_URL)),
+    it("Tutorials", "").on().cmd(MenuCmd::Tutorials),
+    it("Keyboard shortcuts", "").on().cmd(MenuCmd::Topic(crate::help::SHORTCUTS)),
     head("Support"),
-    it("Troubleshooting", "").on().cmd(MenuCmd::Web(crate::help_links::TROUBLESHOOTING_URL)),
+    it("Troubleshooting", "").on().cmd(MenuCmd::Topic(crate::help::TROUBLESHOOTING)),
     it("Report a bug", "").on().cmd(MenuCmd::Web(crate::help_links::REPORT_BUG_URL)),
     it("Diagnostics", "").on().cmd(MenuCmd::Diagnostics),
     it(crate::change_log::LABEL, "").on(),
@@ -508,6 +515,7 @@ const HELP: &[Item] = &[
     it("Community Discord", "").on(),
     it(crate::studio_helper::LABEL, "").on(),
     it("Support AQUILA", "").on().cmd(MenuCmd::Web(crate::links::SUPPORT)),
+    it("Opening window", "").on().cmd(MenuCmd::Start),
 ];
 
 pub const MENUS: &[Menu] = &[
@@ -858,7 +866,6 @@ pub fn sub_items(cmd: MenuCmd) -> Option<fn(&State) -> Vec<crate::playlist::PIte
         // spec: ui/menu-submenus.md §3
         Sub::Background => crate::wallpaper::items,
         // spec: ui/menus.md "HELP"
-        Sub::Tutorials => |_| crate::help_links::tutorial_items(),
         Sub::ProjectKey => crate::harmony::project_key_menu,
     })
 }
@@ -926,7 +933,7 @@ fn mark_of(s: &State, menu: usize, item: &Item) -> Mark {
             MenuCmd::Window(Win::Browser) => s.show_browser,
             MenuCmd::Window(w) => s.shown(w),
             MenuCmd::Typing => s.toggles.contains(&"typing"),
-            MenuCmd::Simple => crate::simple::on(),
+            MenuCmd::Simple => crate::prefs::check(&crate::simple::MODE),
             MenuCmd::Metronome => crate::metronome::on(),
             MenuCmd::Record(o) => o.on(),
             MenuCmd::Autoscroll => crate::autoscroll::on(),
@@ -1551,7 +1558,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, ["New from template", "Import", "Effect", "Toolbars", "Arrange windows", "Background", "Project key and scale", ONE_CLICK_LABEL, "Capture MIDI into pattern", "Settings", CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, EDITORS_LABEL, KEY_FOCUS_LABEL, DECLICK_LABEL, "Tutorials"]);
+        assert_eq!(built, ["New from template", "Import", "Effect", "Toolbars", "Arrange windows", "Background", "Project key and scale", ONE_CLICK_LABEL, "Capture MIDI into pattern", "Settings", CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, EDITORS_LABEL, KEY_FOCUS_LABEL, DECLICK_LABEL]);
         let labels = |menu, label| submenu(menu, label).unwrap()(&app.state).iter().map(|p| p.label.to_string()).collect::<Vec<_>>();
         let modes = ["Fade out only", "Transient", "Transient (tail continues)", "Standard (tail continues)", "Smooth (tail continues)", "Crossfade (tail continues)"];
         assert_eq!(labels(TOOLS_MENU, DECLICK_LABEL), modes, "the six declick modes in order (spec: audio/declick.md)");

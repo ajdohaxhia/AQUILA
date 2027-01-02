@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Cabinet	id=clap:com.aquila.studio.aq-cabinet	format=clap	body=params
+Axis = 5
+Distance = 10
+Room = 5
+Phase = 1

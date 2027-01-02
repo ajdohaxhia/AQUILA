@@ -12,4 +12,6 @@ doctest = false
 os-dsp.workspace = true
 realfft = "3.5"
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+memmap2 = "0.9"
+rten-gemm = "0.28"
 rten-tensor = "0.28"

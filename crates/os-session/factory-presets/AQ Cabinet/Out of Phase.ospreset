@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Cabinet	id=clap:com.aquila.studio.aq-cabinet	format=clap	body=params
+Mic B = 2
+Blend = 30
+Axis = 5
+Distance = 10
+Room = 5
+Phase = 4
+Output = 170

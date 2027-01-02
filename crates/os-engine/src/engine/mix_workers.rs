@@ -41,6 +41,21 @@ impl Priority {
     }
 }
 
+/// Live playback must be able to release its engine lock even when a
+/// worker never returns. Offline renders may legitimately take much longer.
+pub(super) fn receive<T>(rx: &mpsc::Receiver<T>, exporting: bool) -> Option<T> {
+    if exporting { return Some(rx.recv().expect("offline worker disconnected")); }
+    rx.recv_timeout(Duration::from_millis(250)).ok()
+}
+
+#[test]
+fn live_worker_watchdog_bounds_a_missing_reply() {
+    let (tx, rx) = mpsc::channel::<u8>();
+    assert_eq!(receive(&rx, false), None);
+    tx.send(7).unwrap();
+    assert_eq!(receive(&rx, true), Some(7));
+}
+
 pub(super) struct State {
     pub enabled: bool,
     pub done: Vec<bool>,

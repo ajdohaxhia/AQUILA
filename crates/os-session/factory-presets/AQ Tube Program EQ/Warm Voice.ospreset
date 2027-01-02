@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Tube Program EQ	id=clap:com.aquila.studio.aq-tube-program-eq	format=clap	body=params
+Low Boost = 30
+Low Cut = 20
+High Boost = 30
+Color = 45
+Output = 105

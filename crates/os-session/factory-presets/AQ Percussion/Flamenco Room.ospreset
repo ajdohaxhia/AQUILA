@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Percussion	id=clap:com.aquila.studio.aq-percussion	format=clap	body=params
+Bright = 110
+Space = 28
+Cajon = 100
+Shakers = 76
+Room Size = 339
+Level = 176

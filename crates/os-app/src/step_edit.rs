@@ -41,17 +41,23 @@ pub fn step(s: &State) -> u32 {
     unit.ticks(u32::from(s.project.ppq.max(4)), 0.0)
 }
 
+/// Keep input ownership separate from the instrument's outgoing MIDI channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MidiLane {
+    Device(usize, u8),
+    Route(usize, u8),
+}
+
 /// Where a held note comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Src {
     Mpe(u64),
-    Routed(usize,u8,u8),
+    Input(MidiLane, u8),
     /// A typing-keyboard key.
     Typing(KeyCode),
-    /// A MIDI keyboard's key.
+    /// Synthetic keyboard key used by recording fixtures without a device.
+    #[cfg(test)]
     Midi(u8),
-    /// A MIDI key on the Omni preview MIDI channel (spec: ui/midi-settings.md §3).
-    Omni(u8),
     /// A Touch controller pad or key (spec: ui/touch-controller.md §2).
     Touch(u8),
 }

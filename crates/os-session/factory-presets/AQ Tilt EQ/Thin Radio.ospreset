@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Tilt EQ	id=clap:com.aquila.studio.aq-tilt-eq	format=clap	body=params
+Tilt = 200
+Pivot = 184
+Sub = 60
+Air = 140
+Output = 90

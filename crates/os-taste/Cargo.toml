@@ -1,0 +1,9 @@
+[package]
+name = "os-taste"
+description = "AQUILA's preference learner: asks which version sounds better and finds the taste behind the answers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false

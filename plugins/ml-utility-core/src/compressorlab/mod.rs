@@ -110,6 +110,7 @@ impl Fet {
             meter: fet::MeterMode::from_index(mode),
             mix: p.v(6) as f32 * 0.01,
             sc_hpf_hz: p.v(7) as f32,
+            noise: false,
             ..fet::Settings::default()
         }
     }

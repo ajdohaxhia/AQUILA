@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Brass	id=clap:com.aquila.studio.aq-brass	format=clap	body=params
+Instrument = 3
+Bite = 70
+Space = 60
+Players = 3
+Bright = 150
+Release = 345
+Room Size = 552
+Level = 161

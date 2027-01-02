@@ -354,35 +354,8 @@ pub(crate) fn accept(app: &mut App, mut form: Form, reply: Reply) {
         return;
     }
     let result = (|| {
-        if let Some(message) = blocked(app) {
-            return Err(message.into());
-        }
         let source = form.source.as_ref().expect("ready form has source");
-        app.mixer_tick();
-        let prepared = model::prepare(&app.state, source, &form.included, &form.options)?;
-        app.store_builtin_states();
-        let mut current = app.state.project.clone();
-        crate::project_plugins::store_hosted(&mut current, &app.plugins)?;
-        let (project, summary) =
-            model::merge(&app.state, current.clone(), source, prepared, &form.options)?;
-        let before = Snapshot {
-            project: current,
-            tempo: app.state.tempo,
-        };
-        let tempo = if form.options.timing {
-            project.tempo.unwrap_or(app.state.tempo)
-        } else {
-            app.state.tempo
-        };
-        crate::history::record(
-            &mut app.state,
-            "Merge project",
-            crate::history::Snap::ProjectMerge(Box::new(before)),
-        );
-        app.transport.stop();
-        Snapshot { project, tempo }.put(&mut app.state);
-        crate::history::settle(&mut app.state);
-        crate::data_folder::reread(&app.state);
+        let summary = take_in(app, source, &form.included, &form.options, "Merge project", |_| {})?;
         if form.options.reveal && !form.included[Category::Arrangements as usize].is_empty() {
             app.state.raise(Win::Playlist);
         }
@@ -394,6 +367,86 @@ pub(crate) fn accept(app: &mut App, mut form: Form, reply: Reply) {
         app.show_form(Body::Project(ProjectForm::Merge(Box::new(form))));
     }
     app.invalidate();
+}
+
+/// What was chosen of `source` comes into the open project, and `more` is done to it then: one step to undo, called `step`.
+fn take_in(
+    app: &mut App,
+    source: &Source,
+    items: &Selection,
+    options: &Options,
+    step: &'static str,
+    more: impl FnOnce(&mut Project),
+) -> Result<String, String> {
+    if let Some(message) = blocked(app) {
+        return Err(message.into());
+    }
+    app.mixer_tick();
+    let prepared = model::prepare(&app.state, source, items, options)?;
+    let current = whole(app)?;
+    let (mut project, summary) = model::merge(&app.state, current.clone(), source, prepared, options)?;
+    more(&mut project);
+    let tempo = if options.timing { project.tempo.unwrap_or(app.state.tempo) } else { app.state.tempo };
+    put(app, current, project, tempo, step);
+    Ok(summary)
+}
+
+/// The open project with what its plug-ins are set to now, as a file of it would have it.
+pub(crate) fn whole(app: &mut App) -> Result<Project, String> {
+    app.mixer_tick();
+    app.store_builtin_states();
+    let mut current = app.state.project.clone();
+    crate::project_plugins::store_hosted(&mut current, &app.plugins)?;
+    Ok(current)
+}
+
+fn put(app: &mut App, before: Project, after: Project, tempo: f64, step: &'static str) {
+    let before = Snapshot { project: before, tempo: app.state.tempo };
+    crate::history::record(&mut app.state, step, crate::history::Snap::ProjectMerge(Box::new(before)));
+    app.transport.stop();
+    Snapshot { project: after, tempo }.put(&mut app.state);
+    crate::history::settle(&mut app.state);
+    crate::data_folder::reread(&app.state);
+}
+
+/// `after` takes the place of the open project, which is `before` (see `whole`): one step to undo, called `step`.
+pub(crate) fn replace(app: &mut App, before: Project, after: Project, step: &'static str) -> Result<(), String> {
+    if let Some(message) = blocked(app) { return Err(message.into()); }
+    let tempo = app.state.tempo;
+    put(app, before, after, tempo, step);
+    Ok(())
+}
+
+/// A track of another version of the song (`from`, the file at `path`) comes into the open one, with its instruments, notes,
+/// samples and effects, called `name` and on a row of its own; the one of `today` is silent from then on. One step to undo.
+pub(crate) fn bring_track(app: &mut App, from: &Project, path: PathBuf, row: u16, name: &str, today: Option<u16>) -> Result<u16, String> {
+    let mut project = from.clone();
+    let number = project.arrangement().ok_or("This version has no such track.")?.number;
+    project.arrangements.retain(|a| a.number == number);
+    project.instrument_lanes.clear();
+    let arr = project.arrangements.first_mut().ok_or("This version has no such track.")?;
+    let mut track = arr.tracks.get(usize::from(row)).cloned().unwrap_or_else(|| os_model::PlaylistTrack::new(1));
+    (track.number, track.name, track.enabled) = (1, Some(name.to_owned()), true);
+    (track.grouped, track.collapsed, track.folder, track.attached_mixer, track.comp) = (false, false, false, None, None);
+    let mut clips = std::mem::take(&mut arr.clips);
+    clips.retain(|c| c.track == row);
+    for c in &mut clips { c.track = 0; }
+    *arr = os_model::Arrangement { number, name: arr.name.clone(), clips, tracks: vec![track], ..Default::default() };
+    let source = Source { entries: model::entries(&project), path, project };
+    let options = Options { effects: true, samples: false, ..Options::default() };
+    let mut wanted = Selection::default();
+    wanted[Category::Arrangements as usize].insert(number);
+    let items = model::dependencies(&source.project, &wanted, &options);
+    let mut there = None;
+    take_in(app, &source, &items, &options, "Bring a track back", |project| {
+        let current = project.current_arrangement;
+        let Some(arr) = project.arrangements.iter_mut().find(|a| current.is_none_or(|n| a.number == n)) else { return };
+        there = arr.tracks.iter().rposition(|t| t.name.as_deref() == Some(name)).map(|k| k as u16);
+        if let Some(t) = today.and_then(|t| arr.tracks.get_mut(usize::from(t))) { t.enabled = false; }
+    })?;
+    let there = there.ok_or("This version has no such track.")?;
+    app.state.raise(Win::Playlist);
+    Ok(there)
 }
 
 #[derive(Clone, Debug, PartialEq)]

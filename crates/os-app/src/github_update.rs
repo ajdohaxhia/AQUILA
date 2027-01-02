@@ -22,9 +22,18 @@ const FILES: &[&str] = if cfg!(windows) {
     &["-macos-arm64.zip"]
 } else if cfg!(target_os = "macos") {
     &["-macos-x86_64.zip"]
+} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    &["-linux-arm64.AppImage", "-linux-arm64.tar.gz"]
 } else {
-    &["-linux-x86_64.tar.gz"]
+    &["-linux-x86_64.AppImage", "-linux-x86_64.tar.gz"]
 };
+
+/// Inside a Flatpak the file to install next is a Flatpak again.
+const FLATPAK: &[&str] = if cfg!(target_arch = "aarch64") { &["-linux-arm64.flatpak"] } else { &["-linux-x86_64.flatpak"] };
+
+fn files() -> &'static [&'static str] {
+    if cfg!(target_os = "linux") && std::path::Path::new("/.flatpak-info").exists() { FLATPAK } else { FILES }
+}
 
 /// A release: its version, what it brings and where this system's file is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +48,7 @@ struct Asset { name: String, browser_download_url: String }
 pub(crate) fn ask() -> mpsc::Receiver<Result<Release, String>> {
     let (told, answer) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = told.send(fetch().and_then(|text| read(&text, FILES)));
+        let _ = told.send(fetch().and_then(|text| read(&text, files())));
         os_clap::wake();
     });
     answer
@@ -96,6 +105,16 @@ mod tests {
         assert!(read(&["-windows-x86_64.zip"]).file.ends_with("w.zip"));
         // A file that is not there, or not ours, leads to the release's own page.
         for files in [["-macos-arm64.zip"], ["-linux-x86_64.tar.gz"]] { assert!(read(&files).file.ends_with("/tag/aquila-v2026.12.30.1"), "{files:?}"); }
+        let linux_answer = r#"{"tag_name":"aquila-v2027.1.1.7","html_url":"https://github.com/ajdohaxhia/AQUILA/releases/tag/aquila-v2027.1.1.7",
+            "assets":[{"name":"AQUILA-2027.1.1.7-linux-x86_64.tar.gz","browser_download_url":"https://github.com/ajdohaxhia/AQUILA/releases/download/l.tar.gz"},
+            {"name":"AQUILA-2027.1.1.7-linux-x86_64.AppImage","browser_download_url":"https://github.com/ajdohaxhia/AQUILA/releases/download/l.AppImage"},
+            {"name":"AQUILA-2027.1.1.7-linux-arm64.AppImage","browser_download_url":"https://github.com/ajdohaxhia/AQUILA/releases/download/a.AppImage"}]}"#;
+        assert!(super::read(linux_answer, &["-linux-x86_64.AppImage", "-linux-x86_64.tar.gz"]).unwrap().file.ends_with("l.AppImage"));
+        assert!(super::read(linux_answer, &["-linux-arm64.AppImage", "-linux-arm64.tar.gz"]).unwrap().file.ends_with("a.AppImage"));
+        // A Flatpak takes a Flatpak, and the release's page while there is none.
+        assert!(super::read(linux_answer, FLATPAK).unwrap().file.ends_with("/tag/aquila-v2027.1.1.7"));
+        let with = linux_answer.replace("l.tar.gz\"}", "l.tar.gz\"},{\"name\":\"AQUILA-2027.1.1.7-linux-x86_64.flatpak\",\"browser_download_url\":\"https://github.com/ajdohaxhia/AQUILA/releases/download/f.flatpak\"},{\"name\":\"AQUILA-2027.1.1.7-linux-arm64.flatpak\",\"browser_download_url\":\"https://github.com/ajdohaxhia/AQUILA/releases/download/g.flatpak\"}");
+        assert!(super::read(&with, FLATPAK).unwrap().file.ends_with(if cfg!(target_arch = "aarch64") { "g.flatpak" } else { "f.flatpak" }));
     }
 
     #[test]

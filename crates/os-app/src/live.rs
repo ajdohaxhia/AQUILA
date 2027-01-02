@@ -11,13 +11,30 @@ use os_live::*;
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveUi {
     pub open: bool,
-    pub fullscreen: bool,
     pub setlist: Setlist,
     pub page: usize,
     pub notch_hz: u16,
     pub pad: usize,
     pub backing: Option<String>,
     pub current: usize,
+    /// The sound of that song which the keys play.
+    pub sound: usize,
+    /// The name that is being written, and the edge of an instrument's keys that the mouse holds.
+    pub naming: Option<crate::live_stage::Naming>,
+    pub edge: Option<(usize, bool)>,
+    /// The next pedal that is pressed goes back from now on, or on; and whether either is down.
+    pub teach: Option<bool>,
+    pub down: [bool; 2],
+    /// An instrument is being chosen from the plug-ins, when there were so many in the project.
+    pub coming: Option<usize>,
+    /// A microphone's fader in the hand: where it was taken, how loud it was, and how long it is.
+    pub fader: Option<(u16, f32, f64, f32)>,
+    /// The picture of the pitches, while the finger looks for a whistle.
+    pub whistle: Option<os_ui::Rect>,
+    /// The pads that sound, one bit each.
+    pub lit: u32,
+    /// Where the keyboard was drawn last.
+    pub board: std::cell::Cell<os_ui::Rect>,
     pub song_pos: f64,
     pub soundboard: Soundboard,
     pub lyric_line: usize,
@@ -28,7 +45,7 @@ impl Default for LiveUi {
     fn default() -> Self {
         let setlist = Setlist::default();
         Self {
-            open: false, fullscreen: false, page:0, notch_hz:1000, pad:0, backing:None, setlist, current: 0, song_pos: 0.0,
+            open: false, page:0, notch_hz:1000, pad:0, backing:None, setlist, current: 0, sound: 0, naming: None, edge: None, teach: None, down: [false; 2], coming: None, fader: None, whistle: None, lit: 0, board: std::cell::Cell::default(), song_pos: 0.0,
             soundboard: Soundboard::with_banks(2), lyric_line: 0,
             files: None,
             message: String::new(),
@@ -38,19 +55,22 @@ impl Default for LiveUi {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LAct {
+    Stage(crate::live_stage::Act),
     Page(usize), MuteMaster, MuteMics, MuteBacking, Restore,
     Mic(crate::live_mics::MicAct),
     Feedback(crate::live_feedback::FeedbackAct),
     Pad(crate::live_pads::PadAct),
     Remote(crate::live_remote::RemoteAct),
-    Open, Close, Fullscreen, Next, Prev, LyricNext, LyricPrev, SaveSetlist, LoadSetlist,
+    Open, Close, Next, Prev, LyricNext, LyricPrev, SaveSetlist, LoadSetlist,
 }
 
 pub fn open(app: &mut App) {
     let r = &mut app.state.live;
     r.open = true;
     r.message.clear();
+    (r.teach, r.coming) = (None, None);
     crate::keep_awake::set(crate::keep_awake::Source::Live, true);
+    crate::live_stage::open(app);
 }
 
 fn setlist_dir(app: &App) -> std::path::PathBuf {
@@ -72,6 +92,7 @@ fn default_setlist_name(setlist: &Setlist) -> String {
 }
 
 pub(crate) fn save_setlist(app: &mut App, path: std::path::PathBuf) {
+    crate::live_sounds::keep_levels(&mut app.state);
     let text = app.state.live.setlist.save();
     let res = path.parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -91,9 +112,11 @@ pub(crate) fn load_setlist(app: &mut App, path: std::path::PathBuf) {
             let r = &mut app.state.live;
             r.setlist = sl;
             r.current = 0;
+            r.sound = 0;
             r.song_pos = 0.0;
             r.lyric_line = 0;
             r.message = format!("Setlist loaded: {} songs, total {}.", r.setlist.songs.len(), show_time(r.setlist.total_secs()));
+            crate::live_sounds::give_levels(&mut app.state);
         }
         Err(e) => app.state.live.message = format!("Could not load setlist: {e}"),
     }
@@ -109,8 +132,8 @@ pub fn act(app: &mut App, a: LAct) {
             crate::keep_awake::set(crate::keep_awake::Source::Live, false);
             if let Some(server) = &app.state.remote.server { server.live_mode(false); }
         }
-        LAct::Fullscreen => app.state.live.fullscreen = !app.state.live.fullscreen,
-        LAct::Page(page) => app.state.live.page = page.min(4),
+        LAct::Stage(a) => crate::live_stage::act(app, a),
+        LAct::Page(page) => app.state.live.page = page.min(5),
         LAct::Mic(a) => crate::live_mics::act(app,a),
         LAct::Feedback(a) => crate::live_feedback::act(app,a),
         LAct::Pad(a) => crate::live_pads::act(app,a),
@@ -123,7 +146,7 @@ pub fn act(app: &mut App, a: LAct) {
             let current=app.state.live.current;
             let index=if a==LAct::Next {current.checked_add(1)} else {current.checked_sub(1)};
             if let Some(index)=index.filter(|i|*i<app.state.live.setlist.songs.len()){
-                crate::live_pads::song(app,index);
+                crate::live_sounds::pick(app, At { song: index, sound: 0 });
             }
         }
         LAct::LyricNext => { let r = &mut app.state.live; let n = r.setlist.songs.get(r.current).map(|s| s.lyrics.len()).unwrap_or(0); r.lyric_line = (r.lyric_line + 1).min(n.saturating_sub(1)); }
@@ -159,7 +182,6 @@ mod tests {
         open(&mut app); assert!(app.state.live.open);
         assert!(crate::keep_awake::source_active(crate::keep_awake::Source::Live) && crate::keep_awake::active());
         assert!(crate::live_mics::tracks(&app.state).len() >= 4);
-        act(&mut app, LAct::Fullscreen); assert!(app.state.live.fullscreen);
         act(&mut app, LAct::Next); assert_eq!(app.state.live.current, 0);
         act(&mut app, LAct::LyricNext); assert_eq!(app.state.live.lyric_line, 0);
         act(&mut app, LAct::Close); assert!(!app.state.live.open);

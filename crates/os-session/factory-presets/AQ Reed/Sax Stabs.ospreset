@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Reed	id=clap:com.aquila.studio.aq-reed	format=clap	body=params
+Style = 2
+Fall = 20
+Space = 18
+Players = 2
+Bright = 130
+Tight = 50
+Room Size = 252
+Level = 138

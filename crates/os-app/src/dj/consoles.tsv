@@ -1,0 +1,3845 @@
+# Where the controls of a DJ's consoles are: status and number of their MIDI message, which way they go, what they do, the number of
+# the second half of a fine fader, and their light. Made from the controller mappings of Mixxx (GPL-2.0-or-later); CREDITS.md names
+# their authors.
+@	4mx	Hercules DJ Console 4-Mx	256	B07F7F	Hercules DJ Console 4-Mx
+9001	straight	loopin 0	-	9001:7F:00
+9002	straight	loop 0	-	9002:7F:00
+9003	straight	turn 0 3	-	9003:7F:00
+9004	straight	turn 0 5	-	9004:7F:00
+9007	straight	mark 0 0	-	9007:7F:00
+9008	straight	mark 0 1	-	9008:7F:00
+9009	straight	mark 0 2	-	9009:7F:00
+900A	straight	mark 0 3	-	900A:7F:00
+900D	straight	cue 0	-	900D:7F:00
+900E	straight	play 0	-	900E:7F:00
+900F	straight	ear 0	-	900F:7F:00
+9011	straight	sync 0	-	9011:7F:00
+9014	straight	lock 0	-	9015:7F:00
+901A	straight	touch 0	-	-
+901C	straight	shift 0	-	-
+9021	straight	loopin 1	-	9021:7F:00
+9022	straight	loop 1	-	9022:7F:00
+9023	straight	turn 1 3	-	9023:7F:00
+9024	straight	turn 1 5	-	9024:7F:00
+9027	straight	mark 1 0	-	9027:7F:00
+9028	straight	mark 1 1	-	9028:7F:00
+9029	straight	mark 1 2	-	9029:7F:00
+902A	straight	mark 1 3	-	902A:7F:00
+902D	straight	cue 1	-	902D:7F:00
+902E	straight	play 1	-	902E:7F:00
+902F	straight	ear 1	-	902F:7F:00
+9031	straight	sync 1	-	9031:7F:00
+9034	straight	lock 1	-	9035:7F:00
+903A	straight	touch 1	-	-
+903C	straight	auto	-	903C:7F:00
+9042	straight	shift 1	-	-
+904A	straight	load 0	-	-
+904B	straight	load 1	-	-
+B001	steps	wheel 0	-	-
+B002	turned	filter 0	-	-
+B003	straight	volume 0	-	-
+B005	straight	pitch 0	28	-
+B006	straight	band 0 2	-	-
+B007	straight	band 0 1	-	-
+B008	straight	band 0 0	-	-
+B009	steps	wheel 1	-	-
+B00A	turned	filter 1	-	-
+B00B	straight	volume 1	-	-
+B00D	straight	pitch 1	29	-
+B00E	straight	band 1 2	-	-
+B00F	straight	band 1 1	-	-
+B010	straight	band 1 0	-	-
+B022	straight	cross	-	-
+B024	steps	wheel 0	-	-
+B025	steps	wheel 1	-	-
+@	bcd2000	Behringer BCD2000	100	B0647F	Behringer BCD2000
+9004	straight	turn 0 4	-	-
+9005	straight	loop 0	-	B015:7F:00
+900A	straight	turn 1 4	-	-
+900B	straight	loop 1	-	B00D:7F:00
+900F	straight	half 0	-	-
+9010	straight	sync 0	-	-
+9011	straight	vinyl 0	-	B013:7F:00
+9012	straight	play 0	-	B012:7F:00
+9013	straight	cue 0	-	B011:7F:00
+9017	straight	half 1	-	-
+9018	straight	sync 1	-	-
+9019	straight	vinyl 1	-	B00B:7F:00
+901A	straight	play 1	-	B00A:7F:00
+901B	straight	cue 1	-	B009:7F:00
+9023	straight	ear 0	-	B002:7F:00
+9024	straight	ear 1	-	B001:7F:00
+B000	straight	volume 0	-	-
+B001	straight	cross	-	-
+B002	straight	volume 1	-	-
+B003	straight	band 0 0	-	-
+B004	straight	band 0 1	-	-
+B005	straight	band 0 2	-	-
+B007	straight	band 1 0	-	-
+B008	straight	band 1 1	-	-
+B009	straight	band 1 2	-	-
+B00B	straight	pitch 0	-	-
+B00C	straight	pitch 1	-	-
+B012	steps	wheel 1	-	-
+B013	steps	wheel 0	-	-
+@	bcd3000	Behringer BCD3000	100	B0647F	Behringer BCD3000
+9005	straight	loop 0	-	B015:7F:00
+900B	straight	loop 1	-	B00D:7F:00
+900F	straight	loopin 0	-	-
+9010	straight	sync 0	-	-
+9011	straight	vinyl 0	-	B013:7F:00
+9012	straight	play 0	-	B012:7F:00
+9013	straight	cue 0	-	B011:7F:00
+9017	straight	loopin 1	-	-
+9018	straight	sync 1	-	-
+9019	straight	vinyl 1	-	B00B:7F:00
+901A	straight	play 1	-	B00A:7F:00
+901B	straight	cue 1	-	B009:7F:00
+9023	straight	ear 0	-	B002:7F:00
+9024	straight	ear 1	-	B001:7F:00
+B000	straight	volume 0	-	-
+B001	straight	cross	-	-
+B002	straight	volume 1	-	-
+B003	straight	band 0 0	-	-
+B004	straight	band 0 1	-	-
+B005	straight	band 0 2	-	-
+B007	straight	band 1 0	-	-
+B008	straight	band 1 1	-	-
+B009	straight	band 1 2	-	-
+B00B	straight	pitch 0	-	-
+B00C	straight	pitch 1	-	-
+B012	steps	wheel 1	-	-
+B013	steps	wheel 0	-	-
+@	beatmix24mk2	Reloop Beatmix 2/4 MK2	800	F000207F0301F7	Reloop-Beatmix-2-4-MK2
+9100	straight	mark 0 0	-	9100:55:00
+9101	straight	mark 0 1	-	9101:55:00
+9102	straight	mark 0 2	-	9102:55:00
+9103	straight	mark 0 3	-	9103:55:00
+9104	straight	turn 0 1	-	9104:2A:00
+9105	straight	turn 0 2	-	9105:2A:00
+9106	straight	turn 0 3	-	9106:2A:00
+9107	straight	turn 0 4	-	9107:2A:00
+9108	straight	clear 0 0	-	9140:55:00
+9109	straight	clear 0 1	-	9141:55:00
+910A	straight	clear 0 2	-	9142:55:00
+910B	straight	clear 0 3	-	9143:55:00
+910D	straight	half 0	-	-
+910E	straight	double 0	-	-
+910F	straight	loop 0	-	9147:2A:00
+9121	straight	sync 0	-	9120:7F:00
+9123	straight	cue 0	-	9122:7F:00
+9124	straight	play 0	-	9123:7F:00
+913F	straight	touch 0	-	-
+9150	straight	load 0	-	9150:7F:00
+9152	straight	ear 0	-	9152:7F:00
+9200	straight	mark 1 0	-	9200:55:00
+9201	straight	mark 1 1	-	9201:55:00
+9202	straight	mark 1 2	-	9202:55:00
+9203	straight	mark 1 3	-	9203:55:00
+9204	straight	turn 1 1	-	9204:2A:00
+9205	straight	turn 1 2	-	9205:2A:00
+9206	straight	turn 1 3	-	9206:2A:00
+9207	straight	turn 1 4	-	9207:2A:00
+9208	straight	clear 1 0	-	9240:55:00
+9209	straight	clear 1 1	-	9241:55:00
+920A	straight	clear 1 2	-	9242:55:00
+920B	straight	clear 1 3	-	9243:55:00
+920D	straight	half 1	-	-
+920E	straight	double 1	-	-
+920F	straight	loop 1	-	9247:2A:00
+9221	straight	sync 1	-	9220:7F:00
+9223	straight	cue 1	-	9222:7F:00
+9224	straight	play 1	-	9223:7F:00
+923F	straight	touch 1	-	-
+9250	straight	load 1	-	9250:7F:00
+9252	straight	ear 1	-	9252:7F:00
+9509	straight	browsein	-	-
+B111	straight	band 0 2	-	-
+B112	straight	band 0 1	-	-
+B113	straight	band 0 0	-	-
+B114	straight	volume 0	-	-
+B160	steps	wheel 0	-	-
+B211	straight	band 1 2	-	-
+B212	straight	band 1 1	-	-
+B213	straight	band 1 0	-	-
+B214	straight	volume 1	-	-
+B260	steps	wheel 1	-	-
+B52F	straight	cross	-	-
+B560	steps	browse	-	-
+E100	turned	pitch 0	-	-
+E200	turned	pitch 1	-	-
+@	beatpad	Reloop Beatpad	1600	F07E7F0601F7	Reloop Beatpad
+900C	straight	clear 0 0	-	900C:7F:00
+900D	straight	clear 0 1	-	900D:7F:00
+900E	straight	clear 0 2	-	900E:7F:00
+900F	straight	clear 0 3	-	900F:7F:00
+9010	straight	turn 0 2	-	-
+9011	straight	turn 0 3	-	-
+9012	straight	turn 0 4	-	-
+9013	straight	turn 0 5	-	-
+901C	straight	shift 0	-	-
+901E	straight	lock 0	-	901E:7F:00
+9044	straight	loop 0	-	9044:7F:00
+9048	straight	page 0 0	-	-
+9049	straight	page 0 1	-	-
+904C	straight	mark 0 0	-	904C:7F:00
+904D	straight	mark 0 1	-	904D:7F:00
+904E	straight	mark 0 2	-	904E:7F:00
+904F	straight	mark 0 3	-	904F:7F:00
+9052	straight	turn 0 0	-	-
+9053	straight	turn 0 1	-	-
+905D	straight	sync 0	-	905D:7F:00
+905E	straight	cue 0	-	905E:7F:00
+9060	straight	play 0	-	9060:7F:00
+9061	straight	ear 0	-	9061:7F:00
+9062	straight	load 0	-	9062:7F:00
+9063	straight	touch 0	-	-
+9064	straight	touch 0	-	-
+9065	straight	touch 0	-	-
+910C	straight	clear 1 0	-	910C:7F:00
+910D	straight	clear 1 1	-	910D:7F:00
+910E	straight	clear 1 2	-	910E:7F:00
+910F	straight	clear 1 3	-	910F:7F:00
+9110	straight	turn 1 2	-	-
+9111	straight	turn 1 3	-	-
+9112	straight	turn 1 4	-	-
+9113	straight	turn 1 5	-	-
+911C	straight	shift 1	-	-
+911E	straight	lock 1	-	911E:7F:00
+9144	straight	loop 1	-	9144:7F:00
+9148	straight	page 1 0	-	-
+9149	straight	page 1 1	-	-
+914C	straight	mark 1 0	-	914C:7F:00
+914D	straight	mark 1 1	-	914D:7F:00
+914E	straight	mark 1 2	-	914E:7F:00
+914F	straight	mark 1 3	-	914F:7F:00
+9152	straight	turn 1 0	-	-
+9153	straight	turn 1 1	-	-
+915D	straight	sync 1	-	915D:7F:00
+915E	straight	cue 1	-	915E:7F:00
+9160	straight	play 1	-	9160:7F:00
+9161	straight	ear 1	-	9161:7F:00
+9162	straight	load 1	-	9162:7F:00
+9163	straight	touch 1	-	-
+9164	straight	touch 1	-	-
+9165	straight	touch 1	-	-
+9446	straight	browsein	-	-
+B049	straight	filter 0	-	-
+B04C	straight	band 0 2	-	-
+B04D	straight	band 0 1	-	-
+B04E	straight	band 0 0	-	-
+B04F	straight	volume 0	-	-
+B063	steps	wheel 0	-	-
+B064	steps	wheel 0	-	-
+B065	steps	wheel 0	-	-
+B149	straight	filter 1	-	-
+B14C	straight	band 1 2	-	-
+B14D	straight	band 1 1	-	-
+B14E	straight	band 1 0	-	-
+B14F	straight	volume 1	-	-
+B163	steps	wheel 1	-	-
+B164	steps	wheel 1	-	-
+B165	steps	wheel 1	-	-
+B442	steps	browse	-	-
+B445	straight	cross	-	-
+E000	turned	pitch 0	-	-
+E100	turned	pitch 1	-	-
+@	cmdstudio4a	Behringer CMD Studio 4a	600	-	Behringer CMDStudio4a
+B001	steps	browse	-	-
+9001	straight	browsein	-	-
+B072	straight	cross	-	-
+9016	straight	vinyl 0	-	9016:01:00
+9017	straight	loopin 0	-	9017:02:01
+9018	straight	loopout 0	-	9018:02:01
+9019	straight	loop 0	-	9019:01:00
+901A	straight	touch 0	-	-
+901B	straight	lock 0	-	901B:01:00
+9022	straight	pad 0 0	-	9022:01:00
+9023	straight	pad 0 1	-	9023:01:00
+9024	straight	pad 0 2	-	9024:01:00
+9025	straight	pad 0 3	-	9025:01:00
+9026	straight	pad 0 4	-	9026:01:00
+9027	straight	pad 0 5	-	9027:01:00
+9028	straight	pad 0 6	-	9028:01:00
+9029	straight	pad 0 7	-	9029:01:00
+902A	straight	page 0 1	-	902A:01:00
+902B	straight	cue 0	-	902B:01:00
+902C	straight	play 0	-	902C:01:00
+902D	straight	sync 0	-	902D:01:00
+9050	straight	load 0	-	9050:01:00
+906A	straight	ear 0	-	906A:01:00
+B013	straight	filter 0	-	-
+B01A	steps	wheel 0	-	-
+B060	straight	band 0 2	-	-
+B061	straight	band 0 1	-	-
+B062	straight	band 0 0	-	-
+B070	straight	volume 0	-	-
+E000	straight	pitch 0	-	-
+9136	straight	vinyl 1	-	9136:01:00
+9137	straight	loopout 1	-	9137:02:01
+9138	straight	loopin 1	-	9138:02:01
+9139	straight	loop 1	-	9139:01:00
+913A	straight	touch 1	-	-
+913B	straight	lock 1	-	913B:01:00
+9142	straight	pad 1 0	-	9142:01:00
+9143	straight	pad 1 1	-	9143:01:00
+9144	straight	pad 1 2	-	9144:01:00
+9145	straight	pad 1 3	-	9145:01:00
+9146	straight	pad 1 4	-	9146:01:00
+9147	straight	pad 1 5	-	9147:01:00
+9148	straight	pad 1 6	-	9148:01:00
+9149	straight	pad 1 7	-	9149:01:00
+914A	straight	page 1 1	-	914A:01:00
+914B	straight	cue 1	-	914B:01:00
+914C	straight	play 1	-	914C:01:00
+914D	straight	sync 1	-	914D:01:00
+9151	straight	load 1	-	9151:01:00
+916B	straight	ear 1	-	916B:01:00
+B133	straight	filter 1	-	-
+B13A	steps	wheel 1	-	-
+B163	straight	band 1 2	-	-
+B164	straight	band 1 1	-	-
+B165	straight	band 1 0	-	-
+B171	straight	volume 1	-	-
+E100	straight	pitch 1	-	-
+@	ddj200	Pioneer DDJ-200	128	F00040050000020A000301F7	Pioneer DDJ-200
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9036	straight	touch 0	-	-
+9054	straight	ear 0	-	9054:7F:00
+9058	straight	sync 0	-	9058:7F:00
+903F	straight	shift 0	-	-
+9068	straight	load 0	-	-
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B029	steps	wheel 0	-	-
+B00F	straight	band 0 0	-	-
+B00B	straight	band 0 1	-	-
+B007	straight	band 0 2	-	-
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9136	straight	touch 1	-	-
+9154	straight	ear 1	-	9154:7F:00
+9158	straight	sync 1	-	9158:7F:00
+913F	straight	shift 1	-	-
+9168	straight	load 1	-	-
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B129	steps	wheel 1	-	-
+B10F	straight	band 1 0	-	-
+B10B	straight	band 1 1	-	-
+B107	straight	band 1 2	-	-
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9704	straight	mark 0 4	-	9704:7F:00
+9705	straight	mark 0 5	-	9705:7F:00
+9706	straight	mark 0 6	-	9706:7F:00
+9707	straight	mark 0 7	-	9707:7F:00
+9900	straight	mark 1 0	-	9900:7F:00
+9901	straight	mark 1 1	-	9901:7F:00
+9902	straight	mark 1 2	-	9902:7F:00
+9903	straight	mark 1 3	-	9903:7F:00
+9904	straight	mark 1 4	-	9904:7F:00
+9905	straight	mark 1 5	-	9905:7F:00
+9906	straight	mark 1 6	-	9906:7F:00
+9907	straight	mark 1 7	-	9907:7F:00
+9800	straight	clear 0 0	-	-
+9801	straight	clear 0 1	-	-
+9802	straight	clear 0 2	-	-
+9803	straight	clear 0 3	-	-
+9804	straight	clear 0 4	-	-
+9805	straight	clear 0 5	-	-
+9806	straight	clear 0 6	-	-
+9807	straight	clear 0 7	-	-
+9A00	straight	clear 1 0	-	-
+9A01	straight	clear 1 1	-	-
+9A02	straight	clear 1 2	-	-
+9A03	straight	clear 1 3	-	-
+9A04	straight	clear 1 4	-	-
+9A05	straight	clear 1 5	-	-
+9A06	straight	clear 1 6	-	-
+9A07	straight	clear 1 7	-	-
+B617	straight	filter 0	-	-
+B618	straight	filter 1	-	-
+B61F	straight	cross	3F	-
+9659	straight	auto	-	-
+@	ddj400	Pioneer DDJ-400	720	F000400500000206000301F7	Pioneer-DDJ-400
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9058	straight	sync 0	-	9058:7F:00
+9054	straight	ear 0	-	9054:7F:00
+903F	straight	shift 0	-	-
+9010	straight	loopin 0	-	9010:7F:00
+9011	straight	loopout 0	-	9011:7F:00
+904D	straight	loop 0	-	904D:7F:00
+9051	straight	half 0	-	-
+9053	straight	double 0	-	-
+9036	straight	touch 0	-	-
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B00F	straight	band 0 0	2F	-
+B00B	straight	band 0 1	2B	-
+B007	straight	band 0 2	27	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B023	steps	wheel 0	-	-
+B029	steps	wheel 0	-	-
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9158	straight	sync 1	-	9158:7F:00
+9154	straight	ear 1	-	9154:7F:00
+913F	straight	shift 1	-	-
+9110	straight	loopin 1	-	9110:7F:00
+9111	straight	loopout 1	-	9111:7F:00
+914D	straight	loop 1	-	914D:7F:00
+9151	straight	half 1	-	-
+9153	straight	double 1	-	-
+9136	straight	touch 1	-	-
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B10F	straight	band 1 0	2F	-
+B10B	straight	band 1 1	2B	-
+B107	straight	band 1 2	27	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B123	steps	wheel 1	-	-
+B129	steps	wheel 1	-	-
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9704	straight	mark 0 4	-	9704:7F:00
+9705	straight	mark 0 5	-	9705:7F:00
+9706	straight	mark 0 6	-	9706:7F:00
+9707	straight	mark 0 7	-	9707:7F:00
+9900	straight	mark 1 0	-	9900:7F:00
+9901	straight	mark 1 1	-	9901:7F:00
+9902	straight	mark 1 2	-	9902:7F:00
+9903	straight	mark 1 3	-	9903:7F:00
+9904	straight	mark 1 4	-	9904:7F:00
+9905	straight	mark 1 5	-	9905:7F:00
+9906	straight	mark 1 6	-	9906:7F:00
+9907	straight	mark 1 7	-	9907:7F:00
+9800	straight	clear 0 0	-	9800:7F:00
+9801	straight	clear 0 1	-	9801:7F:00
+9802	straight	clear 0 2	-	9802:7F:00
+9803	straight	clear 0 3	-	9803:7F:00
+9804	straight	clear 0 4	-	9804:7F:00
+9805	straight	clear 0 5	-	9805:7F:00
+9806	straight	clear 0 6	-	9806:7F:00
+9807	straight	clear 0 7	-	9807:7F:00
+9A00	straight	clear 1 0	-	9A00:7F:00
+9A01	straight	clear 1 1	-	9A01:7F:00
+9A02	straight	clear 1 2	-	9A02:7F:00
+9A03	straight	clear 1 3	-	9A03:7F:00
+9A04	straight	clear 1 4	-	9A04:7F:00
+9A05	straight	clear 1 5	-	9A05:7F:00
+9A06	straight	clear 1 6	-	9A06:7F:00
+9A07	straight	clear 1 7	-	9A07:7F:00
+9761	straight	turn 0 0	-	9761:7F:00
+9762	straight	turn 0 1	-	9762:7F:00
+9763	straight	turn 0 2	-	9763:7F:00
+9764	straight	turn 0 3	-	9764:7F:00
+9765	straight	turn 0 4	-	9765:7F:00
+9766	straight	turn 0 5	-	9766:7F:00
+9961	straight	turn 1 0	-	9961:7F:00
+9962	straight	turn 1 1	-	9962:7F:00
+9963	straight	turn 1 2	-	9963:7F:00
+9964	straight	turn 1 3	-	9964:7F:00
+9965	straight	turn 1 4	-	9965:7F:00
+9966	straight	turn 1 5	-	9966:7F:00
+9724	straight	turn 0 6	-	-
+9725	straight	turn 0 7	-	-
+9924	straight	turn 1 6	-	-
+9925	straight	turn 1 7	-	-
+9646	straight	load 0	-	-
+9647	straight	load 1	-	-
+9641	straight	browsein	-	-
+B640	steps	browse	-	-
+B617	straight	filter 0	37	-
+B618	straight	filter 1	38	-
+B61F	straight	cross	3F	-
+@	ddjflx4	Pioneer DDJ-FLX4	720	F000400500000405005002F7	Pioneer-DDJ-FLX4
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9058	straight	sync 0	-	9058:7F:00
+9054	straight	ear 0	-	9054:7F:00
+903F	straight	shift 0	-	-
+9010	straight	loopin 0	-	9010:7F:00
+9011	straight	loopout 0	-	9011:7F:00
+904D	straight	loop 0	-	904D:7F:00
+9051	straight	half 0	-	-
+9053	straight	double 0	-	-
+9036	straight	touch 0	-	-
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B00F	straight	band 0 0	2F	-
+B00B	straight	band 0 1	2B	-
+B007	straight	band 0 2	27	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B023	steps	wheel 0	-	-
+B029	steps	wheel 0	-	-
+901B	straight	page 0 0	-	901B:7F:00
+906D	straight	page 0 1	-	906D:7F:00
+9069	straight	page 0 2	-	9069:7F:00
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9158	straight	sync 1	-	9158:7F:00
+9154	straight	ear 1	-	9154:7F:00
+913F	straight	shift 1	-	-
+9110	straight	loopin 1	-	9110:7F:00
+9111	straight	loopout 1	-	9111:7F:00
+914D	straight	loop 1	-	914D:7F:00
+9151	straight	half 1	-	-
+9153	straight	double 1	-	-
+9136	straight	touch 1	-	-
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B10F	straight	band 1 0	2F	-
+B10B	straight	band 1 1	2B	-
+B107	straight	band 1 2	27	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B123	steps	wheel 1	-	-
+B129	steps	wheel 1	-	-
+911B	straight	page 1 0	-	911B:7F:00
+916D	straight	page 1 1	-	916D:7F:00
+9169	straight	page 1 2	-	9169:7F:00
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9704	straight	mark 0 4	-	9704:7F:00
+9705	straight	mark 0 5	-	9705:7F:00
+9706	straight	mark 0 6	-	9706:7F:00
+9707	straight	mark 0 7	-	9707:7F:00
+9900	straight	mark 1 0	-	9900:7F:00
+9901	straight	mark 1 1	-	9901:7F:00
+9902	straight	mark 1 2	-	9902:7F:00
+9903	straight	mark 1 3	-	9903:7F:00
+9904	straight	mark 1 4	-	9904:7F:00
+9905	straight	mark 1 5	-	9905:7F:00
+9906	straight	mark 1 6	-	9906:7F:00
+9907	straight	mark 1 7	-	9907:7F:00
+9800	straight	clear 0 0	-	9800:7F:00
+9801	straight	clear 0 1	-	9801:7F:00
+9802	straight	clear 0 2	-	9802:7F:00
+9803	straight	clear 0 3	-	9803:7F:00
+9804	straight	clear 0 4	-	9804:7F:00
+9805	straight	clear 0 5	-	9805:7F:00
+9806	straight	clear 0 6	-	9806:7F:00
+9807	straight	clear 0 7	-	9807:7F:00
+9A00	straight	clear 1 0	-	9A00:7F:00
+9A01	straight	clear 1 1	-	9A01:7F:00
+9A02	straight	clear 1 2	-	9A02:7F:00
+9A03	straight	clear 1 3	-	9A03:7F:00
+9A04	straight	clear 1 4	-	9A04:7F:00
+9A05	straight	clear 1 5	-	9A05:7F:00
+9A06	straight	clear 1 6	-	9A06:7F:00
+9A07	straight	clear 1 7	-	9A07:7F:00
+9740	straight	part 0 0	-	9740:7F:00
+9741	straight	part 0 1	-	9741:7F:00
+9742	straight	part 0 2	-	9742:7F:00
+9743	straight	part 0 3	-	9743:7F:00
+9940	straight	part 1 0	-	9940:7F:00
+9941	straight	part 1 1	-	9941:7F:00
+9942	straight	part 1 2	-	9942:7F:00
+9943	straight	part 1 3	-	9943:7F:00
+9761	straight	turn 0 0	-	9761:7F:00
+9762	straight	turn 0 1	-	9762:7F:00
+9763	straight	turn 0 2	-	9763:7F:00
+9764	straight	turn 0 3	-	9764:7F:00
+9765	straight	turn 0 4	-	9765:7F:00
+9766	straight	turn 0 5	-	9766:7F:00
+9961	straight	turn 1 0	-	9961:7F:00
+9962	straight	turn 1 1	-	9962:7F:00
+9963	straight	turn 1 2	-	9963:7F:00
+9964	straight	turn 1 3	-	9964:7F:00
+9965	straight	turn 1 4	-	9965:7F:00
+9966	straight	turn 1 5	-	9966:7F:00
+9724	straight	turn 0 6	-	-
+9725	straight	turn 0 7	-	-
+9924	straight	turn 1 6	-	-
+9925	straight	turn 1 7	-	-
+9646	straight	load 0	-	-
+9647	straight	load 1	-	-
+9641	straight	browsein	-	-
+B640	steps	browse	-	-
+B617	straight	filter 0	37	-
+B618	straight	filter 1	38	-
+B61F	straight	cross	3F	-
+@	ddjsb	Pioneer DDJ-SB	720	-	Pioneer-DDJ-SB
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9058	straight	sync 0	-	9058:7F:00
+9054	straight	ear 0	-	9054:7F:00
+9035	straight	touch 0	-	-
+9036	straight	touch 0	-	-
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9158	straight	sync 1	-	9158:7F:00
+9154	straight	ear 1	-	9154:7F:00
+9135	straight	touch 1	-	-
+9136	straight	touch 1	-	-
+9646	straight	load 0	-	-
+9647	straight	load 1	-	-
+B640	steps	browse	-	-
+9641	straight	browsein	-	-
+B61F	straight	cross	3F	-
+9017	straight	vinyl 0	-	9017:7F:00
+901A	straight	lock 0	-	901A:7F:00
+9720	straight	loopin 0	-	9720:7F:00
+9721	straight	loopout 0	-	9721:7F:00
+9722	straight	loop 0	-	9722:7F:00
+9723	straight	half 0	-	9723:7F:00
+972B	straight	double 0	-	972B:7F:00
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B00F	straight	band 0 0	2F	-
+B00B	straight	band 0 1	2B	-
+B007	straight	band 0 2	27	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B023	steps	wheel 0	-	-
+B026	steps	wheel 0	-	-
+B01F	steps	wheel 0	-	-
+9117	straight	vinyl 1	-	9117:7F:00
+911A	straight	lock 1	-	911A:7F:00
+9820	straight	loopin 1	-	9820:7F:00
+9821	straight	loopout 1	-	9821:7F:00
+9822	straight	loop 1	-	9822:7F:00
+9823	straight	half 1	-	9823:7F:00
+982B	straight	double 1	-	982B:7F:00
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B10F	straight	band 1 0	2F	-
+B10B	straight	band 1 1	2B	-
+B107	straight	band 1 2	27	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B123	steps	wheel 1	-	-
+B126	steps	wheel 1	-	-
+B11F	steps	wheel 1	-	-
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9740	straight	mark 0 4	-	9740:7F:00
+9741	straight	mark 0 5	-	9741:7F:00
+9742	straight	mark 0 6	-	9742:7F:00
+9743	straight	mark 0 7	-	9743:7F:00
+9800	straight	mark 1 0	-	9800:7F:00
+9801	straight	mark 1 1	-	9801:7F:00
+9802	straight	mark 1 2	-	9802:7F:00
+9803	straight	mark 1 3	-	9803:7F:00
+9840	straight	mark 1 4	-	9840:7F:00
+9841	straight	mark 1 5	-	9841:7F:00
+9842	straight	mark 1 6	-	9842:7F:00
+9843	straight	mark 1 7	-	9843:7F:00
+9708	straight	clear 0 0	-	9708:7F:00
+9709	straight	clear 0 1	-	9709:7F:00
+970A	straight	clear 0 2	-	970A:7F:00
+970B	straight	clear 0 3	-	970B:7F:00
+9748	straight	clear 0 4	-	9748:7F:00
+9749	straight	clear 0 5	-	9749:7F:00
+974A	straight	clear 0 6	-	974A:7F:00
+974B	straight	clear 0 7	-	974B:7F:00
+9808	straight	clear 1 0	-	9808:7F:00
+9809	straight	clear 1 1	-	9809:7F:00
+980A	straight	clear 1 2	-	980A:7F:00
+980B	straight	clear 1 3	-	980B:7F:00
+9848	straight	clear 1 4	-	9848:7F:00
+9849	straight	clear 1 5	-	9849:7F:00
+984A	straight	clear 1 6	-	984A:7F:00
+984B	straight	clear 1 7	-	984B:7F:00
+9710	straight	turn 0 1	-	9710:7F:00
+9711	straight	turn 0 2	-	9711:7F:00
+9712	straight	turn 0 3	-	9712:7F:00
+9713	straight	turn 0 4	-	9713:7F:00
+9718	straight	turn 0 5	-	9718:7F:00
+9810	straight	turn 1 1	-	9810:7F:00
+9811	straight	turn 1 2	-	9811:7F:00
+9812	straight	turn 1 3	-	9812:7F:00
+9813	straight	turn 1 4	-	9813:7F:00
+9818	straight	turn 1 5	-	9818:7F:00
+B617	straight	filter 0	37	-
+B618	straight	filter 1	38	-
+@	ddjsb2	Pioneer DDJ-SB2	720	9B097F	Pioneer-DDJ-SB2
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9058	straight	sync 0	-	9058:7F:00
+9054	straight	ear 0	-	9054:7F:00
+903F	straight	shift 0	-	-
+9035	straight	touch 0	-	-
+9036	straight	touch 0	-	-
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9158	straight	sync 1	-	9158:7F:00
+9154	straight	ear 1	-	9154:7F:00
+913F	straight	shift 1	-	-
+9135	straight	touch 1	-	-
+9136	straight	touch 1	-	-
+9646	straight	load 0	-	-
+9647	straight	load 1	-	-
+B640	steps	browse	-	-
+9641	straight	browsein	-	-
+B61F	straight	cross	3F	-
+9017	straight	vinyl 0	-	9017:7F:00
+901A	straight	lock 0	-	901A:7F:00
+9720	straight	loopin 0	-	9720:7F:00
+9721	straight	loopout 0	-	9721:7F:00
+9722	straight	loop 0	-	9722:7F:00
+9723	straight	half 0	-	9723:7F:00
+972B	straight	double 0	-	972B:7F:00
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B00F	straight	band 0 0	2F	-
+B00B	straight	band 0 1	2B	-
+B007	straight	band 0 2	27	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B023	steps	wheel 0	-	-
+B026	steps	wheel 0	-	-
+B01F	steps	wheel 0	-	-
+9117	straight	vinyl 1	-	9117:7F:00
+911A	straight	lock 1	-	911A:7F:00
+9820	straight	loopin 1	-	9820:7F:00
+9821	straight	loopout 1	-	9821:7F:00
+9822	straight	loop 1	-	9822:7F:00
+9823	straight	half 1	-	9823:7F:00
+982B	straight	double 1	-	982B:7F:00
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B10F	straight	band 1 0	2F	-
+B10B	straight	band 1 1	2B	-
+B107	straight	band 1 2	27	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B123	steps	wheel 1	-	-
+B126	steps	wheel 1	-	-
+B11F	steps	wheel 1	-	-
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9740	straight	mark 0 4	-	9740:7F:00
+9741	straight	mark 0 5	-	9741:7F:00
+9742	straight	mark 0 6	-	9742:7F:00
+9743	straight	mark 0 7	-	9743:7F:00
+9800	straight	mark 1 0	-	9800:7F:00
+9801	straight	mark 1 1	-	9801:7F:00
+9802	straight	mark 1 2	-	9802:7F:00
+9803	straight	mark 1 3	-	9803:7F:00
+9840	straight	mark 1 4	-	9840:7F:00
+9841	straight	mark 1 5	-	9841:7F:00
+9842	straight	mark 1 6	-	9842:7F:00
+9843	straight	mark 1 7	-	9843:7F:00
+9708	straight	clear 0 0	-	9708:7F:00
+9709	straight	clear 0 1	-	9709:7F:00
+970A	straight	clear 0 2	-	970A:7F:00
+970B	straight	clear 0 3	-	970B:7F:00
+9748	straight	clear 0 4	-	9748:7F:00
+9749	straight	clear 0 5	-	9749:7F:00
+974A	straight	clear 0 6	-	974A:7F:00
+974B	straight	clear 0 7	-	974B:7F:00
+9808	straight	clear 1 0	-	9808:7F:00
+9809	straight	clear 1 1	-	9809:7F:00
+980A	straight	clear 1 2	-	980A:7F:00
+980B	straight	clear 1 3	-	980B:7F:00
+9848	straight	clear 1 4	-	9848:7F:00
+9849	straight	clear 1 5	-	9849:7F:00
+984A	straight	clear 1 6	-	984A:7F:00
+984B	straight	clear 1 7	-	984B:7F:00
+B617	straight	filter 0	37	-
+B618	straight	filter 1	38	-
+@	ddjsb3	Pioneer DDJ-SB3	720	F000207F0301F7 9B097F	Pioneer-DDJ-SB3
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9058	straight	sync 0	-	9058:7F:00
+9054	straight	ear 0	-	9054:7F:00
+903F	straight	shift 0	-	-
+9035	straight	touch 0	-	-
+9036	straight	touch 0	-	-
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9158	straight	sync 1	-	9158:7F:00
+9154	straight	ear 1	-	9154:7F:00
+913F	straight	shift 1	-	-
+9135	straight	touch 1	-	-
+9136	straight	touch 1	-	-
+9646	straight	load 0	-	9646:7F:00
+9647	straight	load 1	-	9647:7F:00
+B640	steps	browse	-	-
+9641	straight	browsein	-	-
+B61F	straight	cross	3F	-
+9017	straight	vinyl 0	-	9017:7F:00
+901A	straight	lock 0	-	901A:7F:00
+9061	straight	loopin 0	-	-
+9062	straight	loopout 0	-	-
+9014	straight	loop 0	-	9014:7F:00
+9012	straight	half 0	-	-
+9013	straight	double 0	-	-
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B00F	straight	band 0 0	2F	-
+B00B	straight	band 0 1	2B	-
+B007	straight	band 0 2	27	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B023	steps	wheel 0	-	-
+B026	steps	wheel 0	-	-
+B01F	steps	wheel 0	-	-
+901B	straight	page 0 0	-	901B:7F:00
+906B	straight	page 0 1	-	906B:7F:00
+9117	straight	vinyl 1	-	9117:7F:00
+911A	straight	lock 1	-	911A:7F:00
+9161	straight	loopin 1	-	-
+9162	straight	loopout 1	-	-
+9114	straight	loop 1	-	9114:7F:00
+9112	straight	half 1	-	-
+9113	straight	double 1	-	-
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B10F	straight	band 1 0	2F	-
+B10B	straight	band 1 1	2B	-
+B107	straight	band 1 2	27	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B123	steps	wheel 1	-	-
+B126	steps	wheel 1	-	-
+B11F	steps	wheel 1	-	-
+911B	straight	page 1 0	-	911B:7F:00
+916B	straight	page 1 1	-	916B:7F:00
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9704	straight	mark 0 4	-	9704:7F:00
+9705	straight	mark 0 5	-	9705:7F:00
+9706	straight	mark 0 6	-	9706:7F:00
+9707	straight	mark 0 7	-	9707:7F:00
+9800	straight	mark 1 0	-	9800:7F:00
+9801	straight	mark 1 1	-	9801:7F:00
+9802	straight	mark 1 2	-	9802:7F:00
+9803	straight	mark 1 3	-	9803:7F:00
+9804	straight	mark 1 4	-	9804:7F:00
+9805	straight	mark 1 5	-	9805:7F:00
+9806	straight	mark 1 6	-	9806:7F:00
+9807	straight	mark 1 7	-	9807:7F:00
+9708	straight	clear 0 0	-	-
+9709	straight	clear 0 1	-	-
+970A	straight	clear 0 2	-	-
+970B	straight	clear 0 3	-	-
+970C	straight	clear 0 4	-	-
+970D	straight	clear 0 5	-	-
+970E	straight	clear 0 6	-	-
+970F	straight	clear 0 7	-	-
+9808	straight	clear 1 0	-	-
+9809	straight	clear 1 1	-	-
+980A	straight	clear 1 2	-	-
+980B	straight	clear 1 3	-	-
+980C	straight	clear 1 4	-	-
+980D	straight	clear 1 5	-	-
+980E	straight	clear 1 6	-	-
+980F	straight	clear 1 7	-	-
+9748	straight	turn 0 6	-	-
+974C	straight	turn 0 7	-	-
+9848	straight	turn 1 6	-	-
+984C	straight	turn 1 7	-	-
+B617	straight	filter 0	37	-
+B618	straight	filter 1	38	-
+@	ddjsx	Pioneer DDJ-SX	2048	9B087F	Pioneer DDJ-SX
+900B	straight	play 0	-	900B:7F:00
+900C	straight	cue 0	-	900C:7F:00
+9058	straight	sync 0	-	9058:7F:00
+9054	straight	ear 0	-	9054:7F:00
+903F	straight	shift 0	-	-
+9035	straight	touch 0	-	-
+9036	straight	touch 0	-	-
+910B	straight	play 1	-	910B:7F:00
+910C	straight	cue 1	-	910C:7F:00
+9158	straight	sync 1	-	9158:7F:00
+9154	straight	ear 1	-	9154:7F:00
+913F	straight	shift 1	-	-
+9135	straight	touch 1	-	-
+9136	straight	touch 1	-	-
+9646	straight	load 0	-	9646:7F:00
+9647	straight	load 1	-	9647:7F:00
+B640	steps	browse	-	-
+9641	straight	browsein	-	-
+B61F	straight	cross	3F	-
+9017	straight	vinyl 0	-	-
+901A	straight	lock 0	-	901A:7F:00
+9010	straight	loopin 0	-	9010:7F:00
+9011	straight	loopout 0	-	9011:7F:00
+9014	straight	loop 0	-	9014:7F:00
+9012	straight	half 0	-	9012:7F:00
+9013	straight	double 0	-	9013:7F:00
+B000	turned	pitch 0	20	-
+B013	straight	volume 0	33	-
+B00F	straight	band 0 0	2F	-
+B00B	straight	band 0 1	2B	-
+B007	straight	band 0 2	27	-
+B021	steps	wheel 0	-	-
+B022	steps	wheel 0	-	-
+B023	steps	wheel 0	-	-
+B026	steps	wheel 0	-	-
+B01F	steps	wheel 0	-	-
+901B	straight	page 0 0	-	901B:7F:00
+906B	straight	page 0 1	-	906B:7F:00
+9117	straight	vinyl 1	-	-
+911A	straight	lock 1	-	911A:7F:00
+9110	straight	loopin 1	-	9110:7F:00
+9111	straight	loopout 1	-	9111:7F:00
+9114	straight	loop 1	-	9114:7F:00
+9112	straight	half 1	-	9112:7F:00
+9113	straight	double 1	-	9113:7F:00
+B100	turned	pitch 1	20	-
+B113	straight	volume 1	33	-
+B10F	straight	band 1 0	2F	-
+B10B	straight	band 1 1	2B	-
+B107	straight	band 1 2	27	-
+B121	steps	wheel 1	-	-
+B122	steps	wheel 1	-	-
+B123	steps	wheel 1	-	-
+B126	steps	wheel 1	-	-
+B11F	steps	wheel 1	-	-
+911B	straight	page 1 0	-	911B:7F:00
+916B	straight	page 1 1	-	916B:7F:00
+9700	straight	mark 0 0	-	9700:7F:00
+9701	straight	mark 0 1	-	9701:7F:00
+9702	straight	mark 0 2	-	9702:7F:00
+9703	straight	mark 0 3	-	9703:7F:00
+9704	straight	mark 0 4	-	9704:7F:00
+9705	straight	mark 0 5	-	9705:7F:00
+9706	straight	mark 0 6	-	9706:7F:00
+9707	straight	mark 0 7	-	9707:7F:00
+9800	straight	mark 1 0	-	9800:7F:00
+9801	straight	mark 1 1	-	9801:7F:00
+9802	straight	mark 1 2	-	9802:7F:00
+9803	straight	mark 1 3	-	9803:7F:00
+9804	straight	mark 1 4	-	9804:7F:00
+9805	straight	mark 1 5	-	9805:7F:00
+9806	straight	mark 1 6	-	9806:7F:00
+9807	straight	mark 1 7	-	9807:7F:00
+9708	straight	clear 0 0	-	9708:7F:00
+9709	straight	clear 0 1	-	9709:7F:00
+970A	straight	clear 0 2	-	970A:7F:00
+970B	straight	clear 0 3	-	970B:7F:00
+970C	straight	clear 0 4	-	970C:7F:00
+970D	straight	clear 0 5	-	970D:7F:00
+970E	straight	clear 0 6	-	970E:7F:00
+970F	straight	clear 0 7	-	970F:7F:00
+9808	straight	clear 1 0	-	9808:7F:00
+9809	straight	clear 1 1	-	9809:7F:00
+980A	straight	clear 1 2	-	980A:7F:00
+980B	straight	clear 1 3	-	980B:7F:00
+980C	straight	clear 1 4	-	980C:7F:00
+980D	straight	clear 1 5	-	980D:7F:00
+980E	straight	clear 1 6	-	980E:7F:00
+980F	straight	clear 1 7	-	980F:7F:00
+9751	straight	turn 0 0	-	9751:7F:00
+9752	straight	turn 0 1	-	9752:7F:00
+9753	straight	turn 0 2	-	9753:7F:00
+9754	straight	turn 0 3	-	9754:7F:00
+9755	straight	turn 0 4	-	9755:7F:00
+9756	straight	turn 0 5	-	9756:7F:00
+9851	straight	turn 1 0	-	9851:7F:00
+9852	straight	turn 1 1	-	9852:7F:00
+9853	straight	turn 1 2	-	9853:7F:00
+9854	straight	turn 1 3	-	9854:7F:00
+9855	straight	turn 1 4	-	9855:7F:00
+9856	straight	turn 1 5	-	9856:7F:00
+B617	straight	filter 0	37	-
+B618	straight	filter 1	38	-
+@	digitaljockey2ie	Reloop Digital Jockey 2 IE	148	-	Reloop-Digital-Jockey-2-IE
+9001	straight	sync 0	-	9001:7F:00
+9002	straight	lock 0	-	9002:7F:00
+9005	straight	ear 0	-	9005:7F:00
+900A	straight	shift 0	-	900A:7F:00
+900F	straight	loopin 0	-	900F:7F:00
+9010	straight	loopout 0	-	9010:7F:00
+9012	straight	loop 0	-	9012:7F:00
+9013	straight	load 0	-	9013:7F:00
+9018	straight	cue 0	-	9018:7F:00
+9019	straight	play 0	-	9019:7F:00
+901B	straight	vinyl 0	-	901B:7F:00
+901D	straight	touch 0	-	-
+901E	straight	browsein	-	-
+903D	straight	sync 1	-	903D:7F:00
+903E	straight	lock 1	-	903E:7F:00
+9041	straight	ear 1	-	9041:7F:00
+9046	straight	shift 1	-	9046:7F:00
+904B	straight	loopin 1	-	904B:7F:00
+904C	straight	loopout 1	-	904C:7F:00
+904E	straight	loop 1	-	904E:7F:00
+904F	straight	load 1	-	904F:7F:00
+9054	straight	cue 1	-	9054:7F:00
+9055	straight	play 1	-	9055:7F:00
+9057	straight	vinyl 1	-	9057:7F:00
+9059	straight	touch 1	-	-
+B003	straight	band 0 2	-	-
+B004	straight	band 0 1	-	-
+B005	straight	band 0 0	-	-
+B006	straight	volume 0	-	-
+B00B	steps	wheel 0	-	-
+B012	straight	cross	-	-
+B013	steps	browse	-	-
+B021	straight	filter 0	-	-
+B03F	straight	band 1 2	-	-
+B040	straight	band 1 1	-	-
+B041	straight	band 1 0	-	-
+B042	straight	volume 1	-	-
+B047	steps	wheel 1	-	-
+B05D	straight	filter 1	-	-
+E000	turned	pitch 0	-	-
+E100	turned	pitch 1	-	-
+@	discoverdj	Ion Discover DJ	128	-	Ion Discover DJ
+903B	straight	cue 0	-	903B:7F:00
+9040	straight	sync 0	-	9040:7F:00
+904A	straight	play 0	-	904A:7F:00
+904B	straight	load 0	-	-
+904D	straight	touch 0	-	-
+B008	straight	band 0 0	-	-
+B010	straight	band 0 2	-	-
+B014	straight	band 0 1	-	-
+B019	steps	wheel 0	-	-
+9042	straight	cue 1	-	9042:7F:00
+9047	straight	sync 1	-	9047:7F:00
+904C	straight	play 1	-	904C:7F:00
+9034	straight	load 1	-	-
+904E	straight	touch 1	-	-
+B009	straight	band 1 0	-	-
+B011	straight	band 1 2	-	-
+B015	straight	band 1 1	-	-
+B018	steps	wheel 1	-	-
+B00A	turned	cross	-	-
+B01A	steps	browse	-	-
+@	discoverdjpro	Ion Discover DJ Pro	128	-	Ion-Discover-DJ-Pro
+903B	straight	play 0	-	903B:64:00
+9033	straight	cue 0	-	9033:64:00
+9040	straight	sync 0	-	9040:64:00
+9065	straight	ear 0	-	9065:64:00
+904B	straight	load 0	-	-
+9051	straight	lock 0	-	9051:64:00
+9048	straight	vinyl 0	-	9048:64:00
+B00D	straight	pitch 0	-	9070:64:00
+B008	straight	volume 0	-	-
+B014	straight	band 0 0	-	-
+B012	straight	band 0 1	-	-
+B010	straight	band 0 2	-	-
+B019	steps	wheel 0	-	-
+B04E	straight	touch 0	-	-
+9053	straight	loopin 0	-	9053:64:00
+9054	straight	loopout 0	-	9054:64:00
+9055	straight	loop 0	-	9055:64:00
+9042	straight	play 1	-	9042:64:00
+903C	straight	cue 1	-	903C:64:00
+9047	straight	sync 1	-	9047:64:00
+9066	straight	ear 1	-	9066:64:00
+9034	straight	load 1	-	-
+9052	straight	lock 1	-	9052:64:00
+9050	straight	vinyl 1	-	9050:64:00
+B00E	straight	pitch 1	-	9071:64:00
+B009	straight	volume 1	-	-
+B015	straight	band 1 0	-	-
+B013	straight	band 1 1	-	-
+B011	straight	band 1 2	-	-
+B018	steps	wheel 1	-	-
+B04D	straight	touch 1	-	-
+9056	straight	loopin 1	-	9056:64:00
+9057	straight	loopout 1	-	9057:64:00
+9058	straight	loop 1	-	9058:64:00
+B00A	straight	cross	-	-
+B01A	steps	browse	-	-
+9069	straight	browsein	-	-
+904F	straight	browsein	-	-
+@	dj2go	Numark DJ2Go	60	-	Numark DJ2Go
+903B	straight	play 0	-	903B:01:00
+9033	straight	cue 0	-	9033:01:00
+9040	straight	sync 0	-	9040:01:00
+9065	straight	ear 0	-	9065:01:00
+904B	straight	load 0	-	-
+9044	straight	loopin 0	-	-
+9043	straight	loopout 0	-	-
+9042	straight	play 1	-	9042:01:00
+903C	straight	cue 1	-	903C:01:00
+9047	straight	sync 1	-	9047:01:00
+9066	straight	ear 1	-	9066:01:00
+9034	straight	load 1	-	-
+9046	straight	loopin 1	-	-
+9045	straight	loopout 1	-	-
+B008	straight	volume 0	-	-
+B009	straight	volume 1	-	-
+B00D	straight	pitch 0	-	-
+B00E	straight	pitch 1	-	-
+B019	steps	wheel 0	-	-
+B018	steps	wheel 1	-	-
+B01A	steps	browse	-	-
+B00A	straight	cross	-	-
+@	dj2go2touch	Numark DJ2GO2 Touch	236	F000013F3C48F7	Numark_DJ2GO2_Touch
+9000	straight	play 0	-	9000:7F:00
+9001	straight	cue 0	-	9001:7F:00
+9002	straight	sync 0	-	9002:7F:00
+901B	straight	ear 0	-	901B:7F:00
+9006	straight	touch 0	-	-
+9100	straight	play 1	-	9100:7F:00
+9101	straight	cue 1	-	9101:7F:00
+9102	straight	sync 1	-	9102:7F:00
+911B	straight	ear 1	-	911B:7F:00
+9106	straight	touch 1	-	-
+9401	straight	mark 0 0	-	9401:7F:00
+9501	straight	mark 1 0	-	9501:7F:00
+9402	straight	mark 0 1	-	9402:7F:00
+9502	straight	mark 1 1	-	9502:7F:00
+9403	straight	mark 0 2	-	9403:7F:00
+9503	straight	mark 1 2	-	9503:7F:00
+9404	straight	mark 0 3	-	9404:7F:00
+9504	straight	mark 1 3	-	9504:7F:00
+9411	straight	turn 0 1	-	9411:7F:00
+9511	straight	turn 1 1	-	9511:7F:00
+9412	straight	turn 0 2	-	9412:7F:00
+9512	straight	turn 1 2	-	9512:7F:00
+9413	straight	turn 0 3	-	9413:7F:00
+9513	straight	turn 1 3	-	9513:7F:00
+9414	straight	turn 0 4	-	9414:7F:00
+9514	straight	turn 1 4	-	9514:7F:00
+9421	straight	loopin 0	-	9421:7F:00
+9422	straight	loopout 0	-	9422:7F:00
+9423	straight	loop 0	-	9423:7F:00
+9521	straight	loopin 1	-	9521:7F:00
+9522	straight	loopout 1	-	9522:7F:00
+9523	straight	loop 1	-	9523:7F:00
+9F02	straight	load 0	-	9F02:7F:00
+9F03	straight	load 1	-	9F03:7F:00
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+B009	turned	pitch 0	-	-
+B109	turned	pitch 1	-	-
+B016	straight	filter 0	-	-
+B116	straight	filter 1	-	-
+BF00	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	dj505	Roland DJ-505	512	F000207F00F7 F000207F01F7	Roland_DJ-505
+9000	straight	play 0	-	9000:7F:00
+9001	straight	cue 0	-	9001:7F:00
+9002	straight	sync 0	-	9002:7F:00
+901B	straight	ear 0	-	901B:7F:00
+900D	straight	lock 0	-	900D:7F:00
+9007	straight	vinyl 0	-	9007:7F:00
+9F02	straight	load 0	-	9F02:7F:00
+9006	straight	touch 0	-	-
+9432	straight	loop 0	-	9432:7F:00
+9438	straight	loopin 0	-	-
+9439	straight	loopout 0	-	-
+9434	straight	half 0	-	-
+9435	straight	double 0	-	-
+9400	straight	page 0 0	-	9400:0F:00
+940D	straight	page 0 1	-	9408:0E:00
+9414	straight	pad 0 0	-	9414:0B:00
+9415	straight	pad 0 1	-	9415:0B:00
+9416	straight	pad 0 2	-	9416:0B:00
+9417	straight	pad 0 3	-	9417:0B:00
+9418	straight	pad 0 4	-	9418:0B:00
+9419	straight	pad 0 5	-	9419:0B:00
+941A	straight	pad 0 6	-	941A:0B:00
+941B	straight	pad 0 7	-	941B:0B:00
+941C	straight	clear 0 0	-	941C:0B:00
+941D	straight	clear 0 1	-	941D:0B:00
+941E	straight	clear 0 2	-	941E:0B:00
+941F	straight	clear 0 3	-	941F:0B:00
+9420	straight	clear 0 4	-	9420:0B:00
+9421	straight	clear 0 5	-	9421:0B:00
+9422	straight	clear 0 6	-	9422:0B:00
+9423	straight	clear 0 7	-	9423:0B:00
+B006	steps	wheel 0	-	-
+B009	turned	pitch 0	3B	-
+B019	straight	band 0 0	37	-
+B018	straight	band 0 1	36	-
+B017	straight	band 0 2	35	-
+B01A	straight	filter 0	-	-
+B01C	straight	volume 0	3A	-
+9100	straight	play 1	-	9100:7F:00
+9101	straight	cue 1	-	9101:7F:00
+9102	straight	sync 1	-	9102:7F:00
+911B	straight	ear 1	-	911B:7F:00
+910D	straight	lock 1	-	910D:7F:00
+9107	straight	vinyl 1	-	9107:7F:00
+9F03	straight	load 1	-	9F03:7F:00
+9106	straight	touch 1	-	-
+9532	straight	loop 1	-	9532:7F:00
+9538	straight	loopin 1	-	-
+9539	straight	loopout 1	-	-
+9534	straight	half 1	-	-
+9535	straight	double 1	-	-
+9500	straight	page 1 0	-	9500:0F:00
+950D	straight	page 1 1	-	9508:0E:00
+9514	straight	pad 1 0	-	9514:02:00
+9515	straight	pad 1 1	-	9515:02:00
+9516	straight	pad 1 2	-	9516:02:00
+9517	straight	pad 1 3	-	9517:02:00
+9518	straight	pad 1 4	-	9518:02:00
+9519	straight	pad 1 5	-	9519:02:00
+951A	straight	pad 1 6	-	951A:02:00
+951B	straight	pad 1 7	-	951B:02:00
+951C	straight	clear 1 0	-	951C:02:00
+951D	straight	clear 1 1	-	951D:02:00
+951E	straight	clear 1 2	-	951E:02:00
+951F	straight	clear 1 3	-	951F:02:00
+9520	straight	clear 1 4	-	9520:02:00
+9521	straight	clear 1 5	-	9521:02:00
+9522	straight	clear 1 6	-	9522:02:00
+9523	straight	clear 1 7	-	9523:02:00
+B106	steps	wheel 1	-	-
+B109	turned	pitch 1	3B	-
+B119	straight	band 1 0	37	-
+B118	straight	band 1 1	36	-
+B117	straight	band 1 2	35	-
+B11A	straight	filter 1	-	-
+B11C	straight	volume 1	3A	-
+BF00	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF08	straight	cross	58	-
+@	djc4	Stanton DJC.4	128	-	Stanton-DJC-4
+9002	straight	half 0	-	9002:7F:00
+9003	straight	double 0	-	9003:7F:00
+9004	straight	loopin 0	-	9004:7F:00
+9005	straight	loopout 0	-	9005:7F:00
+9006	straight	loop 0	-	9006:7F:00
+9008	straight	mark 0 0	-	9008:7F:00
+9009	straight	mark 0 1	-	9009:7F:00
+900A	straight	mark 0 2	-	900A:7F:00
+900B	straight	mark 0 3	-	900B:7F:00
+9010	straight	lock 0	-	9010:7F:00
+9012	straight	sync 0	-	9012:7F:00
+9015	straight	vinyl 0	-	9015:7F:00
+9017	straight	cue 0	-	9017:7F:00
+9018	straight	play 0	-	9018:7F:00
+901C	straight	ear 0	-	901C:7F:00
+9022	straight	load 0	-	9022:7F:00
+9026	straight	touch 0	-	-
+9027	straight	browsein	-	-
+903A	straight	clear 0 0	-	-
+903B	straight	clear 0 1	-	-
+903C	straight	clear 0 2	-	-
+903D	straight	clear 0 3	-	-
+9102	straight	half 1	-	9102:7F:00
+9103	straight	double 1	-	9103:7F:00
+9104	straight	loopin 1	-	9104:7F:00
+9105	straight	loopout 1	-	9105:7F:00
+9106	straight	loop 1	-	9106:7F:00
+9108	straight	mark 1 0	-	9108:7F:00
+9109	straight	mark 1 1	-	9109:7F:00
+910A	straight	mark 1 2	-	910A:7F:00
+910B	straight	mark 1 3	-	910B:7F:00
+9110	straight	lock 1	-	9110:7F:00
+9112	straight	sync 1	-	9112:7F:00
+9115	straight	vinyl 1	-	9115:7F:00
+9117	straight	cue 1	-	9117:7F:00
+9118	straight	play 1	-	9118:7F:00
+911C	straight	ear 1	-	911C:7F:00
+9123	straight	load 1	-	9123:7F:00
+9126	straight	touch 1	-	-
+913A	straight	clear 1 0	-	-
+913B	straight	clear 1 1	-	-
+913C	straight	clear 1 2	-	-
+913D	straight	clear 1 3	-	-
+B002	steps	wheel 0	-	-
+B004	straight	band 0 2	-	-
+B005	straight	band 0 1	-	-
+B006	straight	band 0 0	-	-
+B007	straight	volume 0	-	-
+B00E	steps	browse	-	-
+B010	straight	cross	-	-
+B020	steps	wheel 0	-	-
+B024	straight	filter 0	-	-
+B102	steps	wheel 1	-	-
+B104	straight	band 1 2	-	-
+B105	straight	band 1 1	-	-
+B106	straight	band 1 0	-	-
+B107	straight	volume 1	-	-
+B120	steps	wheel 1	-	-
+B124	straight	filter 1	-	-
+E000	straight	pitch 0	-	-
+E100	straight	pitch 1	-	-
+@	djconsolemk2	Hercules DJ Console Mk2	0	B07F7F	Hercules DJ Console Mk2
+B002	straight	play 1	-	B002:7F:00
+B003	straight	cue 1	-	B003:7F:00
+B004	straight	sync 1	-	B004:7F:00
+B008	straight	play 0	-	B008:7F:00
+B009	straight	cue 0	-	B009:7F:00
+B00A	straight	sync 0	-	B00A:7F:00
+B00D	straight	mark 0 2	-	-
+B00E	straight	mark 0 1	-	-
+B00F	straight	mark 0 0	-	-
+B010	straight	mark 1 0	-	-
+B011	straight	mark 1 1	-	-
+B012	straight	mark 1 2	-	-
+B016	straight	lock 0	-	B016:7F:00
+B01A	straight	lock 1	-	B01A:7F:00
+B01B	straight	load 0	-	-
+B01C	straight	load 1	-	-
+B021	straight	ear 0	-	-
+B022	straight	ear 1	-	-
+B02B	straight	band 1 0	-	-
+B02C	straight	band 1 1	-	-
+B02D	straight	band 1 2	-	-
+B02E	straight	band 0 0	-	-
+B02F	straight	band 0 1	-	-
+B030	straight	band 0 2	-	-
+B031	straight	cross	-	-
+B032	straight	volume 0	-	-
+B033	straight	volume 1	-	-
+B034	turned	pitch 0	-	-
+B035	turned	pitch 1	-	-
+B036	steps	wheel 0	-	-
+B037	steps	wheel 1	-	-
+@	djconsolemk4	Hercules DJ Console Mk4	128	-	Hercules DJ Console Mk4
+9001	straight	loopin 0	-	-
+9002	straight	loopout 0	-	-
+9003	straight	loop 0	-	-
+9005	straight	mark 0 0	-	9005:7F:00
+9006	straight	mark 0 1	-	9006:7F:00
+9007	straight	mark 0 2	-	9007:7F:00
+9008	straight	mark 0 3	-	9008:7F:00
+900E	straight	cue 0	-	900E:7F:00
+900F	straight	play 0	-	900F:7F:00
+9010	straight	ear 0	-	9010:7F:00
+9011	straight	load 0	-	-
+9012	straight	sync 0	-	-
+9015	straight	loopin 1	-	-
+9016	straight	loopout 1	-	-
+9017	straight	loop 1	-	-
+9019	straight	mark 1 0	-	9019:7F:00
+901A	straight	mark 1 1	-	901A:7F:00
+901B	straight	mark 1 2	-	901B:7F:00
+901C	straight	mark 1 3	-	901C:7F:00
+9022	straight	cue 1	-	9022:7F:00
+9023	straight	play 1	-	9023:7F:00
+9024	straight	ear 1	-	9024:7F:00
+9025	straight	load 1	-	-
+9026	straight	sync 1	-	-
+B030	steps	wheel 0	-	-
+B031	steps	wheel 1	-	-
+B032	turned	pitch 0	-	-
+B033	turned	pitch 1	-	-
+B034	straight	volume 0	-	-
+B035	straight	band 0 2	-	-
+B036	straight	band 0 1	-	-
+B037	straight	band 0 0	-	-
+B038	straight	cross	-	-
+B039	straight	volume 1	-	-
+B03A	straight	band 1 2	-	-
+B03B	straight	band 1 1	-	-
+B03C	straight	band 1 0	-	-
+@	djconsolermx	Hercules DJ Console RMX	128	-	Hercules DJ Console RMX
+B007	straight	sync 0	-	B007:7F:00
+B008	straight	lock 0	-	-
+B00B	straight	play 0	-	B00B:7F:00
+B00C	straight	cue 0	-	B00C:7F:00
+B012	straight	load 0	-	-
+B014	straight	ear 0	-	B014:7F:00
+B015	straight	lock 1	-	-
+B016	straight	load 1	-	-
+B018	straight	ear 1	-	B018:7F:00
+B01F	straight	sync 1	-	B01F:7F:00
+B023	straight	play 1	-	B023:7F:00
+B024	straight	cue 1	-	B024:7F:00
+B02F	steps	wheel 0	-	-
+B030	steps	wheel 1	-	-
+B031	straight	pitch 0	-	-
+B032	straight	volume 0	-	-
+B034	straight	band 0 2	-	-
+B035	straight	band 0 1	-	-
+B036	straight	band 0 0	-	-
+B039	straight	cross	-	-
+B03B	straight	pitch 1	-	-
+B03C	straight	volume 1	-	-
+B03E	straight	band 1 2	-	-
+B03F	straight	band 1 1	-	-
+B040	straight	band 1 0	-	-
+@	djcontrolair	Hercules DJ Control AIR	128	-	Hercules DJ Control AIR
+9004	straight	lock 0	-	9004:7F:00
+9009	straight	loopin 0	-	-
+900A	straight	loopout 0	-	-
+900B	straight	double 0	-	-
+900C	straight	loop 0	-	900C:7F:00
+9011	straight	cue 0	-	-
+9012	straight	play 0	-	9012:7F:00
+9013	straight	sync 0	-	9013:7F:00
+9014	straight	ear 0	-	9014:7F:00
+9015	straight	load 0	-	-
+9016	straight	touch 0	-	-
+901A	straight	lock 1	-	901A:7F:00
+901F	straight	loopin 1	-	-
+9020	straight	loopout 1	-	-
+9021	straight	double 1	-	-
+9022	straight	loop 1	-	9022:7F:00
+9027	straight	cue 1	-	-
+9028	straight	play 1	-	9028:7F:00
+9029	straight	sync 1	-	9029:7F:00
+902A	straight	ear 1	-	902A:7F:00
+902B	straight	load 1	-	-
+902C	straight	touch 1	-	-
+B030	steps	wheel 0	-	-
+B031	steps	wheel 1	-	-
+B032	steps	wheel 0	-	-
+B033	steps	wheel 1	-	-
+B034	straight	pitch 0	-	-
+B035	straight	pitch 1	-	-
+B036	straight	volume 0	-	-
+B037	straight	band 0 2	-	-
+B038	straight	band 0 1	-	-
+B039	straight	band 0 0	-	-
+B03A	straight	cross	-	-
+B03B	straight	volume 1	-	-
+B03C	straight	band 1 2	-	-
+B03D	straight	band 1 1	-	-
+B03E	straight	band 1 0	-	-
+@	djcontrolcompact	Hercules DJControl Compact	256	B07F7F	Hercules DJControl Compact
+9001	straight	mark 0 0	-	9001:7F:00
+9002	straight	mark 0 1	-	9002:7F:00
+9003	straight	mark 0 2	-	9003:7F:00
+9004	straight	mark 0 3	-	9004:7F:00
+9005	straight	clear 0 0	-	9005:7F:00
+9006	straight	clear 0 1	-	9006:7F:00
+9007	straight	clear 0 2	-	9007:7F:00
+9008	straight	clear 0 3	-	9008:7F:00
+9019	straight	loop 0	-	9019:7F:00
+901A	straight	turn 0 4	-	-
+901B	straight	half 0	-	901B:7F:00
+901C	straight	double 0	-	901C:7F:00
+901F	straight	turn 0 0	-	-
+9020	straight	turn 0 1	-	-
+9021	straight	play 0	-	9021:7F:00
+9022	straight	cue 0	-	9022:7F:00
+9023	straight	sync 0	-	9023:7F:00
+902E	straight	auto	-	902E:7F:00
+9031	straight	mark 1 0	-	9031:7F:00
+9032	straight	mark 1 1	-	9032:7F:00
+9033	straight	mark 1 2	-	9033:7F:00
+9034	straight	mark 1 3	-	9034:7F:00
+9035	straight	clear 1 0	-	9035:7F:00
+9036	straight	clear 1 1	-	9036:7F:00
+9037	straight	clear 1 2	-	9037:7F:00
+9038	straight	clear 1 3	-	9038:7F:00
+9049	straight	loop 1	-	9049:7F:00
+904A	straight	turn 1 4	-	-
+904B	straight	half 1	-	904B:7F:00
+904C	straight	double 1	-	904C:7F:00
+904F	straight	turn 1 0	-	-
+9050	straight	turn 1 1	-	-
+9051	straight	play 1	-	9051:7F:00
+9052	straight	cue 1	-	9052:7F:00
+9053	straight	sync 1	-	9053:7F:00
+B030	steps	wheel 0	-	-
+B031	steps	wheel 1	-	-
+B036	straight	cross	-	-
+B037	turned	pitch 0	-	-
+B038	turned	pitch 1	-	-
+B03B	straight	band 0 1	-	-
+B03C	straight	band 0 0	-	-
+B03F	straight	band 1 1	-	-
+B040	straight	band 1 0	-	-
+@	djcontrolinpulse200	Hercules DJControl Inpulse 200	248	B07F7F	Hercules_DJControl_Inpulse_200
+9000	straight	browsein	-	-
+9003	straight	auto	-	9003:7F:00
+9103	straight	vinyl 0	-	9103:7F:00
+9105	straight	sync 0	-	9105:7F:00
+9106	straight	cue 0	-	9106:7F:00
+9107	straight	play 0	-	9107:7F:00
+9108	straight	touch 0	-	-
+9109	straight	turn 0 3	-	9109:7F:00
+910A	straight	loop 0	-	-
+910C	straight	ear 0	-	910C:7F:00
+910D	straight	load 0	-	-
+9203	straight	vinyl 1	-	9203:7F:00
+9205	straight	sync 1	-	9205:7F:00
+9206	straight	cue 1	-	9206:7F:00
+9207	straight	play 1	-	9207:7F:00
+9208	straight	touch 1	-	-
+9209	straight	turn 1 3	-	9209:7F:00
+920A	straight	loop 1	-	-
+920C	straight	ear 1	-	920C:7F:00
+920D	straight	load 1	-	-
+9409	straight	half 0	-	-
+940A	straight	double 0	-	-
+9509	straight	half 1	-	-
+950A	straight	double 1	-	-
+9600	straight	mark 0 0	-	9600:7E:00
+9601	straight	mark 0 1	-	9601:7E:00
+9602	straight	mark 0 2	-	9602:7E:00
+9603	straight	mark 0 3	-	9603:7E:00
+9608	straight	clear 0 0	-	9608:7E:00
+9609	straight	clear 0 1	-	9609:7E:00
+960A	straight	clear 0 2	-	960A:7E:00
+960B	straight	clear 0 3	-	960B:7E:00
+9610	straight	turn 0 1	-	9610:7F:00
+9611	straight	turn 0 2	-	9611:7F:00
+9612	straight	turn 0 3	-	9612:7F:00
+9613	straight	turn 0 4	-	9613:7F:00
+9700	straight	mark 1 0	-	9700:7E:00
+9701	straight	mark 1 1	-	9701:7E:00
+9702	straight	mark 1 2	-	9702:7E:00
+9703	straight	mark 1 3	-	9703:7E:00
+9708	straight	clear 1 0	-	9708:7E:00
+9709	straight	clear 1 1	-	9709:7E:00
+970A	straight	clear 1 2	-	970A:7E:00
+970B	straight	clear 1 3	-	970B:7E:00
+9710	straight	turn 1 1	-	9710:7F:00
+9711	straight	turn 1 2	-	9711:7F:00
+9712	straight	turn 1 3	-	9712:7F:00
+9713	straight	turn 1 4	-	9713:7F:00
+B000	straight	cross	-	-
+B001	steps	browse	-	-
+B100	straight	volume 0	-	-
+B101	straight	filter 0	-	-
+B102	straight	band 0 0	-	-
+B104	straight	band 0 2	-	-
+B108	straight	pitch 0	28	-
+B109	steps	wheel 0	-	-
+B10A	steps	wheel 0	-	-
+B200	straight	volume 1	-	-
+B201	straight	filter 1	-	-
+B202	straight	band 1 0	-	-
+B204	straight	band 1 2	-	-
+B208	straight	pitch 1	28	-
+B209	steps	wheel 1	-	-
+B20A	steps	wheel 1	-	-
+@	djcontrolinpulse300	Hercules DJControl Inpulse 300	248	B07F7F	Hercules_DJControl_Inpulse_300
+9000	straight	browsein	-	-
+9003	straight	auto	-	9003:7F:00
+9103	straight	vinyl 0	-	9103:7F:00
+9105	straight	sync 0	-	9105:7F:00
+9106	straight	cue 0	-	9106:7F:00
+9107	straight	play 0	-	9107:7F:00
+9108	straight	touch 0	-	-
+9109	straight	turn 0 3	-	9109:7F:00
+910A	straight	loop 0	-	-
+910C	straight	ear 0	-	910C:7F:00
+910D	straight	load 0	-	-
+910F	straight	page 0 0	-	-
+9110	straight	page 0 1	-	-
+9203	straight	vinyl 1	-	9203:7F:00
+9205	straight	sync 1	-	9205:7F:00
+9206	straight	cue 1	-	9206:7F:00
+9207	straight	play 1	-	9207:7F:00
+9208	straight	touch 1	-	-
+9209	straight	turn 1 3	-	9209:7F:00
+920A	straight	loop 1	-	-
+920C	straight	ear 1	-	920C:7F:00
+920D	straight	load 1	-	-
+920F	straight	page 1 0	-	-
+9210	straight	page 1 1	-	-
+9409	straight	half 0	-	-
+940A	straight	double 0	-	-
+9509	straight	half 1	-	-
+950A	straight	double 1	-	-
+9600	straight	mark 0 0	-	9600:7E:00
+9601	straight	mark 0 1	-	9601:7E:00
+9602	straight	mark 0 2	-	9602:7E:00
+9603	straight	mark 0 3	-	9603:7E:00
+9604	straight	mark 0 4	-	9604:7E:00
+9605	straight	mark 0 5	-	9605:7E:00
+9606	straight	mark 0 6	-	9606:7E:00
+9607	straight	mark 0 7	-	9607:7E:00
+9608	straight	clear 0 0	-	9608:7E:00
+9609	straight	clear 0 1	-	9609:7E:00
+960A	straight	clear 0 2	-	960A:7E:00
+960B	straight	clear 0 3	-	960B:7E:00
+960C	straight	clear 0 4	-	960C:7E:00
+960D	straight	clear 0 5	-	960D:7E:00
+960E	straight	clear 0 6	-	960E:7E:00
+960F	straight	clear 0 7	-	960F:7E:00
+9612	straight	turn 0 0	-	9612:7F:00
+9613	straight	turn 0 1	-	9613:7F:00
+9614	straight	turn 0 2	-	9614:7F:00
+9615	straight	turn 0 3	-	9615:7F:00
+9616	straight	turn 0 4	-	9616:7F:00
+9617	straight	turn 0 5	-	9617:7F:00
+9674	straight	turn 0 6	-	9674:7F:00
+9675	straight	turn 0 7	-	9675:7F:00
+9700	straight	mark 1 0	-	9700:7E:00
+9701	straight	mark 1 1	-	9701:7E:00
+9702	straight	mark 1 2	-	9702:7E:00
+9703	straight	mark 1 3	-	9703:7E:00
+9704	straight	mark 1 4	-	9704:7E:00
+9705	straight	mark 1 5	-	9705:7E:00
+9706	straight	mark 1 6	-	9706:7E:00
+9707	straight	mark 1 7	-	9707:7E:00
+9708	straight	clear 1 0	-	9708:7E:00
+9709	straight	clear 1 1	-	9709:7E:00
+970A	straight	clear 1 2	-	970A:7E:00
+970B	straight	clear 1 3	-	970B:7E:00
+970C	straight	clear 1 4	-	970C:7E:00
+970D	straight	clear 1 5	-	970D:7E:00
+970E	straight	clear 1 6	-	970E:7E:00
+970F	straight	clear 1 7	-	970F:7E:00
+9712	straight	turn 1 0	-	9712:7F:00
+9713	straight	turn 1 1	-	9713:7F:00
+9714	straight	turn 1 2	-	9714:7F:00
+9715	straight	turn 1 3	-	9715:7F:00
+9716	straight	turn 1 4	-	9716:7F:00
+9717	straight	turn 1 5	-	9717:7F:00
+9774	straight	turn 1 6	-	9774:7F:00
+9775	straight	turn 1 7	-	9775:7F:00
+B000	straight	cross	-	-
+B001	steps	browse	-	-
+B100	straight	volume 0	-	-
+B101	straight	filter 0	-	-
+B102	straight	band 0 0	-	-
+B103	straight	band 0 1	-	-
+B104	straight	band 0 2	-	-
+B108	straight	pitch 0	28	-
+B109	steps	wheel 0	-	-
+B10A	steps	wheel 0	-	-
+B200	straight	volume 1	-	-
+B201	straight	filter 1	-	-
+B202	straight	band 1 0	-	-
+B203	straight	band 1 1	-	-
+B204	straight	band 1 2	-	-
+B208	straight	pitch 1	28	-
+B209	steps	wheel 1	-	-
+B20A	steps	wheel 1	-	-
+@	djcontrolinpulse500	Hercules DJControl Inpulse 500	720	B07F7F	Hercules_DJControl_Inpulse_500
+9000	straight	browsein	-	-
+9003	straight	auto	-	9003:7F:00
+B000	straight	cross	-	-
+B001	steps	browse	-	-
+9107	straight	play 0	-	9107:7F:00
+9106	straight	cue 0	-	9106:7F:00
+9105	straight	sync 0	-	9105:7F:00
+910C	straight	ear 0	-	910C:7F:00
+9103	straight	vinyl 0	-	9103:7F:00
+912C	straight	loop 0	-	912C:7F:00
+910D	straight	load 0	-	-
+9108	straight	touch 0	-	-
+9109	straight	loopin 0	-	-
+910A	straight	loopout 0	-	-
+910F	straight	page 0 0	-	910F:7F:00
+9110	straight	page 0 1	-	9110:7F:00
+9112	straight	page 0 2	-	9112:7F:00
+B100	straight	volume 0	20	-
+B101	straight	filter 0	-	-
+B102	straight	band 0 0	22	-
+B103	straight	band 0 1	23	-
+B104	straight	band 0 2	24	-
+B108	straight	pitch 0	28	-
+B109	steps	wheel 0	-	-
+B10A	steps	wheel 0	-	-
+B140	straight	level 0	-	B140:7F:00
+9600	straight	mark 0 0	-	9600:1F:00
+9608	straight	clear 0 0	-	-
+9610	straight	turn 0 0	-	9610:1F:00
+9601	straight	mark 0 1	-	9601:1F:00
+9609	straight	clear 0 1	-	-
+9611	straight	turn 0 1	-	9611:1F:00
+9602	straight	mark 0 2	-	9602:1F:00
+960A	straight	clear 0 2	-	-
+9612	straight	turn 0 2	-	9612:1F:00
+9603	straight	mark 0 3	-	9603:1F:00
+960B	straight	clear 0 3	-	-
+9613	straight	turn 0 3	-	9613:1F:00
+9604	straight	mark 0 4	-	9604:1F:00
+960C	straight	clear 0 4	-	-
+9614	straight	turn 0 4	-	9614:1F:00
+9605	straight	mark 0 5	-	9605:1F:00
+960D	straight	clear 0 5	-	-
+9615	straight	turn 0 5	-	9615:1F:00
+9606	straight	mark 0 6	-	9606:1F:00
+960E	straight	clear 0 6	-	-
+9616	straight	turn 0 6	-	9616:1F:00
+9607	straight	mark 0 7	-	9607:1F:00
+960F	straight	clear 0 7	-	-
+9617	straight	turn 0 7	-	9617:1F:00
+9630	straight	part 0 0	-	9630:1F:00
+9631	straight	part 0 1	-	9631:1F:00
+9632	straight	part 0 2	-	9632:1F:00
+9633	straight	part 0 3	-	9633:1F:00
+9207	straight	play 1	-	9207:7F:00
+9206	straight	cue 1	-	9206:7F:00
+9205	straight	sync 1	-	9205:7F:00
+920C	straight	ear 1	-	920C:7F:00
+9203	straight	vinyl 1	-	9203:7F:00
+922C	straight	loop 1	-	922C:7F:00
+920D	straight	load 1	-	-
+9208	straight	touch 1	-	-
+9209	straight	loopin 1	-	-
+920A	straight	loopout 1	-	-
+920F	straight	page 1 0	-	920F:7F:00
+9210	straight	page 1 1	-	9210:7F:00
+9212	straight	page 1 2	-	9212:7F:00
+B200	straight	volume 1	20	-
+B201	straight	filter 1	-	-
+B202	straight	band 1 0	22	-
+B203	straight	band 1 1	23	-
+B204	straight	band 1 2	24	-
+B208	straight	pitch 1	28	-
+B209	steps	wheel 1	-	-
+B20A	steps	wheel 1	-	-
+B240	straight	level 1	-	B240:7F:00
+9700	straight	mark 1 0	-	9700:74:00
+9708	straight	clear 1 0	-	-
+9710	straight	turn 1 0	-	9710:74:00
+9701	straight	mark 1 1	-	9701:74:00
+9709	straight	clear 1 1	-	-
+9711	straight	turn 1 1	-	9711:74:00
+9702	straight	mark 1 2	-	9702:74:00
+970A	straight	clear 1 2	-	-
+9712	straight	turn 1 2	-	9712:74:00
+9703	straight	mark 1 3	-	9703:74:00
+970B	straight	clear 1 3	-	-
+9713	straight	turn 1 3	-	9713:74:00
+9704	straight	mark 1 4	-	9704:74:00
+970C	straight	clear 1 4	-	-
+9714	straight	turn 1 4	-	9714:74:00
+9705	straight	mark 1 5	-	9705:74:00
+970D	straight	clear 1 5	-	-
+9715	straight	turn 1 5	-	9715:74:00
+9706	straight	mark 1 6	-	9706:74:00
+970E	straight	clear 1 6	-	-
+9716	straight	turn 1 6	-	9716:74:00
+9707	straight	mark 1 7	-	9707:74:00
+970F	straight	clear 1 7	-	-
+9717	straight	turn 1 7	-	9717:74:00
+9730	straight	part 1 0	-	9730:74:00
+9731	straight	part 1 1	-	9731:74:00
+9732	straight	part 1 2	-	9732:74:00
+9733	straight	part 1 3	-	9733:74:00
+9115	straight	page 0 3	-	9115:7F:00
+9660	straight	fx 0 0	-	9660:1F:00
+9661	straight	fx 0 1	-	9661:1F:00
+9662	straight	fx 0 2	-	9662:1F:00
+9663	straight	fx 0 3	-	9663:1F:00
+9664	straight	fx 0 4	-	9664:1F:00
+9665	straight	fx 0 5	-	9665:1F:00
+9666	straight	fx 0 6	-	9666:1F:00
+9667	straight	fx 0 7	-	9667:1F:00
+9215	straight	page 1 3	-	9215:7F:00
+9760	straight	fx 1 0	-	9760:74:00
+9761	straight	fx 1 1	-	9761:74:00
+9762	straight	fx 1 2	-	9762:74:00
+9763	straight	fx 1 3	-	9763:74:00
+9764	straight	fx 1 4	-	9764:74:00
+9765	straight	fx 1 5	-	9765:74:00
+9766	straight	fx 1 6	-	9766:74:00
+9767	straight	fx 1 7	-	9767:74:00
+@	djcontrolinstinct	Hercules DJ Control Instinct	128	-	Hercules DJ Control Instinct
+9009	straight	loopin 0	-	-
+900A	straight	loopout 0	-	-
+900B	straight	loop 0	-	-
+900C	straight	half 0	-	-
+900D	straight	mark 0 0	-	-
+900E	straight	mark 0 1	-	-
+900F	straight	clear 0 0	-	-
+9010	straight	clear 0 1	-	-
+9015	straight	cue 0	-	-
+9016	straight	play 0	-	-
+9017	straight	sync 0	-	-
+9018	straight	ear 0	-	-
+9019	straight	load 0	-	-
+901A	straight	touch 0	-	-
+9023	straight	loopin 1	-	-
+9024	straight	loopout 1	-	-
+9025	straight	loop 1	-	-
+9026	straight	half 1	-	-
+9027	straight	mark 1 0	-	-
+9028	straight	mark 1 1	-	-
+9029	straight	clear 1 0	-	-
+902A	straight	clear 1 1	-	-
+902F	straight	cue 1	-	-
+9030	straight	play 1	-	-
+9031	straight	sync 1	-	-
+9032	straight	ear 1	-	-
+9033	straight	load 1	-	-
+9034	straight	touch 1	-	-
+B032	steps	wheel 0	-	-
+B033	steps	wheel 1	-	-
+B036	straight	volume 0	-	-
+B037	straight	band 0 2	-	-
+B038	straight	band 0 1	-	-
+B039	straight	band 0 0	-	-
+B03A	straight	cross	-	-
+B03B	straight	volume 1	-	-
+B03C	straight	band 1 2	-	-
+B03D	straight	band 1 1	-	-
+B03E	straight	band 1 0	-	-
+@	djcontroljogvision	Hercules DJControl Jogvision	400	B07F7F	Hercules_DJControl_Jogvision
+9000	straight	half 0	-	-
+9001	straight	loop 0	-	9001:7F:00
+9002	straight	double 0	-	-
+9010	straight	mark 0 0	-	9010:7E:00
+9011	straight	mark 0 1	-	9011:7E:00
+9012	straight	mark 0 2	-	9012:7E:00
+9013	straight	mark 0 3	-	9013:7E:00
+9014	straight	mark 0 4	-	9014:7E:00
+9015	straight	mark 0 5	-	9015:7E:00
+9016	straight	mark 0 6	-	9016:7E:00
+9017	straight	mark 0 7	-	9017:7E:00
+9018	straight	clear 0 0	-	9018:7E:00
+9019	straight	clear 0 1	-	9019:7E:00
+901A	straight	clear 0 2	-	901A:7E:00
+901B	straight	clear 0 3	-	901B:7E:00
+901C	straight	clear 0 4	-	901C:7E:00
+901D	straight	clear 0 5	-	901D:7E:00
+901E	straight	clear 0 6	-	901E:7E:00
+901F	straight	clear 0 7	-	901F:7E:00
+9030	straight	sync 0	-	9030:7F:00
+9031	straight	cue 0	-	9031:7F:00
+9032	straight	play 0	-	9032:7F:00
+9033	straight	ear 0	-	9033:7F:00
+9034	straight	lock 0	-	9034:7F:00
+9048	straight	auto	-	-
+904F	straight	browsein	-	-
+9051	straight	load 0	-	-
+9055	straight	touch 0	-	-
+9056	straight	shift 0	-	-
+9100	straight	half 1	-	-
+9101	straight	loop 1	-	9101:7F:00
+9102	straight	double 1	-	-
+9110	straight	mark 1 0	-	9110:7E:00
+9111	straight	mark 1 1	-	9111:7E:00
+9112	straight	mark 1 2	-	9112:7E:00
+9113	straight	mark 1 3	-	9113:7E:00
+9114	straight	mark 1 4	-	9114:7E:00
+9115	straight	mark 1 5	-	9115:7E:00
+9116	straight	mark 1 6	-	9116:7E:00
+9117	straight	mark 1 7	-	9117:7E:00
+9118	straight	clear 1 0	-	9118:7E:00
+9119	straight	clear 1 1	-	9119:7E:00
+911A	straight	clear 1 2	-	911A:7E:00
+911B	straight	clear 1 3	-	911B:7E:00
+911C	straight	clear 1 4	-	911C:7E:00
+911D	straight	clear 1 5	-	911D:7E:00
+911E	straight	clear 1 6	-	911E:7E:00
+911F	straight	clear 1 7	-	911F:7E:00
+9130	straight	sync 1	-	9130:7F:00
+9131	straight	cue 1	-	9131:7F:00
+9132	straight	play 1	-	9132:7F:00
+9133	straight	ear 1	-	9133:7F:00
+9134	straight	lock 1	-	9134:7F:00
+9151	straight	load 1	-	-
+9155	straight	touch 1	-	-
+9156	straight	shift 1	-	-
+B000	straight	cross	-	-
+B001	straight	volume 0	-	-
+B002	straight	pitch 0	22	-
+B003	straight	band 0 2	-	-
+B004	straight	band 0 1	-	-
+B005	straight	band 0 0	-	-
+B00F	turned	filter 0	-	-
+B040	steps	wheel 0	-	-
+B041	steps	wheel 0	-	-
+B04E	steps	browse	-	-
+B101	straight	volume 1	-	-
+B102	straight	pitch 1	22	-
+B103	straight	band 1 2	-	-
+B104	straight	band 1 1	-	-
+B105	straight	band 1 0	-	-
+B10F	turned	filter 1	-	-
+B140	steps	wheel 1	-	-
+B141	steps	wheel 1	-	-
+@	djcontrolmix	Hercules DJControl MIX	248	B07F7F	Hercules DJControl MIX
+9105	straight	sync 0	-	9105:7F:00
+9106	straight	cue 0	-	9106:7F:00
+9107	straight	play 0	-	9107:7F:00
+9108	straight	touch 0	-	-
+910C	straight	ear 0	-	910C:7F:00
+9205	straight	sync 1	-	9205:7F:00
+9206	straight	cue 1	-	9206:7F:00
+9207	straight	play 1	-	9207:7F:00
+9208	straight	touch 1	-	-
+920C	straight	ear 1	-	920C:7F:00
+9600	straight	mark 0 0	-	9600:7E:00
+9601	straight	mark 0 1	-	9601:7E:00
+9602	straight	mark 0 2	-	9602:7E:00
+9603	straight	mark 0 3	-	9603:7E:00
+9608	straight	clear 0 0	-	9608:7E:00
+9609	straight	clear 0 1	-	9609:7E:00
+960A	straight	clear 0 2	-	960A:7E:00
+960B	straight	clear 0 3	-	960B:7E:00
+9630	straight	turn 0 1	-	9630:7F:00
+9631	straight	turn 0 2	-	9631:7F:00
+9632	straight	turn 0 3	-	9632:7F:00
+9633	straight	turn 0 4	-	9633:7F:00
+9700	straight	mark 1 0	-	9700:7E:00
+9701	straight	mark 1 1	-	9701:7E:00
+9702	straight	mark 1 2	-	9702:7E:00
+9703	straight	mark 1 3	-	9703:7E:00
+9708	straight	clear 1 0	-	9708:7E:00
+9709	straight	clear 1 1	-	9709:7E:00
+970A	straight	clear 1 2	-	970A:7E:00
+970B	straight	clear 1 3	-	970B:7E:00
+9730	straight	turn 1 1	-	9730:7F:00
+9731	straight	turn 1 2	-	9731:7F:00
+9732	straight	turn 1 3	-	9732:7F:00
+9733	straight	turn 1 4	-	9733:7F:00
+B000	straight	cross	-	-
+B100	straight	volume 0	-	-
+B101	straight	filter 0	-	-
+B102	straight	band 0 0	-	-
+B108	straight	pitch 0	28	-
+B109	steps	wheel 0	-	-
+B10A	steps	wheel 0	-	-
+B200	straight	volume 1	-	-
+B201	straight	filter 1	-	-
+B202	straight	band 1 0	-	-
+B208	straight	pitch 1	28	-
+B209	steps	wheel 1	-	-
+B20A	steps	wheel 1	-	-
+@	djcontrolmp3	Hercules DJ Control MP3	128	-	Hercules DJ Control MP3
+B002	straight	play 1	-	B002:7F:00
+B003	straight	cue 1	-	B003:7F:00
+B004	straight	sync 1	-	B004:7F:00
+B008	straight	play 0	-	B008:7F:00
+B009	straight	cue 0	-	B009:7F:00
+B00A	straight	sync 0	-	B00A:7F:00
+B00D	straight	mark 0 2	-	-
+B00E	straight	mark 0 1	-	-
+B00F	straight	mark 0 0	-	-
+B010	straight	mark 1 0	-	-
+B011	straight	mark 1 1	-	-
+B012	straight	mark 1 2	-	-
+B015	straight	ear 0	-	-
+B016	straight	lock 0	-	B016:7F:00
+B019	straight	ear 1	-	-
+B01A	straight	lock 1	-	B01A:7F:00
+B01B	straight	load 0	-	-
+B01C	straight	load 1	-	-
+B02B	straight	band 1 0	-	-
+B02C	straight	band 1 1	-	-
+B02D	straight	band 1 2	-	-
+B02E	straight	band 0 0	-	-
+B02F	straight	band 0 1	-	-
+B030	straight	band 0 2	-	-
+B031	straight	cross	-	-
+B032	straight	volume 0	-	-
+B033	straight	volume 1	-	-
+B034	turned	pitch 0	-	-
+B035	turned	pitch 1	-	-
+B036	steps	wheel 0	-	-
+B037	steps	wheel 1	-	-
+@	djcontrolmp3e2	Hercules DJ Control MP3 e2	128	B07F7F	Hercules DJ Control MP3 e2
+9001	straight	loopin 0	-	9001:7F:00
+9002	straight	loopout 0	-	9002:7F:00
+9003	straight	loop 0	-	-
+9004	straight	turn 0 3	-	-
+9005	straight	mark 0 0	-	9005:7F:00
+9006	straight	mark 0 1	-	9006:7F:00
+9007	straight	mark 0 2	-	9007:7F:00
+9008	straight	mark 0 3	-	9008:7F:00
+900E	straight	cue 0	-	900E:7F:00
+900F	straight	play 0	-	900F:7F:00
+9010	straight	ear 0	-	9010:7F:00
+9011	straight	load 0	-	-
+9012	straight	sync 0	-	9013:7F:00
+9013	straight	lock 0	-	-
+9015	straight	loopin 1	-	9015:7F:00
+9016	straight	loopout 1	-	9016:7F:00
+9017	straight	loop 1	-	-
+9018	straight	turn 1 3	-	-
+9019	straight	mark 1 0	-	9019:7F:00
+901A	straight	mark 1 1	-	901A:7F:00
+901B	straight	mark 1 2	-	901B:7F:00
+901C	straight	mark 1 3	-	901C:7F:00
+9022	straight	cue 1	-	9022:7F:00
+9023	straight	play 1	-	9023:7F:00
+9024	straight	ear 1	-	9024:7F:00
+9025	straight	load 1	-	-
+9026	straight	sync 1	-	9027:7F:00
+9027	straight	lock 1	-	-
+B030	steps	wheel 0	-	-
+B031	steps	wheel 1	-	-
+B032	turned	pitch 0	-	-
+B033	turned	pitch 1	-	-
+B034	straight	volume 0	-	-
+B035	straight	band 0 2	-	-
+B036	straight	band 0 1	-	-
+B037	straight	band 0 0	-	-
+B038	straight	cross	-	-
+B039	straight	volume 1	-	-
+B03A	straight	band 1 2	-	-
+B03B	straight	band 1 1	-	-
+B03C	straight	band 1 0	-	-
+@	djcontrolstarlight	Hercules DJControl Starlight	248	B07F7F	Hercules DJControl Starlight
+9105	straight	sync 0	-	9105:7F:00
+9106	straight	cue 0	-	9106:7F:00
+9107	straight	play 0	-	9107:7F:00
+9108	straight	touch 0	-	-
+910C	straight	ear 0	-	910C:7F:00
+9205	straight	sync 1	-	9205:7F:00
+9206	straight	cue 1	-	9206:7F:00
+9207	straight	play 1	-	9207:7F:00
+9208	straight	touch 1	-	-
+920C	straight	ear 1	-	920C:7F:00
+9600	straight	mark 0 0	-	9600:7E:00
+9601	straight	mark 0 1	-	9601:7E:00
+9602	straight	mark 0 2	-	9602:7E:00
+9603	straight	mark 0 3	-	9603:7E:00
+9608	straight	clear 0 0	-	9608:7E:00
+9609	straight	clear 0 1	-	9609:7E:00
+960A	straight	clear 0 2	-	960A:7E:00
+960B	straight	clear 0 3	-	960B:7E:00
+9610	straight	turn 0 1	-	9610:7F:00
+9611	straight	turn 0 2	-	9611:7F:00
+9612	straight	turn 0 3	-	9612:7F:00
+9613	straight	turn 0 4	-	9613:7F:00
+9700	straight	mark 1 0	-	9700:7E:00
+9701	straight	mark 1 1	-	9701:7E:00
+9702	straight	mark 1 2	-	9702:7E:00
+9703	straight	mark 1 3	-	9703:7E:00
+9708	straight	clear 1 0	-	9708:7E:00
+9709	straight	clear 1 1	-	9709:7E:00
+970A	straight	clear 1 2	-	970A:7E:00
+970B	straight	clear 1 3	-	970B:7E:00
+9710	straight	turn 1 1	-	9710:7F:00
+9711	straight	turn 1 2	-	9711:7F:00
+9712	straight	turn 1 3	-	9712:7F:00
+9713	straight	turn 1 4	-	9713:7F:00
+B000	straight	cross	-	-
+B100	straight	volume 0	-	-
+B101	straight	filter 0	-	-
+B102	straight	band 0 0	-	-
+B108	straight	pitch 0	28	-
+B109	steps	wheel 0	-	-
+B10A	steps	wheel 0	-	-
+B200	straight	volume 1	-	-
+B201	straight	filter 1	-	-
+B202	straight	band 1 0	-	-
+B208	straight	pitch 1	28	-
+B209	steps	wheel 1	-	-
+B20A	steps	wheel 1	-	-
+@	djcontrolsteel	Hercules DJ Control Steel	128	-	Hercules DJ Control Steel
+B002	straight	mark 0 0	-	B002:7F:00
+B003	straight	mark 0 1	-	B003:7F:00
+B005	straight	mark 0 0	-	B005:7F:00
+B006	straight	mark 0 1	-	B006:7F:00
+B007	straight	sync 0	-	B007:7F:00
+B00B	straight	play 0	-	B00B:7F:00
+B00C	straight	cue 0	-	B00C:7F:00
+B012	straight	load 0	-	-
+B014	straight	ear 0	-	B014:7F:00
+B016	straight	load 1	-	-
+B018	straight	ear 1	-	B018:7F:00
+B01A	straight	mark 1 0	-	B01A:7F:00
+B01B	straight	mark 1 1	-	B01B:7F:00
+B01D	straight	mark 1 0	-	B01D:7F:00
+B01E	straight	mark 1 1	-	B01E:7F:00
+B01F	straight	sync 1	-	B01F:7F:00
+B023	straight	play 1	-	B023:7F:00
+B024	straight	cue 1	-	B024:7F:00
+B02F	steps	wheel 0	-	-
+B030	steps	wheel 1	-	-
+B031	straight	pitch 0	-	-
+B032	straight	volume 0	-	-
+B034	straight	band 0 2	-	-
+B035	straight	band 0 1	-	-
+B036	straight	band 0 0	-	-
+B039	straight	cross	-	-
+B03B	straight	pitch 1	-	-
+B03C	straight	volume 1	-	-
+B03E	straight	band 1 2	-	-
+B03F	straight	band 1 1	-	-
+B040	straight	band 1 0	-	-
+B064	straight	loopin 0	-	B064:7F:00
+B065	straight	loop 0	-	B065:7F:00
+B067	straight	loopout 0	-	B067:7F:00
+B06A	straight	loopin 1	-	B06A:7F:00
+B06B	straight	loop 1	-	B06B:7F:00
+B06D	straight	loopout 1	-	B06D:7F:00
+@	firstmix	Gemini FirstMix	180	-	Gemini FirstMix
+904A	straight	play 0	-	904A:64:00
+903B	straight	cue 0	-	903B:64:00
+9033	straight	sync 0	-	-
+9043	straight	ear 0	-	9043:64:00
+904B	straight	load 0	-	-
+9048	straight	vinyl 0	-	9048:64:00
+904D	straight	touch 0	-	-
+B019	steps	wheel 0	-	-
+B008	straight	band 0 2	-	-
+B010	straight	band 0 1	-	-
+B014	straight	band 0 0	-	-
+904C	straight	play 1	-	904C:64:00
+9042	straight	cue 1	-	9042:64:00
+903C	straight	sync 1	-	-
+9045	straight	ear 1	-	-
+9034	straight	load 1	-	-
+9035	straight	vinyl 1	-	9035:64:00
+904E	straight	touch 1	-	-
+B018	steps	wheel 1	-	-
+B009	straight	band 1 2	-	-
+B011	straight	band 1 1	-	-
+B015	straight	band 1 0	-	-
+B00A	turned	cross	-	-
+B01A	steps	browse	-	-
+904F	straight	browsein	-	-
+@	idjlive2	Numark iDJ Live II	640	F000013F7F2E60000101F7	Numark iDJ Live II
+904A	straight	play 0	-	904A:7F:00
+903B	straight	cue 0	-	-
+9040	straight	sync 0	-	9040:7F:00
+904B	straight	load 0	-	-
+B008	straight	volume 0	-	-
+B014	straight	band 0 0	-	-
+B010	straight	band 0 2	-	-
+B019	steps	wheel 0	-	-
+904D	straight	touch 0	-	-
+904C	straight	play 1	-	904C:7F:00
+9042	straight	cue 1	-	-
+9047	straight	sync 1	-	9047:7F:00
+9034	straight	load 1	-	-
+B009	straight	volume 1	-	-
+B015	straight	band 1 0	-	-
+B011	straight	band 1 2	-	-
+B018	steps	wheel 1	-	-
+904E	straight	touch 1	-	-
+B01A	steps	browse	-	-
+B00A	turned	cross	-	-
+@	jockey3me	Reloop Jockey 3 ME	2048	-	Reloop Jockey 3 ME
+9005	straight	loop 0	-	9005:7F:00
+9017	straight	sync 0	-	9017:7F:00
+9019	straight	cue 0	-	9019:7F:00
+901A	straight	play 0	-	901A:7F:00
+901B	straight	load 0	-	-
+901C	straight	ear 0	-	901C:7F:00
+900B	straight	mark 0 0	-	900B:7F:00
+900C	straight	mark 0 1	-	900C:7F:00
+900D	straight	mark 0 2	-	900D:7F:00
+900E	straight	mark 0 3	-	900E:7F:00
+900F	straight	mark 0 4	-	900F:7F:00
+9010	straight	mark 0 5	-	9010:7F:00
+9011	straight	mark 0 6	-	9011:7F:00
+9012	straight	mark 0 7	-	9012:7F:00
+9022	straight	touch 0	-	-
+9026	straight	touch 0	-	-
+902B	straight	turn 0 3	-	-
+9035	straight	browsein	-	-
+9044	straight	loopin 0	-	9044:7F:00
+9045	straight	loopout 0	-	9045:7F:00
+9059	straight	lock 0	-	9059:7F:00
+9105	straight	loop 1	-	9105:7F:00
+9117	straight	sync 1	-	9117:7F:00
+9119	straight	cue 1	-	9119:7F:00
+911A	straight	play 1	-	911A:7F:00
+911B	straight	load 1	-	-
+911C	straight	ear 1	-	911C:7F:00
+910B	straight	mark 1 0	-	910B:7F:00
+910C	straight	mark 1 1	-	910C:7F:00
+910D	straight	mark 1 2	-	910D:7F:00
+910E	straight	mark 1 3	-	910E:7F:00
+910F	straight	mark 1 4	-	910F:7F:00
+9110	straight	mark 1 5	-	9110:7F:00
+9111	straight	mark 1 6	-	9111:7F:00
+9112	straight	mark 1 7	-	9112:7F:00
+9122	straight	touch 1	-	-
+9126	straight	touch 1	-	-
+912B	straight	turn 1 3	-	-
+9144	straight	loopin 1	-	9144:7F:00
+9145	straight	loopout 1	-	9145:7F:00
+9159	straight	lock 1	-	9159:7F:00
+B022	steps	wheel 0	-	-
+B026	steps	wheel 0	-	-
+B028	steps	wheel 0	-	-
+B02E	straight	band 0 2	-	-
+B02F	straight	band 0 1	-	-
+B030	straight	band 0 0	-	-
+B031	straight	volume 0	-	-
+B032	straight	filter 0	-	-
+B035	steps	browse	-	-
+B037	straight	cross	-	-
+B06D	straight	band 1 2	-	-
+B06E	straight	band 1 1	-	-
+B06F	straight	band 1 0	-	-
+B070	straight	volume 1	-	-
+B122	steps	wheel 1	-	-
+B126	steps	wheel 1	-	-
+B128	steps	wheel 1	-	-
+B132	straight	filter 1	-	-
+E000	straight	pitch 0	-	-
+E100	straight	pitch 1	-	-
+@	kaossdj	Korg KAOSS DJ	128	F04240000128001F7001F7	Korg-KAOSS-DJ
+9607	straight	browsein	-	-
+970E	straight	load 0	-	-
+970F	straight	half 0	-	-
+9710	straight	loop 0	-	9710:7F:00
+9711	straight	double 0	-	-
+9712	straight	mark 0 0	-	9712:7F:00
+9713	straight	mark 0 1	-	9713:7F:00
+9714	straight	mark 0 2	-	9714:7F:00
+9716	straight	vinyl 0	-	-
+9719	straight	ear 0	-	9719:7F:00
+971A	straight	shift 0	-	-
+971B	straight	play 0	-	971B:7F:00
+971D	straight	sync 0	-	971D:7F:00
+971E	straight	cue 0	-	971E:7F:00
+971F	straight	touch 0	-	-
+9728	straight	loopin 0	-	-
+972A	straight	loopout 0	-	-
+972B	straight	clear 0 0	-	-
+972C	straight	clear 0 1	-	-
+972D	straight	clear 0 2	-	-
+980E	straight	load 1	-	-
+980F	straight	half 1	-	-
+9810	straight	loop 1	-	9810:7F:00
+9811	straight	double 1	-	-
+9812	straight	mark 1 0	-	9812:7F:00
+9813	straight	mark 1 1	-	9813:7F:00
+9814	straight	mark 1 2	-	9814:7F:00
+9816	straight	vinyl 1	-	-
+9819	straight	ear 1	-	9819:7F:00
+981A	straight	shift 1	-	-
+981B	straight	play 1	-	981B:7F:00
+981D	straight	sync 1	-	981D:7F:00
+981E	straight	cue 1	-	981E:7F:00
+981F	straight	touch 1	-	-
+9828	straight	loopin 1	-	-
+982A	straight	loopout 1	-	-
+982B	straight	clear 1 0	-	-
+982C	straight	clear 1 1	-	-
+982D	straight	clear 1 2	-	-
+B617	straight	cross	-	-
+B61E	steps	browse	-	-
+B70E	steps	wheel 0	-	-
+B70F	steps	wheel 0	-	-
+B710	steps	wheel 0	-	-
+B718	straight	volume 0	-	-
+B719	straight	pitch 0	-	-
+B71B	straight	band 0 2	-	-
+B71C	straight	band 0 1	-	-
+B71D	straight	band 0 0	-	-
+B80E	steps	wheel 1	-	-
+B80F	steps	wheel 1	-	-
+B810	steps	wheel 1	-	-
+B818	straight	volume 1	-	-
+B819	straight	pitch 1	-	-
+B81B	straight	band 1 2	-	-
+B81C	straight	band 1 1	-	-
+B81D	straight	band 1 0	-	-
+@	mc3000	Denon MC3000	100	-	Denon MC3000
+9001	straight	ear 0	-	-
+9004	straight	vinyl 0	-	-
+9006	straight	lock 0	-	-
+9023	straight	mark 0 0	-	-
+9024	straight	mark 0 1	-	-
+9025	straight	mark 0 2	-	-
+9032	straight	mark 0 3	-	-
+9072	straight	mark 0 4	-	-
+9073	straight	mark 0 5	-	-
+9074	straight	mark 0 6	-	-
+9075	straight	mark 0 7	-	-
+9037	straight	loopin 0	-	-
+9039	straight	loopout 0	-	-
+9040	straight	browsein	-	-
+9042	straight	cue 0	-	-
+9043	straight	play 0	-	-
+9062	straight	load 0	-	-
+9063	straight	load 1	-	-
+9204	straight	vinyl 1	-	-
+9205	straight	ear 1	-	-
+9206	straight	lock 1	-	-
+9223	straight	mark 1 0	-	-
+9224	straight	mark 1 1	-	-
+9225	straight	mark 1 2	-	-
+9232	straight	mark 1 3	-	-
+9272	straight	mark 1 4	-	-
+9273	straight	mark 1 5	-	-
+9274	straight	mark 1 6	-	-
+9275	straight	mark 1 7	-	-
+9237	straight	loopin 1	-	-
+9239	straight	loopout 1	-	-
+9242	straight	cue 1	-	-
+9243	straight	play 1	-	-
+B002	straight	band 0 2	-	-
+B003	straight	band 0 1	-	-
+B004	straight	band 0 0	-	-
+B005	straight	volume 0	-	-
+B016	straight	cross	-	-
+B051	steps	wheel 0	-	-
+B054	steps	browse	-	-
+B20D	straight	band 1 2	-	-
+B20E	straight	band 1 1	-	-
+B215	straight	band 1 0	-	-
+B210	straight	volume 1	-	-
+B251	steps	wheel 1	-	-
+E050	straight	pitch 0	-	-
+E228	straight	pitch 1	-	-
+@	mc4000	Denon MC4000	605	F000020B7F0160000404010000F7	Denon MC4000
+9000	straight	play 0	-	9000:7F:00
+9001	straight	cue 0	-	9001:7F:00
+9002	straight	sync 0	-	9002:7F:00
+9006	straight	touch 0	-	-
+9007	straight	vinyl 0	-	9007:7F:00
+900D	straight	lock 0	-	900D:7F:00
+901B	straight	ear 0	-	901B:7F:00
+9100	straight	play 1	-	9100:7F:00
+9101	straight	cue 1	-	9101:7F:00
+9102	straight	sync 1	-	9102:7F:00
+9106	straight	touch 1	-	-
+9107	straight	vinyl 1	-	9107:7F:00
+910D	straight	lock 1	-	910D:7F:00
+911B	straight	ear 1	-	911B:7F:00
+9414	straight	mark 0 0	-	9414:01:00
+9415	straight	mark 0 1	-	9415:01:00
+9416	straight	mark 0 2	-	9416:01:00
+9417	straight	mark 0 3	-	9417:01:00
+941C	straight	clear 0 0	-	-
+941D	straight	clear 0 1	-	-
+941E	straight	clear 0 2	-	-
+941F	straight	clear 0 3	-	-
+9432	straight	turn 0 3	-	9432:7F:00
+9433	straight	loop 0	-	-
+9434	straight	half 0	-	-
+9435	straight	double 0	-	-
+9438	straight	loopin 0	-	-
+9439	straight	loopout 0	-	-
+9514	straight	mark 1 0	-	9514:01:00
+9515	straight	mark 1 1	-	9515:01:00
+9516	straight	mark 1 2	-	9516:01:00
+9517	straight	mark 1 3	-	9517:01:00
+951C	straight	clear 1 0	-	-
+951D	straight	clear 1 1	-	-
+951E	straight	clear 1 2	-	-
+951F	straight	clear 1 3	-	-
+9532	straight	turn 1 3	-	9532:7F:00
+9533	straight	loop 1	-	-
+9534	straight	half 1	-	-
+9535	straight	double 1	-	-
+9538	straight	loopin 1	-	-
+9539	straight	loopout 1	-	-
+9F02	straight	load 0	-	-
+9F03	straight	load 1	-	-
+9F1F	straight	browsein	-	-
+B006	steps	wheel 0	-	-
+B009	turned	pitch 0	29	-
+B017	straight	band 0 2	-	-
+B018	straight	band 0 1	-	-
+B019	straight	band 0 0	-	-
+B01A	straight	filter 0	-	-
+B01C	straight	volume 0	-	-
+B106	steps	wheel 1	-	-
+B109	turned	pitch 1	29	-
+B117	straight	band 1 2	-	-
+B118	straight	band 1 1	-	-
+B119	straight	band 1 0	-	-
+B11A	straight	filter 1	-	-
+B11C	straight	volume 1	-	-
+BF00	steps	browse	-	-
+BF08	straight	cross	-	-
+@	mc6000mk2	Denon MC6000MK2	600	-	Denon-MC6000MK2
+9001	straight	ear 0	-	-
+9004	straight	vinyl 0	-	-
+9006	straight	lock 0	-	-
+9017	straight	mark 0 0	-	-
+9018	straight	mark 0 1	-	-
+9019	straight	mark 0 2	-	-
+9020	straight	mark 0 3	-	-
+901D	straight	loop 0	-	-
+9028	straight	browsein	-	-
+9037	straight	loopin 0	-	-
+9039	straight	loopout 0	-	-
+9042	straight	cue 0	-	-
+9043	straight	play 0	-	-
+9051	straight	touch 0	-	-
+9056	straight	touch 0	-	-
+9060	straight	shift 0	-	-
+9062	straight	load 0	-	-
+9069	straight	half 0	-	-
+906A	straight	double 0	-	-
+906B	straight	sync 0	-	-
+9002	straight	ear 1	-	-
+9204	straight	vinyl 1	-	-
+9206	straight	lock 1	-	-
+9217	straight	mark 1 0	-	-
+9218	straight	mark 1 1	-	-
+9219	straight	mark 1 2	-	-
+9220	straight	mark 1 3	-	-
+921D	straight	loop 1	-	-
+9237	straight	loopin 1	-	-
+9239	straight	loopout 1	-	-
+9242	straight	cue 1	-	-
+9243	straight	play 1	-	-
+9251	straight	touch 1	-	-
+9256	straight	touch 1	-	-
+9261	straight	shift 1	-	-
+9263	straight	load 1	-	-
+9269	straight	half 1	-	-
+926A	straight	double 1	-	-
+926B	straight	sync 1	-	-
+B002	straight	band 0 2	-	-
+B003	straight	band 0 1	-	-
+B004	straight	band 0 0	-	-
+B005	straight	volume 0	-	-
+B008	straight	band 1 2	-	-
+B009	straight	band 1 1	-	-
+B00A	straight	band 1 0	-	-
+B00B	straight	volume 1	-	-
+B016	straight	cross	-	-
+B051	steps	wheel 0	-	-
+B052	steps	wheel 0	-	-
+B054	steps	browse	-	-
+B066	straight	filter 0	-	-
+B067	straight	filter 1	-	-
+B251	steps	wheel 1	-	-
+B252	steps	wheel 1	-	-
+E000	turned	pitch 0	-	-
+E200	turned	pitch 1	-	-
+@	mc7000	Denon MC7000	894	F000207F0301F7	Denon-MC7000
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+9006	straight	touch 0	-	-
+9007	straight	vinyl 0	-	9007:7F:01
+900D	straight	lock 0	-	900D:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9032	straight	shift 0	-	9032:7F:01
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+9106	straight	touch 1	-	-
+9107	straight	vinyl 1	-	9107:7F:01
+910D	straight	lock 1	-	910D:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9132	straight	shift 1	-	9132:7F:01
+9400	straight	page 0 0	-	-
+940D	straight	page 0 1	-	-
+9500	straight	page 1 0	-	-
+950D	straight	page 1 1	-	-
+9433	straight	loop 0	-	9433:02:01
+9434	straight	half 0	-	-
+9435	straight	double 0	-	-
+9438	straight	loopin 0	-	-
+9439	straight	loopout 0	-	-
+9533	straight	loop 1	-	9533:02:01
+9534	straight	half 1	-	-
+9535	straight	double 1	-	-
+9538	straight	loopin 1	-	-
+9539	straight	loopout 1	-	-
+9F02	straight	load 0	-	-
+9F03	straight	load 1	-	-
+9F1F	straight	browsein	-	-
+9414	straight	pad 0 0	-	9414:10:01
+941C	straight	clear 0 0	-	941C:10:01
+9514	straight	pad 1 0	-	9514:39:01
+951C	straight	clear 1 0	-	951C:39:01
+9415	straight	pad 0 1	-	9415:10:01
+941D	straight	clear 0 1	-	941D:10:01
+9515	straight	pad 1 1	-	9515:39:01
+951D	straight	clear 1 1	-	951D:39:01
+9416	straight	pad 0 2	-	9416:10:01
+941E	straight	clear 0 2	-	941E:10:01
+9516	straight	pad 1 2	-	9516:39:01
+951E	straight	clear 1 2	-	951E:39:01
+9417	straight	pad 0 3	-	9417:10:01
+941F	straight	clear 0 3	-	941F:10:01
+9517	straight	pad 1 3	-	9517:39:01
+951F	straight	clear 1 3	-	951F:39:01
+9418	straight	pad 0 4	-	9418:10:01
+9420	straight	clear 0 4	-	9420:10:01
+9518	straight	pad 1 4	-	9518:39:01
+9520	straight	clear 1 4	-	9520:39:01
+9419	straight	pad 0 5	-	9419:10:01
+9421	straight	clear 0 5	-	9421:10:01
+9519	straight	pad 1 5	-	9519:39:01
+9521	straight	clear 1 5	-	9521:39:01
+941A	straight	pad 0 6	-	941A:10:01
+9422	straight	clear 0 6	-	9422:10:01
+951A	straight	pad 1 6	-	951A:39:01
+9522	straight	clear 1 6	-	9522:39:01
+941B	straight	pad 0 7	-	941B:10:01
+9423	straight	clear 0 7	-	9423:10:01
+951B	straight	pad 1 7	-	951B:39:01
+9523	straight	clear 1 7	-	9523:39:01
+B006	steps	wheel 0	-	-
+B009	turned	pitch 0	77	-
+B017	straight	band 0 2	-	-
+B018	straight	band 0 1	-	-
+B019	straight	band 0 0	-	-
+B01A	straight	filter 0	-	-
+B01C	straight	volume 0	-	-
+B106	steps	wheel 1	-	-
+B109	turned	pitch 1	77	-
+B117	straight	band 1 2	-	-
+B118	straight	band 1 1	-	-
+B119	straight	band 1 0	-	-
+B11A	straight	filter 1	-	-
+B11C	straight	volume 1	-	-
+BF00	steps	browse	-	-
+BF08	straight	cross	-	-
+@	mixage	Reloop Mixage	620	-	Reloop-Mixage
+9004	straight	vinyl 0	-	9004:7F:00
+9005	straight	loop 0	-	9005:7F:00
+9009	straight	sync 0	-	9009:7F:00
+900B	straight	cue 0	-	900B:7F:00
+900C	straight	play 0	-	900C:7F:00
+900D	straight	load 0	-	900D:7F:00
+900E	straight	ear 0	-	900E:7F:00
+901F	straight	browsein	-	-
+9024	straight	touch 0	-	-
+902A	straight	shift 0	-	-
+9044	straight	loopin 0	-	9005:7F:00
+9045	straight	loopout 0	-	9006:7F:00
+9047	straight	lock 0	-	-
+9048	straight	mark 0 0	-	-
+9049	straight	mark 0 1	-	-
+904A	straight	mark 0 2	-	-
+904B	straight	mark 0 3	-	-
+9052	straight	loopin 1	-	9013:7F:00
+9053	straight	loopout 1	-	9014:7F:00
+9055	straight	lock 1	-	-
+9012	straight	vinyl 1	-	9012:7F:00
+9013	straight	loop 1	-	9013:7F:00
+9017	straight	sync 1	-	9017:7F:00
+9019	straight	cue 1	-	9019:7F:00
+901A	straight	play 1	-	901A:7F:00
+901B	straight	load 1	-	901B:7F:00
+901C	straight	ear 1	-	901C:7F:00
+9025	straight	touch 1	-	-
+902B	straight	shift 1	-	-
+9056	straight	mark 1 0	-	-
+9057	straight	mark 1 1	-	-
+9058	straight	mark 1 2	-	-
+9059	straight	mark 1 3	-	-
+B01F	steps	browse	-	-
+B024	steps	wheel 0	-	-
+B025	steps	wheel 1	-	-
+B031	straight	cross	-	-
+B035	straight	band 0 2	-	-
+B036	straight	band 0 1	-	-
+B037	straight	band 0 0	-	-
+B038	straight	volume 0	-	-
+B03B	straight	band 1 2	-	-
+B03C	straight	band 1 1	-	-
+B03D	straight	band 1 0	-	-
+B03E	straight	volume 1	-	-
+E000	straight	pitch 0	-	-
+E100	straight	pitch 1	-	-
+@	mixstreampro	Numark Mixstream Pro	0	-	Numark-Mixstream-Pro
+920A	straight	play 0	-	920A:7F:01
+9209	straight	cue 0	-	9209:7F:01
+9208	straight	sync 0	-	9208:7F:01
+900D	straight	ear 0	-	900D:7F:01
+9F01	straight	load 0	-	-
+921C	straight	shift 0	-	-
+9223	straight	vinyl 0	-	9223:7F:01
+9221	straight	touch 0	-	-
+930A	straight	play 1	-	930A:7F:01
+9309	straight	cue 1	-	9309:7F:01
+9308	straight	sync 1	-	9308:7F:01
+910D	straight	ear 1	-	910D:7F:01
+9F02	straight	load 1	-	-
+931C	straight	shift 1	-	-
+9323	straight	vinyl 1	-	9323:7F:01
+9321	straight	touch 1	-	-
+920B	straight	page 0 0	-	920B:7F:01
+920E	straight	page 0 1	-	920E:7F:01
+930B	straight	page 1 0	-	930B:7F:01
+930E	straight	page 1 1	-	930E:7F:01
+920F	straight	pad 0 0	-	920F:7F:01
+930F	straight	pad 1 0	-	930F:7F:01
+9210	straight	pad 0 1	-	9210:7F:01
+9310	straight	pad 1 1	-	9310:7F:01
+9211	straight	pad 0 2	-	9211:7F:01
+9311	straight	pad 1 2	-	9311:7F:01
+9212	straight	pad 0 3	-	9212:7F:01
+9312	straight	pad 1 3	-	9312:7F:01
+B00E	straight	volume 0	-	-
+B10E	straight	volume 1	-	-
+B004	straight	band 0 2	-	-
+B104	straight	band 1 2	-	-
+B006	straight	band 0 1	-	-
+B106	straight	band 1 1	-	-
+B008	straight	band 0 0	-	-
+B108	straight	band 1 0	-	-
+B00B	straight	filter 0	-	-
+B10B	straight	filter 1	-	-
+B21F	straight	pitch 0	4B	-
+B31F	straight	pitch 1	4B	-
+B237	steps	wheel 0	-	-
+B24D	steps	wheel 0	-	-
+B337	steps	wheel 1	-	-
+B34D	steps	wheel 1	-	-
+BF05	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF0E	straight	cross	-	-
+@	mixtrack	Numark MIXTRACK	512	-	Numark MIXTRACK
+903B	straight	play 0	-	903B:64:00
+9033	straight	cue 0	-	9033:64:00
+9040	straight	sync 0	-	9040:64:00
+9065	straight	ear 0	-	9065:64:00
+904B	straight	load 0	-	-
+9051	straight	lock 0	-	9051:64:00
+9048	straight	vinyl 0	-	9048:64:00
+904E	straight	touch 0	-	-
+9042	straight	play 1	-	9042:64:00
+903C	straight	cue 1	-	903C:64:00
+9047	straight	sync 1	-	9047:64:00
+9066	straight	ear 1	-	9066:64:00
+9034	straight	load 1	-	-
+9052	straight	lock 1	-	9052:64:00
+9050	straight	vinyl 1	-	9050:64:00
+904D	straight	touch 1	-	-
+9053	straight	loopin 0	-	9053:64:00
+9054	straight	loopout 0	-	9054:64:00
+9055	straight	loop 0	-	9055:64:00
+9056	straight	loopin 1	-	9056:64:00
+9057	straight	loopout 1	-	9057:64:00
+9058	straight	loop 1	-	9058:64:00
+B008	straight	volume 0	-	-
+B009	straight	volume 1	-	-
+B00D	turned	pitch 0	-	-
+B00E	turned	pitch 1	-	-
+B014	straight	band 0 0	-	-
+B015	straight	band 1 0	-	-
+B012	straight	band 0 1	-	-
+B013	straight	band 1 1	-	-
+B010	straight	band 0 2	-	-
+B011	straight	band 1 2	-	-
+B019	steps	wheel 0	-	-
+B018	steps	wheel 1	-	-
+B01A	steps	browse	-	-
+9069	straight	browsein	-	-
+B00A	turned	cross	-	-
+@	mixtrack2	Numark Mixtrack 2	600	-	Numark Mixtrack 2
+903B	straight	play 0	-	903B:64:00
+9033	straight	cue 0	-	9033:64:00
+9040	straight	sync 0	-	9040:64:00
+9051	straight	ear 0	-	9051:64:00
+904B	straight	load 0	-	-
+9048	straight	vinyl 0	-	9048:64:00
+9061	straight	shift 0	-	-
+904D	straight	touch 0	-	-
+9042	straight	play 1	-	9042:64:00
+903C	straight	cue 1	-	903C:64:00
+9047	straight	sync 1	-	9047:64:00
+9052	straight	ear 1	-	9052:64:00
+9034	straight	load 1	-	-
+9050	straight	vinyl 1	-	9050:64:00
+9062	straight	shift 1	-	-
+904E	straight	touch 1	-	-
+9053	straight	loopin 0	-	9053:64:00
+9054	straight	loopout 0	-	9054:64:00
+9055	straight	loop 0	-	9055:64:00
+9063	straight	half 0	-	-
+9056	straight	loopin 1	-	9056:64:00
+9057	straight	loopout 1	-	9057:64:00
+9058	straight	loop 1	-	9058:64:00
+9064	straight	half 1	-	-
+906D	straight	mark 0 0	-	906D:64:00
+9071	straight	mark 1 0	-	9071:64:00
+906E	straight	mark 0 1	-	906E:64:00
+9072	straight	mark 1 1	-	9072:64:00
+906F	straight	mark 0 2	-	906F:64:00
+9073	straight	mark 1 2	-	9073:64:00
+B016	straight	volume 0	-	-
+B007	straight	volume 1	-	-
+B00D	straight	pitch 0	-	-
+B00E	straight	pitch 1	-	-
+B014	straight	band 0 0	-	-
+B015	straight	band 1 0	-	-
+B012	straight	band 0 1	-	-
+B013	straight	band 1 1	-	-
+B010	straight	band 0 2	-	-
+B011	straight	band 1 2	-	-
+B019	steps	wheel 0	-	-
+B018	steps	wheel 1	-	-
+B01A	steps	browse	-	-
+9076	straight	browsein	-	-
+9077	straight	browsein	-	-
+B00A	turned	cross	-	-
+@	mixtrack3	Numark Mixtrack 3	1200	-	Numark-Mixtrack-3
+9101	straight	play 0	-	9101:7F:00
+9103	straight	cue 0	-	9103:7F:00
+9102	straight	sync 0	-	9102:7F:00
+900E	straight	ear 0	-	900E:7F:00
+9010	straight	load 0	-	-
+9106	straight	vinyl 0	-	9106:7F:00
+910B	straight	shift 0	-	-
+910C	straight	touch 0	-	-
+9201	straight	play 1	-	9201:7F:00
+9203	straight	cue 1	-	9203:7F:00
+9202	straight	sync 1	-	9202:7F:00
+900F	straight	ear 1	-	900F:7F:00
+9011	straight	load 1	-	-
+9206	straight	vinyl 1	-	9206:7F:00
+920B	straight	shift 1	-	-
+920C	straight	touch 1	-	-
+9113	straight	loopin 0	-	9113:20:00
+9114	straight	loopout 0	-	9114:20:00
+9115	straight	loop 0	-	9115:20:00
+9116	straight	half 0	-	9116:20:00
+9213	straight	loopin 1	-	9213:20:00
+9214	straight	loopout 1	-	9214:20:00
+9215	straight	loop 1	-	9215:20:00
+9216	straight	half 1	-	9216:20:00
+911B	straight	mark 0 0	-	911B:7F:00
+921B	straight	mark 1 0	-	921B:7F:00
+911C	straight	mark 0 1	-	911C:7F:00
+921C	straight	mark 1 1	-	921C:7F:00
+911D	straight	mark 0 2	-	911D:7F:00
+921D	straight	mark 1 2	-	921D:7F:00
+911E	straight	mark 0 3	-	911E:7F:00
+921E	straight	mark 1 3	-	921E:7F:00
+9117	straight	turn 0 2	-	9117:60:00
+9217	straight	turn 1 2	-	9217:60:00
+9118	straight	turn 0 3	-	9118:60:00
+9218	straight	turn 1 3	-	9218:60:00
+9119	straight	turn 0 4	-	9119:60:00
+9219	straight	turn 1 4	-	9219:60:00
+911A	straight	turn 0 5	-	911A:60:00
+921A	straight	turn 1 5	-	921A:60:00
+B105	straight	volume 0	-	-
+B205	straight	volume 1	-	-
+B104	straight	filter 0	-	-
+B204	straight	filter 1	-	-
+B118	turned	pitch 0	38	-
+B218	turned	pitch 1	38	-
+B103	straight	band 0 0	-	-
+B203	straight	band 1 0	-	-
+B102	straight	band 0 1	-	-
+B202	straight	band 1 1	-	-
+B101	straight	band 0 2	-	-
+B201	straight	band 1 2	-	-
+B111	steps	wheel 0	-	-
+B211	steps	wheel 1	-	-
+B017	steps	browse	-	-
+9012	straight	browsein	-	-
+B007	straight	cross	-	-
+@	mixtrackplatinum	Numark Mixtrack Platinum	1240	F000013F7F3A60000404010000F7	Numark Mixtrack Platinum
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9010	straight	load 0	-	-
+9007	straight	vinyl 0	-	9007:7F:01
+9006	straight	touch 0	-	-
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9110	straight	load 1	-	-
+9107	straight	vinyl 1	-	9107:7F:01
+9106	straight	touch 1	-	-
+940B	straight	page 0 0	-	-
+9406	straight	page 0 1	-	-
+950B	straight	page 1 0	-	-
+9506	straight	page 1 1	-	-
+9418	straight	mark 0 0	-	9418:7F:00
+9518	straight	mark 1 0	-	9518:7F:00
+9419	straight	mark 0 1	-	9419:7F:00
+9519	straight	mark 1 1	-	9519:7F:00
+941A	straight	mark 0 2	-	941A:7F:00
+951A	straight	mark 1 2	-	951A:7F:00
+941B	straight	mark 0 3	-	941B:7F:00
+951B	straight	mark 1 3	-	951B:7F:00
+9414	straight	turn 0 1	-	9414:40:00
+9514	straight	turn 1 1	-	9514:40:00
+9415	straight	turn 0 2	-	9415:40:00
+9515	straight	turn 1 2	-	9515:40:00
+9416	straight	turn 0 3	-	9416:40:00
+9516	straight	turn 1 3	-	9516:40:00
+9417	straight	turn 0 4	-	9417:40:00
+9517	straight	turn 1 4	-	9517:40:00
+941F	straight	turn 0 0	-	941F:40:00
+951F	straight	turn 1 0	-	951F:40:00
+9438	straight	loopin 0	-	9438:01:00
+9439	straight	loopout 0	-	9439:01:00
+9432	straight	loop 0	-	9432:01:00
+9434	straight	half 0	-	9434:01:00
+9435	straight	double 0	-	9435:01:00
+9538	straight	loopin 1	-	9538:01:00
+9539	straight	loopout 1	-	9539:01:00
+9532	straight	loop 1	-	9532:01:00
+9534	straight	half 1	-	9534:01:00
+9535	straight	double 1	-	9535:01:00
+B01C	straight	volume 0	-	-
+B11C	straight	volume 1	-	-
+B01A	straight	filter 0	-	-
+B11A	straight	filter 1	-	-
+B019	straight	band 0 0	-	-
+B119	straight	band 1 0	-	-
+B018	straight	band 0 1	-	-
+B118	straight	band 1 1	-	-
+B017	straight	band 0 2	-	-
+B117	straight	band 1 2	-	-
+B009	turned	pitch 0	77	-
+B109	turned	pitch 1	77	-
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+BF00	steps	browse	-	-
+9F1F	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	mixtrackplatinumfx	Numark Mixtrack Platinum FX	1024	F07E000601F7 F000207F13F7 F000207F0301F7	Numark Mixtrack Platinum FX
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+9007	straight	vinyl 0	-	9007:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9006	straight	touch 0	-	-
+9020	straight	shift 0	-	-
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+9107	straight	vinyl 1	-	9107:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9106	straight	touch 1	-	-
+9120	straight	shift 1	-	-
+9400	straight	page 0 0	-	9400:7F:01
+940D	straight	page 0 1	-	940D:7F:01
+9500	straight	page 1 0	-	9500:7F:01
+950D	straight	page 1 1	-	950D:7F:01
+9414	straight	pad 0 0	-	9414:7F:01
+9514	straight	pad 1 0	-	9514:7F:01
+9415	straight	pad 0 1	-	9415:7F:01
+9515	straight	pad 1 1	-	9515:7F:01
+9416	straight	pad 0 2	-	9416:7F:01
+9516	straight	pad 1 2	-	9516:7F:01
+9417	straight	pad 0 3	-	9417:7F:01
+9517	straight	pad 1 3	-	9517:7F:01
+9418	straight	pad 0 4	-	9418:7F:01
+9518	straight	pad 1 4	-	9518:7F:01
+9419	straight	pad 0 5	-	9419:7F:01
+9519	straight	pad 1 5	-	9519:7F:01
+941A	straight	pad 0 6	-	941A:7F:01
+951A	straight	pad 1 6	-	951A:7F:01
+941B	straight	pad 0 7	-	941B:7F:01
+951B	straight	pad 1 7	-	951B:7F:01
+9434	straight	half 0	-	-
+9435	straight	double 0	-	-
+9534	straight	half 1	-	-
+9535	straight	double 1	-	-
+9440	straight	loop 0	-	9440:7F:01
+9540	straight	loop 1	-	9540:7F:01
+9F02	straight	load 0	-	-
+9F03	straight	load 1	-	-
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+B009	turned	pitch 0	29	-
+B109	turned	pitch 1	29	-
+B01C	straight	volume 0	-	-
+B11C	straight	volume 1	-	-
+B019	straight	band 0 0	-	-
+B119	straight	band 1 0	-	-
+B018	straight	band 0 1	-	-
+B118	straight	band 1 1	-	-
+B017	straight	band 0 2	-	-
+B117	straight	band 1 2	-	-
+B01A	straight	filter 0	-	-
+B11A	straight	filter 1	-	-
+BF00	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	mixtrackpro	Numark Mixtrack Pro	600	-	Numark Mixtrack Pro
+903B	straight	play 0	-	903B:64:00
+9033	straight	cue 0	-	9033:64:00
+9040	straight	sync 0	-	9040:64:00
+9065	straight	ear 0	-	9065:64:00
+904B	straight	load 0	-	-
+9051	straight	lock 0	-	9051:64:00
+9048	straight	vinyl 0	-	9048:64:00
+904E	straight	touch 0	-	-
+9042	straight	play 1	-	9042:64:00
+903C	straight	cue 1	-	903C:64:00
+9047	straight	sync 1	-	9047:64:00
+9066	straight	ear 1	-	9066:64:00
+9034	straight	load 1	-	-
+9052	straight	lock 1	-	9052:64:00
+9050	straight	vinyl 1	-	9050:64:00
+904D	straight	touch 1	-	-
+9053	straight	loopin 0	-	9053:64:00
+9054	straight	loopout 0	-	9054:64:00
+9055	straight	loop 0	-	9055:64:00
+9056	straight	loopin 1	-	9056:64:00
+9057	straight	loopout 1	-	9057:64:00
+9058	straight	loop 1	-	9058:64:00
+905A	straight	mark 0 0	-	905A:64:00
+905E	straight	mark 1 0	-	905E:64:00
+905B	straight	mark 0 1	-	905B:64:00
+905F	straight	mark 1 1	-	905F:64:00
+905C	straight	mark 0 2	-	905C:64:00
+9060	straight	mark 1 2	-	9060:64:00
+B008	straight	volume 0	-	-
+B009	straight	volume 1	-	-
+B00D	straight	pitch 0	-	-
+B00E	straight	pitch 1	-	-
+B014	straight	band 0 0	-	-
+B015	straight	band 1 0	-	-
+B012	straight	band 0 1	-	-
+B013	straight	band 1 1	-	-
+B010	straight	band 0 2	-	-
+B011	straight	band 1 2	-	-
+B019	steps	wheel 0	-	-
+B018	steps	wheel 1	-	-
+B01A	steps	browse	-	-
+9069	straight	browsein	-	-
+B00A	turned	cross	-	-
+@	mixtrackprofx	Numark Mixtrack Pro FX	1024	F07E000601F7 F000207F03F7 F000207F0301F7	Numark Mixtrack Pro FX
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+9007	straight	vinyl 0	-	9007:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9006	straight	touch 0	-	-
+9020	straight	shift 0	-	-
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+9107	straight	vinyl 1	-	9107:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9106	straight	touch 1	-	-
+9120	straight	shift 1	-	-
+9400	straight	page 0 0	-	9400:7F:01
+940D	straight	page 0 1	-	940D:7F:01
+9500	straight	page 1 0	-	9500:7F:01
+950D	straight	page 1 1	-	950D:7F:01
+9414	straight	pad 0 0	-	9414:7F:01
+9514	straight	pad 1 0	-	9514:7F:01
+9415	straight	pad 0 1	-	9415:7F:01
+9515	straight	pad 1 1	-	9515:7F:01
+9416	straight	pad 0 2	-	9416:7F:01
+9516	straight	pad 1 2	-	9516:7F:01
+9417	straight	pad 0 3	-	9417:7F:01
+9517	straight	pad 1 3	-	9517:7F:01
+9418	straight	pad 0 4	-	9418:7F:01
+9518	straight	pad 1 4	-	9518:7F:01
+9419	straight	pad 0 5	-	9419:7F:01
+9519	straight	pad 1 5	-	9519:7F:01
+941A	straight	pad 0 6	-	941A:7F:01
+951A	straight	pad 1 6	-	951A:7F:01
+941B	straight	pad 0 7	-	941B:7F:01
+951B	straight	pad 1 7	-	951B:7F:01
+9434	straight	half 0	-	-
+9435	straight	double 0	-	-
+9534	straight	half 1	-	-
+9535	straight	double 1	-	-
+9440	straight	loop 0	-	9440:7F:01
+9540	straight	loop 1	-	9540:7F:01
+9F02	straight	load 0	-	-
+9F03	straight	load 1	-	-
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+B009	turned	pitch 0	29	-
+B109	turned	pitch 1	29	-
+B01C	straight	volume 0	-	-
+B11C	straight	volume 1	-	-
+B019	straight	band 0 0	-	-
+B119	straight	band 1 0	-	-
+B018	straight	band 0 1	-	-
+B118	straight	band 1 1	-	-
+B017	straight	band 0 2	-	-
+B117	straight	band 1 2	-	-
+B01A	straight	filter 0	-	-
+B11A	straight	filter 1	-	-
+BF00	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	n4	Numark N4	600	F000013F7F47600001540100000000F7	Numark N4
+9111	straight	play 0	-	9111:7F:00
+9110	straight	cue 0	-	9110:7F:00
+910F	straight	sync 0	-	910F:7F:00
+9031	straight	ear 0	-	9031:7F:00
+9106	straight	load 0	-	-
+911B	straight	lock 0	-	911B:7F:00
+912C	straight	vinyl 0	-	-
+9112	straight	shift 0	-	-
+9211	straight	play 1	-	9211:7F:00
+9210	straight	cue 1	-	9210:7F:00
+920F	straight	sync 1	-	920F:7F:00
+9032	straight	ear 1	-	9032:7F:00
+9206	straight	load 1	-	-
+921B	straight	lock 1	-	921B:7F:00
+922C	straight	vinyl 1	-	-
+9212	straight	shift 1	-	-
+9113	straight	loopin 0	-	-
+9114	straight	loopout 0	-	-
+9116	straight	loop 0	-	9116:7F:00
+9213	straight	loopin 1	-	-
+9214	straight	loopout 1	-	-
+9216	straight	loop 1	-	9216:7F:00
+9127	straight	mark 0 0	-	9127:7F:00
+9227	straight	mark 1 0	-	9227:7F:00
+9128	straight	mark 0 1	-	9128:7F:00
+9228	straight	mark 1 1	-	9228:7F:00
+9129	straight	mark 0 2	-	9129:7F:00
+9229	straight	mark 1 2	-	9229:7F:00
+912A	straight	mark 0 3	-	912A:7F:00
+922A	straight	mark 1 3	-	922A:7F:00
+B008	straight	volume 0	28	-
+B00D	straight	volume 1	2D	-
+B009	straight	band 0 0	29	-
+B00E	straight	band 1 0	2E	-
+B00A	straight	band 0 1	2A	-
+B00F	straight	band 1 1	2F	-
+B00B	straight	band 0 2	2B	-
+B010	straight	band 1 2	30	-
+B101	turned	pitch 0	21	-
+B201	turned	pitch 1	21	-
+B007	straight	cross	27	-
+B120	steps	wheel 0	-	-
+B220	steps	wheel 1	-	-
+B044	steps	browse	-	-
+9008	straight	browsein	-	-
+@	ns4fx	Numark NS4FX	1240	F000013F7F3A60000404010000F7	Numark NS4FX
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9F02	straight	load 0	-	-
+9020	straight	shift 0	-	-
+9007	straight	vinyl 0	-	9007:7F:01
+9006	straight	touch 0	-	-
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9F03	straight	load 1	-	-
+9120	straight	shift 1	-	-
+9107	straight	vinyl 1	-	9107:7F:01
+9106	straight	touch 1	-	-
+9400	straight	page 0 0	-	9400:7F:01
+940D	straight	page 0 1	-	940D:7F:00
+9500	straight	page 1 0	-	9500:7F:01
+950D	straight	page 1 1	-	950D:7F:00
+9414	straight	pad 0 0	-	9414:7F:00
+9514	straight	pad 1 0	-	9514:7F:00
+9415	straight	pad 0 1	-	9415:7F:00
+9515	straight	pad 1 1	-	9515:7F:00
+9416	straight	pad 0 2	-	9416:7F:00
+9516	straight	pad 1 2	-	9516:7F:00
+9417	straight	pad 0 3	-	9417:7F:00
+9517	straight	pad 1 3	-	9517:7F:00
+9420	straight	mark 0 4	-	9420:7F:00
+9520	straight	mark 1 4	-	9520:7F:00
+9421	straight	mark 0 5	-	9421:7F:00
+9521	straight	mark 1 5	-	9521:7F:00
+9422	straight	mark 0 6	-	9422:7F:00
+9522	straight	mark 1 6	-	9522:7F:00
+9423	straight	mark 0 7	-	9423:7F:00
+9523	straight	mark 1 7	-	9523:7F:00
+9434	straight	half 0	-	9434:7F:01
+9435	straight	double 0	-	9435:7F:01
+9436	straight	loopin 0	-	9436:7F:01
+9437	straight	loopout 0	-	9437:7F:01
+9440	straight	loop 0	-	9440:7F:01
+9534	straight	half 1	-	9534:7F:01
+9535	straight	double 1	-	9535:7F:01
+9537	straight	loopin 1	-	9537:7F:01
+9536	straight	loopout 1	-	9536:7F:01
+9540	straight	loop 1	-	9540:7F:01
+B01C	straight	volume 0	-	-
+B11C	straight	volume 1	-	-
+B019	straight	band 0 0	-	-
+B119	straight	band 1 0	-	-
+B018	straight	band 0 1	-	-
+B118	straight	band 1 1	-	-
+B017	straight	band 0 2	-	-
+B117	straight	band 1 2	-	-
+B01A	straight	filter 0	-	-
+B11A	straight	filter 1	-	-
+B009	turned	pitch 0	29	-
+B109	turned	pitch 1	29	-
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+BF00	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	ns6ii	Numark NS6II	1000	F000207F0301F7	Numark NS6II
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+901B	straight	ear 0	-	901B:7F:00
+9F02	straight	load 0	-	9F02:7F:01
+9020	straight	shift 0	-	-
+9007	straight	vinyl 0	-	9007:7F:01
+9006	straight	touch 0	-	-
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+911B	straight	ear 1	-	911B:7F:00
+9F03	straight	load 1	-	9F03:7F:01
+9120	straight	shift 1	-	-
+9107	straight	vinyl 1	-	9107:7F:01
+9106	straight	touch 1	-	-
+9400	straight	page 0 0	-	9400:04:01
+9410	straight	page 0 1	-	9410:04:01
+9500	straight	page 1 0	-	9500:04:01
+9510	straight	page 1 1	-	9510:04:01
+9414	straight	pad 0 0	-	9414:0F:00
+9514	straight	pad 1 0	-	9514:38:00
+9415	straight	pad 0 1	-	9415:0F:00
+9515	straight	pad 1 1	-	9515:38:00
+9416	straight	pad 0 2	-	9416:0F:00
+9516	straight	pad 1 2	-	9516:38:00
+9417	straight	pad 0 3	-	9417:0F:00
+9517	straight	pad 1 3	-	9517:38:00
+9418	straight	pad 0 4	-	9418:0F:00
+9518	straight	pad 1 4	-	9518:38:00
+9419	straight	pad 0 5	-	9419:0F:00
+9519	straight	pad 1 5	-	9519:38:00
+941A	straight	pad 0 6	-	941A:0F:00
+951A	straight	pad 1 6	-	951A:38:00
+941B	straight	pad 0 7	-	941B:0F:00
+951B	straight	pad 1 7	-	951B:38:00
+B01C	straight	volume 0	-	-
+B11C	straight	volume 1	-	-
+B019	straight	band 0 0	-	-
+B119	straight	band 1 0	-	-
+B018	straight	band 0 1	-	-
+B118	straight	band 1 1	-	-
+B017	straight	band 0 2	-	-
+B117	straight	band 1 2	-	-
+B01A	straight	filter 0	-	-
+B11A	straight	filter 1	-	-
+B009	turned	pitch 0	29	-
+B109	turned	pitch 1	29	-
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+BF00	steps	browse	-	-
+9F06	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	ns7	Numark NS7	0	-	Numark NS7
+9011	straight	play 0	-	B009:7F:00
+9010	straight	cue 0	-	B008:7F:00
+900F	straight	sync 0	-	-
+900C	straight	load 0	-	-
+901B	straight	lock 0	-	-
+9021	straight	vinyl 0	-	-
+9032	straight	play 1	-	B01F:7F:00
+9031	straight	cue 1	-	B01E:7F:00
+9030	straight	sync 1	-	-
+900E	straight	load 1	-	-
+903C	straight	lock 1	-	-
+9042	straight	vinyl 1	-	-
+9028	straight	loopin 0	-	-
+9029	straight	loopout 0	-	-
+9049	straight	loopin 1	-	-
+9050	straight	loopout 1	-	-
+9013	straight	mark 0 0	-	-
+9034	straight	mark 1 0	-	-
+9014	straight	mark 0 1	-	-
+9035	straight	mark 1 1	-	-
+9015	straight	mark 0 2	-	-
+9036	straight	mark 1 2	-	-
+9016	straight	mark 0 3	-	-
+9037	straight	mark 1 3	-	-
+9017	straight	mark 0 4	-	-
+9038	straight	mark 1 4	-	-
+B008	straight	volume 0	-	-
+B00D	straight	volume 1	-	-
+B009	straight	band 0 0	-	-
+B00E	straight	band 1 0	-	-
+B00A	straight	band 0 1	-	-
+B00F	straight	band 1 1	-	-
+B00B	straight	band 0 2	-	-
+B010	straight	band 1 2	-	-
+B004	straight	pitch 0	-	-
+B005	straight	pitch 1	-	-
+B007	straight	cross	-	-
+B000	steps	wheel 0	-	-
+B002	steps	wheel 1	-	-
+@	omnicontrol	Numark Omni Control	128	-	Numark Omni Control
+9043	straight	play 0	-	903E:64:00
+9033	straight	cue 0	-	903C:64:00
+9040	straight	sync 0	-	-
+9030	straight	ear 0	-	9035:64:00
+904B	straight	load 0	-	-
+9038	straight	lock 0	-	9036:64:00
+9049	straight	loopin 0	-	-
+904A	straight	loopout 0	-	903B:64:00
+904C	straight	play 1	-	904E:64:00
+903C	straight	cue 1	-	904C:64:00
+9047	straight	sync 1	-	-
+9037	straight	ear 1	-	9040:64:00
+9034	straight	load 1	-	-
+903F	straight	lock 1	-	9041:64:00
+904D	straight	loopin 1	-	-
+904E	straight	loopout 1	-	904B:64:00
+B008	straight	volume 0	-	-
+B009	straight	volume 1	-	-
+B014	straight	band 0 0	-	-
+B015	straight	band 1 0	-	-
+B012	straight	band 0 1	-	-
+B013	straight	band 1 1	-	-
+B010	straight	band 0 2	-	-
+B011	straight	band 1 2	-	-
+B00B	straight	pitch 0	-	-
+B00C	straight	pitch 1	-	-
+B00A	turned	cross	-	-
+B018	steps	wheel 0	-	-
+B019	steps	wheel 1	-	-
+B01A	steps	browse	-	-
+9048	straight	browsein	-	-
+@	p32	Hercules P32 DJ	0	B07F7F	Hercules P32 DJ
+9001	straight	browsein	-	-
+9107	straight	shift 0	-	-
+9108	straight	sync 0	-	9108:7F:00
+9109	straight	cue 0	-	9109:7F:00
+910A	straight	play 0	-	910A:7F:00
+910F	straight	load 0	-	-
+9110	straight	ear 0	-	9110:7F:00
+9150	straight	loopin 0	-	9150:7D:7F
+9151	straight	loopout 0	-	9151:7D:7F
+9152	straight	loop 0	-	9152:7D:7E
+915C	straight	mark 0 4	-	915C:7E:00
+915D	straight	mark 0 5	-	915D:7E:00
+915E	straight	mark 0 6	-	915E:7E:00
+915F	straight	mark 0 7	-	915F:7E:00
+9160	straight	mark 0 0	-	9160:7E:00
+9161	straight	mark 0 1	-	9161:7E:00
+9162	straight	mark 0 2	-	9162:7E:00
+9163	straight	mark 0 3	-	9163:7E:00
+9207	straight	shift 1	-	-
+9208	straight	sync 1	-	9208:7F:00
+9209	straight	cue 1	-	9209:7F:00
+920A	straight	play 1	-	920A:7F:00
+920F	straight	load 1	-	-
+9210	straight	ear 1	-	9210:7F:00
+9250	straight	loopin 1	-	9250:7D:7F
+9251	straight	loopout 1	-	9251:7D:7F
+9252	straight	loop 1	-	9252:7D:7E
+925C	straight	mark 1 4	-	925C:7D:00
+925D	straight	mark 1 5	-	925D:7D:00
+925E	straight	mark 1 6	-	925E:7D:00
+925F	straight	mark 1 7	-	925F:7D:00
+9260	straight	mark 1 0	-	9260:7D:00
+9261	straight	mark 1 1	-	9261:7D:00
+9262	straight	mark 1 2	-	9262:7D:00
+9263	straight	mark 1 3	-	9263:7D:00
+945C	straight	clear 0 4	-	945C:7E:00
+945D	straight	clear 0 5	-	945D:7E:00
+945E	straight	clear 0 6	-	945E:7E:00
+945F	straight	clear 0 7	-	945F:7E:00
+9460	straight	clear 0 0	-	9460:7E:00
+9461	straight	clear 0 1	-	9461:7E:00
+9462	straight	clear 0 2	-	9462:7E:00
+9463	straight	clear 0 3	-	9463:7E:00
+955C	straight	clear 1 4	-	955C:7D:00
+955D	straight	clear 1 5	-	955D:7D:00
+955E	straight	clear 1 6	-	955E:7D:00
+955F	straight	clear 1 7	-	955F:7D:00
+9560	straight	clear 1 0	-	9560:7D:00
+9561	straight	clear 1 1	-	9561:7D:00
+9562	straight	clear 1 2	-	9562:7D:00
+9563	straight	clear 1 3	-	9563:7D:00
+B001	straight	cross	-	-
+B002	steps	browse	-	-
+B101	straight	volume 0	-	-
+B102	straight	band 0 0	-	-
+B103	straight	band 0 1	-	-
+B104	straight	band 0 2	-	-
+B201	straight	volume 1	-	-
+B202	straight	band 1 0	-	-
+B203	straight	band 1 1	-	-
+B204	straight	band 1 2	-	-
+@	partymix	Numark Party Mix	340	F000013F3848F7	Numark-Party-Mix
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+9007	straight	vinyl 0	-	9007:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+9107	straight	vinyl 1	-	9107:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9400	straight	page 0 0	-	-
+940B	straight	page 0 1	-	-
+9500	straight	page 1 0	-	-
+950B	straight	page 1 1	-	-
+9414	straight	pad 0 0	-	9414:7F:01
+9514	straight	pad 1 0	-	9514:7F:01
+9415	straight	pad 0 1	-	9415:7F:01
+9515	straight	pad 1 1	-	9515:7F:01
+9416	straight	pad 0 2	-	9416:7F:01
+9516	straight	pad 1 2	-	9516:7F:01
+9417	straight	pad 0 3	-	9417:7F:01
+9517	straight	pad 1 3	-	9517:7F:01
+9F02	straight	load 0	-	-
+9F03	straight	load 1	-	-
+B006	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+B009	straight	pitch 0	-	-
+B109	straight	pitch 1	-	-
+B01C	straight	volume 0	-	-
+B11C	straight	volume 1	-	-
+B019	straight	band 0 0	-	-
+B119	straight	band 1 0	-	-
+B018	straight	band 0 2	-	-
+B118	straight	band 1 2	-	-
+BF00	steps	browse	-	-
+9F00	straight	browsein	-	-
+BF08	straight	cross	-	-
+@	ready	Reloop Ready	300	F000207F00F7	Reloop Ready
+9000	straight	play 0	-	9000:7F:01
+9001	straight	cue 0	-	9001:7F:01
+9002	straight	sync 0	-	9002:7F:01
+9006	straight	touch 0	-	-
+900D	straight	lock 0	-	900D:7F:01
+900F	straight	vinyl 0	-	900F:7F:01
+901B	straight	ear 0	-	901B:7F:01
+9100	straight	play 1	-	9100:7F:01
+9101	straight	cue 1	-	9101:7F:01
+9102	straight	sync 1	-	9102:7F:01
+9106	straight	touch 1	-	-
+910D	straight	lock 1	-	910D:7F:01
+910F	straight	vinyl 1	-	910F:7F:01
+911B	straight	ear 1	-	911B:7F:01
+9414	straight	pad 0 0	-	9414:4F:00
+9415	straight	pad 0 1	-	9415:4F:00
+9416	straight	pad 0 2	-	9416:4F:00
+9417	straight	pad 0 3	-	9417:4F:00
+9418	straight	pad 0 4	-	9418:4F:00
+9419	straight	pad 0 5	-	9419:4F:00
+941A	straight	pad 0 6	-	941A:4F:00
+941B	straight	pad 0 7	-	941B:4F:00
+9514	straight	pad 1 0	-	9514:78:00
+9515	straight	pad 1 1	-	9515:78:00
+9516	straight	pad 1 2	-	9516:78:00
+9517	straight	pad 1 3	-	9517:78:00
+9518	straight	pad 1 4	-	9518:78:00
+9519	straight	pad 1 5	-	9519:78:00
+951A	straight	pad 1 6	-	951A:78:00
+951B	straight	pad 1 7	-	951B:78:00
+9400	straight	page 0 0	-	9400:43:03
+9405	straight	page 0 1	-	9405:43:03
+9500	straight	page 1 0	-	9500:43:03
+9505	straight	page 1 1	-	9505:43:03
+9440	straight	loop 0	-	-
+9540	straight	loop 1	-	-
+9E02	straight	load 0	-	9E02:7F:01
+9E03	straight	load 1	-	9E03:7F:01
+9E06	straight	browsein	-	-
+B006	steps	wheel 0	-	-
+B009	turned	pitch 0	3F	-
+B017	straight	band 0 2	-	-
+B019	straight	band 0 0	-	-
+B01A	straight	filter 0	-	-
+B01C	straight	volume 0	-	-
+B02B	steps	wheel 0	-	-
+B106	steps	wheel 1	-	-
+B109	turned	pitch 1	3F	-
+B117	straight	band 1 2	-	-
+B119	straight	band 1 0	-	-
+B11A	straight	filter 1	-	-
+B11C	straight	volume 1	-	-
+B12B	steps	wheel 1	-	-
+BE00	steps	browse	-	-
+BE08	straight	cross	-	-
+@	rmx2	Hercules DJ Console RMX 2	256	-	Hercules DJ Console RMX 2
+9009	straight	mark 0 0	-	9009:7F:00
+900A	straight	mark 0 1	-	900A:7F:00
+900B	straight	mark 0 2	-	900B:7F:00
+900C	straight	mark 0 3	-	900C:7F:00
+900D	straight	turn 0 3	-	900D:7F:00
+900E	straight	turn 0 2	-	900E:7F:00
+900F	straight	turn 0 1	-	900F:7F:00
+9010	straight	turn 0 0	-	9010:7F:00
+9019	straight	mark 1 0	-	9019:7F:00
+901A	straight	mark 1 1	-	901A:7F:00
+901B	straight	mark 1 2	-	901B:7F:00
+901C	straight	mark 1 3	-	901C:7F:00
+901D	straight	turn 1 3	-	901D:7F:00
+901E	straight	turn 1 2	-	901E:7F:00
+901F	straight	turn 1 1	-	901F:7F:00
+9020	straight	turn 1 0	-	9020:7F:00
+9021	straight	play 0	-	9021:7F:00
+9022	straight	cue 0	-	9022:7F:00
+9023	straight	sync 0	-	9023:7F:00
+9024	straight	load 0	-	-
+902E	straight	ear 0	-	902E:7F:00
+902F	straight	touch 0	-	-
+9032	straight	play 1	-	9032:7F:00
+9033	straight	cue 1	-	9033:7F:00
+9034	straight	sync 1	-	9034:7F:00
+9035	straight	load 1	-	-
+903F	straight	ear 1	-	903F:7F:00
+9040	straight	touch 1	-	-
+B009	straight	clear 0 0	-	-
+B00A	straight	clear 0 1	-	-
+B00B	straight	clear 0 2	-	-
+B00C	straight	clear 0 3	-	-
+B019	straight	clear 1 0	-	-
+B01A	straight	clear 1 1	-	-
+B01B	straight	clear 1 2	-	-
+B01C	straight	clear 1 3	-	-
+B030	steps	wheel 0	-	-
+B031	steps	wheel 1	-	-
+B032	steps	wheel 0	-	-
+B033	steps	wheel 1	-	-
+B036	straight	pitch 0	37	-
+B038	straight	pitch 1	39	-
+B03A	straight	volume 0	3B	-
+B03C	straight	band 0 2	-	-
+B03E	straight	band 0 1	-	-
+B040	straight	band 0 0	-	-
+B048	straight	cross	49	-
+B04A	straight	volume 1	4B	-
+B04C	straight	band 1 2	-	-
+B04E	straight	band 1 1	-	-
+B050	straight	band 1 0	-	-
+@	spin	Vestax Spin	300	-	Vestax Spin
+9020	straight	loop 0	-	9020:7F:00
+9021	straight	loopin 0	-	9021:7F:00
+9024	straight	vinyl 0	-	9024:7F:00
+9025	straight	ear 0	-	9025:7F:00
+902E	straight	touch 0	-	-
+9032	straight	play 0	-	9032:7F:00
+9035	straight	cue 0	-	9035:7F:00
+9042	straight	loopout 0	-	9042:7F:00
+9046	straight	sync 0	-	9046:7F:00
+9120	straight	loop 1	-	9120:7F:00
+9121	straight	loopin 1	-	9121:7F:00
+9124	straight	vinyl 1	-	9124:7F:00
+9125	straight	ear 1	-	9125:7F:00
+912E	straight	touch 1	-	-
+9132	straight	play 1	-	9132:7F:00
+9135	straight	cue 1	-	9135:7F:00
+9142	straight	loopout 1	-	9142:7F:00
+9146	straight	sync 1	-	9146:7F:00
+9260	straight	load 0	-	-
+9261	straight	load 1	-	-
+B00C	straight	volume 0	-	-
+B00E	turned	pitch 0	-	-
+B010	steps	wheel 0	-	-
+B015	straight	band 0 2	-	-
+B016	straight	band 0 1	-	-
+B017	straight	band 0 0	-	-
+B10C	straight	volume 1	-	-
+B10E	turned	pitch 1	-	-
+B110	steps	wheel 1	-	-
+B115	straight	band 1 2	-	-
+B116	straight	band 1 1	-	-
+B117	straight	band 1 0	-	-
+B208	straight	cross	-	-
+@	terminalmix24	Reloop Terminal Mix 2/4	800	-	Reloop Terminal Mix 2-4
+9002	straight	lock 0	-	9002:7F:00
+900B	straight	loop 0	-	-
+900C	straight	loopin 0	-	900C:7F:00
+900D	straight	loopout 0	-	900D:7F:00
+9010	straight	mark 0 0	-	9010:7F:00
+9011	straight	mark 0 1	-	9011:7F:00
+9012	straight	mark 0 2	-	9012:7F:00
+9013	straight	mark 0 3	-	9013:7F:00
+9018	straight	mark 0 4	-	9018:7F:00
+9019	straight	mark 0 5	-	9019:7F:00
+901A	straight	mark 0 6	-	901A:7F:00
+901B	straight	mark 0 7	-	901B:7F:00
+9056	straight	clear 0 0	-	9056:7F:00
+9057	straight	clear 0 1	-	9057:7F:00
+9058	straight	clear 0 2	-	9058:7F:00
+9059	straight	clear 0 3	-	9059:7F:00
+905E	straight	clear 0 4	-	905E:7F:00
+905F	straight	clear 0 5	-	905F:7F:00
+9060	straight	clear 0 6	-	9060:7F:00
+9061	straight	clear 0 7	-	9061:7F:00
+9021	straight	shift 0	-	-
+9022	straight	sync 0	-	9022:7F:00
+9024	straight	cue 0	-	9024:7F:00
+9025	straight	play 0	-	9025:7F:00
+9028	straight	touch 0	-	-
+9030	straight	ear 0	-	9030:7F:00
+9032	straight	load 0	-	9032:7F:00
+9039	straight	browsein	-	-
+9102	straight	lock 1	-	9102:7F:00
+910B	straight	loop 1	-	-
+910C	straight	loopin 1	-	910C:7F:00
+910D	straight	loopout 1	-	910D:7F:00
+9110	straight	mark 1 0	-	9110:7F:00
+9111	straight	mark 1 1	-	9111:7F:00
+9112	straight	mark 1 2	-	9112:7F:00
+9113	straight	mark 1 3	-	9113:7F:00
+9118	straight	mark 1 4	-	9118:7F:00
+9119	straight	mark 1 5	-	9119:7F:00
+911A	straight	mark 1 6	-	911A:7F:00
+911B	straight	mark 1 7	-	911B:7F:00
+9156	straight	clear 1 0	-	9156:7F:00
+9157	straight	clear 1 1	-	9157:7F:00
+9158	straight	clear 1 2	-	9158:7F:00
+9159	straight	clear 1 3	-	9159:7F:00
+915E	straight	clear 1 4	-	915E:7F:00
+915F	straight	clear 1 5	-	915F:7F:00
+9160	straight	clear 1 6	-	9160:7F:00
+9161	straight	clear 1 7	-	9161:7F:00
+9121	straight	shift 1	-	-
+9122	straight	sync 1	-	9122:7F:00
+9124	straight	cue 1	-	9124:7F:00
+9125	straight	play 1	-	9125:7F:00
+9128	straight	touch 1	-	-
+9130	straight	ear 1	-	9130:7F:00
+9132	straight	load 1	-	9132:7F:00
+B027	steps	wheel 0	-	-
+B028	steps	wheel 0	-	-
+B02C	straight	band 0 2	-	-
+B02D	straight	band 0 1	-	-
+B02E	straight	band 0 0	-	-
+B02F	straight	filter 0	-	-
+B031	straight	volume 0	-	-
+B039	steps	browse	-	-
+B03A	straight	cross	-	-
+B127	steps	wheel 1	-	-
+B128	steps	wheel 1	-	-
+B12C	straight	band 1 2	-	-
+B12D	straight	band 1 1	-	-
+B12E	straight	band 1 0	-	-
+B12F	straight	filter 1	-	-
+B131	straight	volume 1	-	-
+E000	turned	pitch 0	-	-
+E100	turned	pitch 1	-	-
+@	totalcontrol	Numark Total Control	128	-	Numark Total Control
+9043	straight	play 0	-	903E:64:00
+9033	straight	cue 0	-	903C:64:00
+9040	straight	sync 0	-	-
+9030	straight	ear 0	-	9035:64:00
+904B	straight	load 0	-	-
+9038	straight	lock 0	-	9036:64:00
+9049	straight	loopin 0	-	-
+904A	straight	loopout 0	-	903B:64:00
+904C	straight	play 1	-	904E:64:00
+903C	straight	cue 1	-	904C:64:00
+9047	straight	sync 1	-	-
+9037	straight	ear 1	-	9040:64:00
+9034	straight	load 1	-	-
+903F	straight	lock 1	-	9041:64:00
+904D	straight	loopin 1	-	-
+904E	straight	loopout 1	-	904B:64:00
+B008	straight	volume 0	-	-
+B009	straight	volume 1	-	-
+B014	straight	band 0 0	-	-
+B015	straight	band 1 0	-	-
+B012	straight	band 0 1	-	-
+B013	straight	band 1 1	-	-
+B010	straight	band 0 2	-	-
+B011	straight	band 1 2	-	-
+B00B	straight	pitch 0	-	-
+B00C	straight	pitch 1	-	-
+B00A	turned	cross	-	-
+B019	steps	wheel 0	-	-
+B018	steps	wheel 1	-	-
+B01A	steps	browse	-	-
+9048	straight	browsein	-	-
+@	typhoon	Vestax Typhoon	300	-	Vestax Typhoon
+9020	straight	loop 0	-	9020:7F:00
+9021	straight	half 0	-	9021:7F:00
+9025	straight	ear 0	-	9025:7F:00
+902E	straight	touch 0	-	-
+902F	straight	touch 0	-	-
+9032	straight	play 0	-	9032:7F:00
+9035	straight	cue 0	-	9035:7F:00
+9042	straight	double 0	-	9042:7F:00
+9046	straight	sync 0	-	9046:7F:00
+9120	straight	loop 1	-	9120:7F:00
+9121	straight	half 1	-	9121:7F:00
+9125	straight	ear 1	-	9125:7F:00
+912E	straight	touch 1	-	-
+912F	straight	touch 1	-	-
+9132	straight	play 1	-	9132:7F:00
+9135	straight	cue 1	-	9135:7F:00
+9142	straight	double 1	-	9142:7F:00
+9146	straight	sync 1	-	9146:7F:00
+9260	straight	load 0	-	-
+9261	straight	load 1	-	-
+B00C	straight	volume 0	-	-
+B00E	turned	pitch 0	-	-
+B010	steps	wheel 0	-	-
+B011	steps	wheel 0	-	-
+B015	straight	band 0 2	-	-
+B016	straight	band 0 1	-	-
+B017	straight	band 0 0	-	-
+B10C	straight	volume 1	-	-
+B10E	turned	pitch 1	-	-
+B110	steps	wheel 1	-	-
+B111	steps	wheel 1	-	-
+B115	straight	band 1 2	-	-
+B116	straight	band 1 1	-	-
+B117	straight	band 1 0	-	-
+B208	straight	cross	-	-
+@	umixcontrol2	MixVibes U-Mix Control 2	0	-	MixVibes U-Mix Control 2
+9002	straight	play 0	-	-
+9001	straight	cue 0	-	-
+9003	straight	sync 0	-	-
+9010	straight	ear 0	-	-
+9008	straight	lock 0	-	-
+9205	straight	load 0	-	-
+B015	straight	volume 0	-	-
+B014	straight	band 0 0	-	-
+B013	straight	band 0 1	-	-
+B012	straight	band 0 2	-	-
+B016	steps	wheel 0	-	-
+E06B	straight	pitch 0	-	-
+900A	straight	mark 0 0	-	-
+900B	straight	mark 0 1	-	-
+900C	straight	mark 0 2	-	-
+9018	straight	mark 0 3	-	-
+9019	straight	mark 0 4	-	-
+901A	straight	mark 0 5	-	-
+930A	straight	clear 0 0	-	-
+930B	straight	clear 0 1	-	-
+930C	straight	clear 0 2	-	-
+9318	straight	clear 0 3	-	-
+9319	straight	clear 0 4	-	-
+937F	straight	clear 0 5	-	-
+B00D	straight	loop 0	-	-
+9102	straight	play 1	-	-
+9101	straight	cue 1	-	-
+9103	straight	sync 1	-	-
+9110	straight	ear 1	-	-
+9108	straight	lock 1	-	-
+9206	straight	load 1	-	-
+B115	straight	volume 1	-	-
+B114	straight	band 1 0	-	-
+B113	straight	band 1 1	-	-
+B112	straight	band 1 2	-	-
+B116	steps	wheel 1	-	-
+E143	straight	pitch 1	-	-
+910A	straight	mark 1 0	-	-
+910B	straight	mark 1 1	-	-
+910C	straight	mark 1 2	-	-
+9118	straight	mark 1 3	-	-
+9119	straight	mark 1 4	-	-
+911A	straight	mark 1 5	-	-
+940A	straight	clear 1 0	-	-
+940B	straight	clear 1 1	-	-
+940C	straight	clear 1 2	-	-
+9418	straight	clear 1 3	-	-
+9419	straight	clear 1 4	-	-
+947F	straight	clear 1 5	-	-
+910D	straight	loop 1	-	-
+B201	straight	cross	-	-
+B204	steps	browse	-	-
+@	umixcontrolpro2	MixVibes U-Mix Control Pro 2	340	-	MixVibes U-Mix Control Pro 2
+9002	straight	play 0	-	9002:7F:00
+9001	straight	cue 0	-	9001:7F:00
+9003	straight	sync 0	-	9003:00:64
+9010	straight	ear 0	-	9010:7F:00
+9007	straight	lock 0	-	9007:7F:00
+9205	straight	load 0	-	9205:7F:00
+B015	straight	volume 0	-	-
+B014	straight	band 0 0	-	-
+B013	straight	band 0 1	-	-
+B012	straight	band 0 2	-	-
+B016	steps	wheel 0	-	-
+B017	steps	wheel 0	-	-
+9016	straight	touch 0	-	-
+E000	straight	pitch 0	-	-
+9009	straight	mark 0 0	-	9009:7F:00
+900A	straight	mark 0 1	-	900A:7F:00
+900B	straight	mark 0 2	-	900B:7F:00
+900C	straight	mark 0 3	-	900C:7F:00
+9309	straight	clear 0 0	-	-
+930A	straight	clear 0 1	-	-
+930B	straight	clear 0 2	-	-
+930C	straight	clear 0 3	-	-
+9102	straight	play 1	-	9102:7F:00
+9101	straight	cue 1	-	9101:7F:00
+9103	straight	sync 1	-	9103:00:64
+9110	straight	ear 1	-	9110:7F:00
+9107	straight	lock 1	-	9107:7F:00
+9206	straight	load 1	-	9206:7F:00
+B115	straight	volume 1	-	-
+B114	straight	band 1 0	-	-
+B113	straight	band 1 1	-	-
+B112	straight	band 1 2	-	-
+B116	steps	wheel 1	-	-
+B117	steps	wheel 1	-	-
+9116	straight	touch 1	-	-
+E100	straight	pitch 1	-	-
+9109	straight	mark 1 0	-	9109:7F:00
+910A	straight	mark 1 1	-	910A:7F:00
+910B	straight	mark 1 2	-	910B:7F:00
+910C	straight	mark 1 3	-	910C:7F:00
+9409	straight	clear 1 0	-	-
+940A	straight	clear 1 1	-	-
+940B	straight	clear 1 2	-	-
+940C	straight	clear 1 3	-	-
+B201	straight	cross	-	-
+B204	steps	browse	-	-
+@	vci100	Vestax VCI-100	384	-	Vestax VCI-100
+9030	straight	touch 0	-	-
+9031	straight	touch 1	-	-
+9032	straight	play 0	-	-
+9033	straight	cue 0	-	-
+9036	straight	play 1	-	-
+9037	straight	cue 1	-	-
+9046	straight	sync 0	-	-
+9047	straight	sync 1	-	-
+9048	straight	ear 0	-	-
+9049	straight	ear 1	-	-
+9060	straight	load 0	-	-
+9061	straight	load 1	-	-
+9065	straight	page 0 1	-	-
+9066	straight	page 0 0	-	-
+9067	straight	page 1 1	-	-
+9068	straight	page 1 0	-	-
+B008	straight	cross	-	-
+B00C	straight	volume 0	-	-
+B00D	straight	volume 1	-	-
+B00E	turned	pitch 0	-	-
+B00F	turned	pitch 1	-	-
+B010	steps	wheel 0	-	-
+B011	steps	wheel 1	-	-
+B012	steps	wheel 0	-	-
+B013	steps	wheel 1	-	-
+B015	straight	band 0 2	-	-
+B016	straight	band 0 1	-	-
+B017	straight	band 0 0	-	-
+B019	straight	band 1 2	-	-
+B01A	straight	band 1 1	-	-
+B01B	straight	band 1 0	-	-
+@	vci100mkii	Vestax VCI-100MKII	2400	-	Vestax VCI-100MKII
+9022	straight	play 0	-	9022:7F:00
+9023	straight	cue 0	-	9023:7F:00
+9024	straight	sync 0	-	9024:7F:00
+9026	straight	loop 0	-	9026:7F:00
+9029	straight	double 0	-	-
+902A	straight	mark 0 0	-	902A:7F:00
+902B	straight	mark 0 1	-	902B:7F:00
+902D	straight	lock 0	-	902D:7F:00
+9033	straight	half 0	-	-
+9036	straight	ear 0	-	9036:7F:00
+9037	straight	load 0	-	-
+903B	straight	touch 0	-	-
+9046	straight	loopout 0	-	-
+904A	straight	clear 0 0	-	-
+904B	straight	clear 0 1	-	-
+9122	straight	play 1	-	9122:7F:00
+9123	straight	cue 1	-	9123:7F:00
+9124	straight	sync 1	-	9124:7F:00
+9126	straight	double 1	-	-
+9129	straight	half 1	-	-
+912A	straight	mark 1 0	-	912A:7F:00
+912B	straight	mark 1 1	-	912B:7F:00
+912D	straight	lock 1	-	912D:7F:00
+9133	straight	loop 1	-	9133:7F:00
+9136	straight	ear 1	-	9136:7F:00
+9137	straight	load 1	-	-
+913B	straight	touch 1	-	-
+914A	straight	clear 1 0	-	-
+914B	straight	clear 1 1	-	-
+9153	straight	loopout 1	-	-
+9424	straight	shift 0	-	-
+9434	straight	shift 1	-	-
+B010	steps	wheel 0	-	-
+B011	straight	band 0 2	-	-
+B012	straight	band 0 1	-	-
+B013	straight	band 0 0	-	-
+B01A	straight	filter 0	-	-
+B01B	turned	pitch 0	2B	-
+B01C	straight	volume 0	2C	-
+B110	steps	wheel 1	-	-
+B111	turned	pitch 1	21	-
+B113	straight	band 1 0	-	-
+B114	straight	band 1 2	-	-
+B116	straight	volume 1	26	-
+B11B	straight	filter 1	-	-
+B11C	straight	band 1 1	-	-
+B410	straight	cross	20	-
+@	vci300	Vestax VCI-300	1600	-	Vestax VCI-300
+9024	straight	cue 0	-	9071:7F:00
+9025	straight	play 0	-	9072:7F:00
+9026	straight	lock 0	-	9024:7F:00
+9029	straight	sync 0	-	9025:7F:00
+902A	straight	mark 0 0	-	9041:7F:00
+902B	straight	mark 0 1	-	9043:7F:00
+902C	straight	mark 0 2	-	9045:7F:00
+902D	straight	vinyl 0	-	9026:7F:00
+902E	straight	loopin 0	-	9048:7F:00
+902F	straight	loopout 0	-	904A:7F:00
+9030	straight	loop 0	-	904C:7F:00
+9031	straight	shift 0	-	9027:7F:00
+9034	straight	half 0	-	902A:7F:00
+9035	straight	double 0	-	902B:7F:00
+9036	straight	ear 0	-	902D:7F:00
+9037	straight	cue 1	-	9073:7F:00
+9038	straight	play 1	-	9074:7F:00
+9039	straight	lock 1	-	9033:7F:00
+903C	straight	sync 1	-	9039:7F:00
+903D	straight	mark 1 0	-	904D:7F:00
+903E	straight	mark 1 1	-	904F:7F:00
+903F	straight	mark 1 2	-	9051:7F:00
+9040	straight	vinyl 1	-	9038:7F:00
+9041	straight	loopin 1	-	9054:7F:00
+9042	straight	loopout 1	-	9056:7F:00
+9043	straight	loop 1	-	9058:7F:00
+9044	straight	shift 1	-	9037:7F:00
+9047	straight	half 1	-	9032:7F:00
+9048	straight	double 1	-	9036:7F:00
+9049	straight	ear 1	-	9031:7F:00
+9053	straight	touch 0	-	-
+9054	straight	touch 1	-	-
+B00C	straight	volume 0	-	-
+B00D	turned	pitch 0	2D	-
+B00F	straight	band 0 2	-	-
+B010	straight	band 0 1	-	-
+B011	straight	band 0 0	-	-
+B012	straight	volume 1	-	-
+B013	turned	pitch 1	33	-
+B015	straight	band 1 2	-	-
+B016	straight	band 1 1	-	-
+B017	straight	band 1 0	-	-
+B018	straight	cross	-	-
+B01C	steps	wheel 0	-	-
+B01D	steps	wheel 1	-	-
+B03C	steps	wheel 0	-	-
+B03D	steps	wheel 1	-	-
+@	vci400	Vestax VCI-400	4096	-	Vestax VCI-400
+9201	straight	sync 0	-	9201:7F:00
+9202	straight	load 0	-	-
+9205	straight	ear 0	-	9205:7F:00
+9206	straight	vinyl 0	-	-
+9207	straight	pad 0 0	-	9207:7F:00
+9208	straight	pad 0 1	-	9208:7F:00
+9209	straight	pad 0 2	-	9209:7F:00
+920A	straight	pad 0 3	-	920A:7F:00
+920B	straight	pad 0 4	-	920B:7F:00
+920C	straight	pad 0 5	-	920C:7F:00
+920D	straight	pad 0 6	-	920D:7F:00
+920E	straight	pad 0 7	-	920E:7F:00
+9214	straight	loop 0	-	-
+9215	straight	page 0 0	-	9215:7F:00
+9216	straight	page 0 1	-	9216:7F:00
+9219	straight	cue 0	-	9219:7F:00
+921A	straight	play 0	-	921A:7F:00
+9227	straight	touch 0	-	-
+9301	straight	sync 1	-	9301:7F:00
+9302	straight	load 1	-	-
+9305	straight	ear 1	-	9305:7F:00
+9306	straight	vinyl 1	-	-
+9307	straight	pad 1 0	-	9307:7F:00
+9308	straight	pad 1 1	-	9308:7F:00
+9309	straight	pad 1 2	-	9309:7F:00
+930A	straight	pad 1 3	-	930A:7F:00
+930B	straight	pad 1 4	-	930B:7F:00
+930C	straight	pad 1 5	-	930C:7F:00
+930D	straight	pad 1 6	-	930D:7F:00
+930E	straight	pad 1 7	-	930E:7F:00
+9314	straight	loop 1	-	-
+9315	straight	page 1 0	-	9315:7F:00
+9316	straight	page 1 1	-	9316:7F:00
+9319	straight	cue 1	-	9319:7F:00
+931A	straight	play 1	-	931A:7F:00
+9327	straight	touch 1	-	-
+9C04	straight	lock 0	-	9C04:7F:00
+9D04	straight	lock 1	-	9D04:7F:00
+9E71	straight	browsein	-	-
+B014	straight	cross	-	-
+B20D	straight	band 0 2	-	-
+B20E	straight	band 0 1	-	-
+B20F	straight	band 0 0	-	-
+B210	straight	filter 0	-	-
+B211	straight	volume 0	31	-
+B212	straight	pitch 0	32	-
+B213	steps	wheel 0	-	-
+B30D	straight	band 1 2	-	-
+B30E	straight	band 1 1	-	-
+B30F	straight	band 1 0	-	-
+B310	straight	filter 1	-	-
+B311	straight	volume 1	31	-
+B312	straight	pitch 1	32	-
+B313	steps	wheel 1	-	-
+BE28	steps	browse	-	-

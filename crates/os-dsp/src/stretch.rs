@@ -36,6 +36,11 @@ pub fn whole_formant(left: &[f32], right: &[f32], rate: u32, frames: usize, tran
     })
 }
 
+/// Transpose vocal or solo material while compensating for movement of its spectral envelope.
+pub fn whole_preserving_formants(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
+    whole_formant(left, right, rate, frames, transpose, Some(1.0))
+}
+
 fn whole_set(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64, formants: impl FnOnce(&mut Stretch)) -> (Vec<f32>, Vec<f32>) {
     let n = left.len().min(right.len());
     if frames == 0 || n == 0 {
@@ -55,8 +60,9 @@ fn whole_set(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f
     }
     let mut out = vec![0.0f32; out_n * 2];
     exact(&mut st, &input, &mut out);
-    let l = out.iter().step_by(2).take(frames).copied().collect();
-    let r = out.iter().skip(1).step_by(2).take(frames).copied().collect();
+    let l: Vec<_> = out.iter().step_by(2).take(frames).copied().collect();
+    // Independent phase choices must not introduce stereo width to a mono source.
+    let r = if left == right { l.clone() } else { out.iter().skip(1).step_by(2).take(frames).copied().collect() };
     (l, r)
 }
 
@@ -101,6 +107,117 @@ pub fn warp(left:&[f32],right:&[f32],rate:u32,points:&[(usize,usize)])->Result<(
 /// at their original pitch and shape, using the same joins as stretched material.
 pub fn vocal_warp(left: &[f32], right: &[f32], rate: u32, points: &[(usize, usize)]) -> Result<(Vec<f32>, Vec<f32>), String> {
     warp_segments(left, right, rate, points, true, true)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SliceMode {
+    Stretch,
+    Map,
+}
+
+/// Map the attacks of a percussion loop onto its new timeline. Map keeps the
+/// original hits on a slower grid. Stretch shortens the tails between attacks
+/// on a faster grid. Use the general stretcher when there are no useful slices.
+pub fn sliced(audio: (&[f32], &[f32]), rate: u32, frames: usize, transpose: f64, mode: SliceMode, markers: &[usize]) -> (Vec<f32>, Vec<f32>) {
+    let (left, right) = audio;
+    let source_len = left.len().min(right.len());
+    let fallback = || whole(left, right, rate, frames, transpose);
+    if frames == 0 || source_len == 0 || match mode {
+        SliceMode::Stretch => frames > source_len,
+        SliceMode::Map => frames < source_len,
+    } {
+        return fallback();
+    }
+    let mut cuts: Vec<_> = markers.iter().copied().filter(|&m| m > 0 && m < source_len).collect();
+    if cuts.is_empty() {
+        cuts = detected_slices(&left[..source_len], &right[..source_len], rate);
+    }
+    cuts.sort_unstable();
+    cuts.dedup();
+    if cuts.is_empty() || cuts.len() > 500 {
+        return fallback();
+    }
+    cuts.insert(0, 0);
+    cuts.push(source_len);
+    let scale = frames as f64 / source_len as f64;
+    let target = |frame: usize| (frame as f64 * scale).round() as usize;
+    let pitched = ((transpose - 1.0).abs() > 1e-4).then(|| whole(left, right, rate, source_len, transpose));
+    let (left, right) = pitched.as_ref().map_or((left, right), |(l, r)| (l.as_slice(), r.as_slice()));
+    match mode {
+        SliceMode::Map => {
+            let (mut output_l, mut output_r) = (vec![0.0; frames], vec![0.0; frames]);
+            for cut in cuts.windows(2) {
+                let (start, end) = (cut[0], cut[1]);
+                let at = target(start);
+                let length = end - start;
+                output_l[at..at + length].copy_from_slice(&left[start..end]);
+                output_r[at..at + length].copy_from_slice(&right[start..end]);
+                if target(end) > at + length {
+                    // A short fade on the tail avoids a discontinuity into the gap.
+                    let fade = (rate as usize / 500).max(1).min(length / 2);
+                    for i in 0..fade {
+                        let gain = i as f32 / fade as f32;
+                        output_l[at + length - 1 - i] *= gain;
+                        output_r[at + length - 1 - i] *= gain;
+                    }
+                }
+            }
+            (output_l, output_r)
+        }
+        SliceMode::Stretch => {
+            let (mut output_l, mut output_r) = (vec![0.0; frames], vec![0.0; frames]);
+            for cut in cuts.windows(2) {
+                let (start, end) = (cut[0], cut[1]);
+                let (at, next) = (target(start), target(end));
+                if next <= at { continue; }
+                // Keep the attack on its grid point and crossfade into the shortened tail.
+                let attack = (rate as usize / 100).min((end - start) / 3).min((next - at) / 3);
+                let join = (rate as usize / 500).min(attack / 2);
+                let tail = attack - join;
+                let (l, r) = whole(&left[start + tail..end], &right[start + tail..end], rate, next - at - tail, 1.0);
+                output_l[at..at + attack].copy_from_slice(&left[start..start + attack]);
+                output_r[at..at + attack].copy_from_slice(&right[start..start + attack]);
+                for (i, (&a, &b)) in l.iter().zip(&r).enumerate() {
+                    let frame = at + tail + i;
+                    let gain = ((i + 1) as f32 / (join + 1) as f32).min(1.0);
+                    output_l[frame] += (a - output_l[frame]) * gain;
+                    output_r[frame] += (b - output_r[frame]) * gain;
+                }
+                if next < frames {
+                    for i in 0..join {
+                        let gain = i as f32 / join as f32;
+                        output_l[next - 1 - i] *= gain;
+                        output_r[next - 1 - i] *= gain;
+                    }
+                }
+            }
+            (output_l, output_r)
+        }
+    }
+}
+
+/// Find strong rises in the stereo envelope, keeping closely grouped peaks in one slice.
+fn detected_slices(left: &[f32], right: &[f32], rate: u32) -> Vec<usize> {
+    let hop = (rate / 250).max(1) as usize;
+    let mut previous = 0.0f32;
+    let rise: Vec<_> = left.chunks(hop).zip(right.chunks(hop)).map(|(l, r)| {
+        let level = (l.iter().zip(r).map(|(a, b)| a * a + b * b).sum::<f32>() / l.len() as f32).sqrt();
+        let change = (level - previous).max(0.0);
+        previous = level;
+        change
+    }).collect();
+    let threshold = (rise.iter().copied().fold(0.0, f32::max) * 0.22).max(0.003);
+    let gap = ((rate / 20) as usize).max(hop);
+    let mut cuts = Vec::new();
+    let mut last = 0;
+    for (i, window) in rise.windows(3).enumerate() {
+        let at = (i + 1) * hop;
+        if at - last >= gap && window[1] > threshold && window[1] > window[0] && window[1] >= window[2] {
+            cuts.push(at);
+            last = at;
+        }
+    }
+    cuts
 }
 
 /// Historical slice maps are normalized to fixed clip boundaries. Their local ratios may
@@ -272,6 +389,67 @@ mod tests {
         assert_eq!(l.len(), s.len());
         let f = freq(&l[11025..33075], rate);
         assert!((f - 440.0 * up).abs() < 3.0, "{f}");
+    }
+
+    #[test]
+    fn offline_mono_transposition_keeps_a_vowel_resonance() {
+        let rate = 48_000u32;
+        let base = 125.0;
+        let source: Vec<f32> = (0..rate).map(|i| {
+            let t = f64::from(i) / f64::from(rate);
+            (1..=24).map(|h| {
+                let hz = f64::from(h) * base;
+                let gain = (-0.5 * ((hz - 1000.0) / 160.0).powi(2)).exp();
+                (2.0 * PI * t * hz).sin() * gain * 0.14
+            }).sum::<f64>() as f32
+        }).collect();
+        let (generic, _) = whole(&source, &source, rate, source.len(), 2.0);
+        let (mono, right) = whole_preserving_formants(&source, &source, rate, source.len(), 2.0);
+        assert_eq!(mono.len(), source.len());
+        assert_eq!(mono, right, "a mono vocal must stay centered");
+        let amplitude = |audio: &[f32], hz: f64| {
+            let body = &audio[12_000..36_000];
+            let (sin, cos) = body.iter().enumerate().fold((0.0, 0.0), |(s, c), (i, &v)| {
+                let (a, b) = (2.0 * PI * hz * i as f64 / f64::from(rate)).sin_cos();
+                (s + a * f64::from(v), c + b * f64::from(v))
+            });
+            sin.hypot(cos) * 2.0 / body.len() as f64
+        };
+        let contrast = |audio: &[f32]| amplitude(audio, 1000.0) / amplitude(audio, 2000.0);
+        let before = contrast(&generic);
+        let after = contrast(&mono);
+        eprintln!("1000 Hz / 2000 Hz energy proxy: generic {before:.4}, vocal {after:.4}");
+        assert!(after > before * 4.0, "formant preservation did not retain the 1 kHz region");
+    }
+
+    #[test]
+    fn sliced_modes_keep_percussion_attacks_on_the_new_grid() {
+        let rate = 48_000u32;
+        let mut source = vec![0.0; 48_000];
+        let cuts = [0usize, 11_520, 23_040, 34_560];
+        for &at in &cuts {
+            source[at] = 0.9;
+            for i in 1..900 {
+                source[at + i] = 0.4 * (i as f32 * 0.7).sin() * (-(i as f32) / 140.0).exp();
+            }
+        }
+        let render = |frames, mode, markers: &[usize]| sliced((&source, &source), rate, frames, 1.0, mode, markers);
+        let (mapped, right) = render(72_000, SliceMode::Map, &cuts);
+        assert_eq!(mapped.len(), 72_000);
+        assert_eq!(mapped, right);
+        for at in cuts {
+            let target = at * 3 / 2;
+            assert_eq!(mapped[target..target + 900], source[at..at + 900]);
+        }
+        let (stretched, right) = render(36_000, SliceMode::Stretch, &cuts);
+        assert_eq!(stretched.len(), 36_000);
+        assert_eq!(stretched, right);
+        for at in cuts {
+            let target = at * 3 / 4;
+            assert!(stretched[target].abs() > 0.7, "missing attack at {target}");
+        }
+        let (detected, _) = render(72_000, SliceMode::Map, &[]);
+        for at in cuts { assert!(detected[at * 3 / 2].abs() > 0.7, "undetected attack at {at}"); }
     }
 
     #[test]

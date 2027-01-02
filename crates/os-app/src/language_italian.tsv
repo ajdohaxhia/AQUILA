@@ -1,4 +1,6 @@
 # English source	Italian
+{} makes room for {}.	{} fa spazio a {}.
+Your loop is a song of {bars} bars now.	Il tuo loop adesso è una canzone di {bars} battute.
  already exists. Nothing was renamed.	 esiste già. Nulla è stato rinominato.
  already exists. Nothing was saved.	 esiste già. Nulla è stato salvato.
  already exists. Replace it?	 esiste già. Sostituirlo?
@@ -202,7 +204,7 @@ Automatic crossfades: {}	Crossfade automatici: {}
 Automation	Automazione
 Automation for the most recent parameter	Automazione per il parametro più recente
 Automation recording	Registrazione automazione
-Back	Torna
+Back	Indietro
 Back to guide	Torna alla guida
 Back to sequence	Torna alla sequenza
 Background color: #{:02X}{:02X}{:02X}	Colore di sfondo: #{:02X}{:02X}{:02X}
@@ -398,7 +400,6 @@ Could not open {}: {e}	Impossibile aprire {}: {e}
 Could not reset settings	Impostazioni non reimpostate
 Could not save the theme: {error}	Impossibile salvare il tema: {error}
 Could not write {}: {e}	Impossibile scrivere {}: {e}
-Could not {} layout: {e}	Impossibile {} layout: {e}
 Count-in	Conteggio
 Count-in (clicks only)	Conteggio (solo clic)
 Count-in and pre-roll	Conteggio e pre-roll
@@ -698,7 +699,6 @@ Import MIDI file...	Importa file MIDI...
 Import Preview	Anteprima importazione
 Import profile...	Importa profilo...
 Import video...	Importa video...
-Imported {} ({parts} channel{})	Importati {} ({parts} canale{})
 Imported {} as a new arrangement · {tracks} staves{omitted}	Importato {} come nuovo arrangiamento · {tracks} righi{omitted}
 Imported {} into {destination} ({} notes)	Importato {} in {destination} ({} note)
 importing a MIDI file	importare un file MIDI
@@ -779,7 +779,6 @@ Linked {} parameters of {} to channel {}, controllers {} to {}	Collegati {} para
 Listen	Ascolta
 Load and replace markers...	Carica e sostituisci marcatori...
 Load custom layout...	Carica layout su misura...
-Load dashboard	Carica dashboard
 Load mapped channel strip	Carica channel strip mappata
 Load sample...	Carica sample...
 Load saved draft	Carica bozza salvata
@@ -2166,7 +2165,6 @@ Use draft	Usa
 Root position	Stato fondamentale
 Follow root	Segui la fondamentale
 Bass note	Nota al basso
-Held	Tenuto
 Quarter notes	Semiminime
 Eighth notes	Crome
 Extra tones	Note aggiunte
@@ -2343,3 +2341,117 @@ The file goes from your themes folder.	Il file verrà rimosso dalla cartella dei
 Bar color	Colore battuta
 Beat color	Colore movimento
 Track color	Colore traccia
+Could not save layout: {e}	Impossibile salvare il layout: {e}
+Could not load layout: {e}	Impossibile caricare il layout: {e}
+Imported {} (1 channel)	Importato {} (1 canale)
+Imported {} ({parts} channels)	Importato {} ({parts} canali)
+Sustained	Tenuto
+Held	Premuto
+Load dashboard	Cruscotto del carico
+Add some songs first	Aggiungi prima qualche canzone
+Add songs	Aggiungi canzoni
+Any MIDI console: touch each control once as it lights up here	Qualsiasi console MIDI: tocca ogni comando una volta, quando si illumina qui
+Back to its beginning. While it stands still, this sets the place	Torna all’inizio. Da fermo, segna qui l’inizio
+Bringing the record…	Arriva il disco…
+Cues	Punti
+Drag a song here	Trascina qui una canzone
+Drag your songs here	Trascina qui le tue canzoni
+Everything you played goes into the Playlist, each record where you played it	Tutto quello che hai suonato va nella Playlist, ogni disco dove lo hai suonato
+Four beats back	Indietro di quattro battiti
+Four beats on	Avanti di quattro battiti
+From one record to the other	Da un disco all’altro
+Go to another place of the song	Vai in un altro punto della canzone
+Goes on by itself, one song into the next	Va avanti da solo, una canzone dopo l’altra
+Goes round over so many beats. Once more to go on	Gira su questi battiti. Ancora una volta per andare avanti
+Goes well first	Prima quelle che stanno bene
+Half as fast	Veloce la metà
+Hear it in the headphones first	Ascoltalo prima in cuffia
+How loud it is	Quanto è forte
+It has none	Non ce l’ha
+It starts in time with the other record, at the same tempo	Parte a tempo con l’altro disco, alla stessa velocità
+Its tempo changes and its key does not	Cambia la velocità e non la tonalità
+Its tempo faders go the other way round	I cursori del tempo vanno al contrario
+Its tempo. Twice to put it back	La velocità. Due volte per rimetterla a posto
+Keep the key	Tieni la tonalità
+Keep the set	Tieni il set
+Listening…	Ascolto…
+Loop	Loop
+Low	Bassi
+Mix	Mixa
+Mixes the other record in, in time and at the right moment	Fa entrare l’altro disco, a tempo e al momento giusto
+Move this on your console, from one end to the other	Muovilo sulla console, da un capo all’altro
+No song is called that	Nessuna canzone si chiama così
+Nothing was heard in this set.	In questo set non si è sentito niente.
+Parts	Parti
+Play a song first	Fai partire prima una canzone
+Plays from here. The other mouse button takes it away	Suona da qui. L’altro tasto del mouse lo toglie
+Press this on your console	Premilo sulla console
+Put it on deck 1	Mettila sul piatto 1
+Put it on deck 2	Mettila sul piatto 2
+Put its beats right	Correggi i suoi battiti
+Put the next song on the other deck	Metti la prossima canzone sull’altro piatto
+Remembers this place of the song	Ricorda questo punto della canzone
+Set it up by hand…	Configurala a mano…
+Set up your console	Configura la tua console
+Songs	Canzoni
+Songs from your disk. You can drag whole folders here too	Canzoni dal tuo disco. Puoi trascinare qui anche cartelle intere
+Take it off the list	Toglila dalla lista
+Take it out of the song, or bring it back	Toglila dalla canzone, o rimettila
+Take the song apart	Separa la canzone in parti
+The bar begins a beat earlier	La battuta comincia un battito prima
+The bar begins a beat later	La battuta comincia un battito dopo
+The output of the headphones	L’uscita delle cuffie
+The songs whose tempo and key suit the one that plays come first	Prima le canzoni che vanno d’accordo, per velocità e tonalità, con quella che suona
+The voice, the drums, the bass and the rest, each with a button of its own	La voce, la batteria, il basso e il resto, ognuno con il suo pulsante
+There is no room for the set in this song.	In questa canzone non c’è posto per il set.
+This record is playing. Stop it first, or use the other deck.	Questo disco sta suonando. Fermalo prima, o usa l’altro piatto.
+This song could not be read.	Questa canzone non si è potuta leggere.
+This song is too short to be mixed.	Questa canzone è troppo corta per essere mixata.
+To the left only the lows are left, to the right only the highs	A sinistra restano solo i bassi, a destra solo gli alti
+Turn this wheel on your console	Gira questo jog sulla console
+Twice as fast	Veloce il doppio
+Twice to put it back, twice more to silence it	Due volte per rimetterla a posto, altre due per spegnerla
+Your set is in the Playlist, every record where you played it.	Il tuo set è nella Playlist, ogni disco dove lo hai suonato.
+{} is connected.	{} è collegata.
+DJ...	DJ...
+Flanger	Flanger
+Gate	Gate
+Roll ½	Roll ½
+Roll ¼	Roll ¼
+Brake	Freno
+Spin back	Spinback
+Stays on the record until you press it again	Resta sul disco finché non lo premi di nuovo
+Hold it: the song goes on underneath	Tienilo premuto: sotto, la canzone va avanti
+The record runs slower and slower until it stands	Il disco rallenta sempre di più finché si ferma
+The record is thrown back, and stands	Il disco torna indietro di colpo e si ferma
+Shows which key does what	Mostra che cosa fa ogni tasto
+A different one for each song	Una diversa per ogni canzone
+No picture	Nessuna immagine
+The picture behind the words	L'immagine dietro le parole
+Curtain	Sipario
+Concert	Concerto
+Mirror ball	Palla a specchi
+Terrace	Terrazza
+Moonlight	Chiaro di luna
+Harbour	Porticciolo
+Woods	Bosco
+Snow	Neve
+Rain	Pioggia
+Cinema	Cinema
+Title	Titolo
+Artist	Artista
+Choose a picture	Scegli un'immagine
+Big	Grande
+Film	Film
+Small	Piccolo
+No words	Senza parole
+How the words stand	Come stanno le parole
+How many pixels it has	Quanti pixel ha
+Saves the cover as a PNG	Salva la copertina in PNG
+Saves the cover as a JPEG	Salva la copertina in JPEG
+A smaller JPEG	Un JPEG più piccolo
+A better JPEG	Un JPEG migliore
+Working...	Un momento...
+This picture	Questa immagine
+Your own picture...	Un'immagine tua...
+A PNG or a JPEG from this computer	Un PNG o un JPEG da questo computer

@@ -1,0 +1,13 @@
+[package]
+name = "aq-auto-pan"
+description = "AQ Auto Pan: Rhythmic analog auto-panner with custom curves, groove offset, swing and envelope-triggered movement."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Sub Bass	id=clap:com.aquila.studio.aq-sub-bass	format=clap	body=params
+Decay = 489
+Drive = 8
+Tone = 310
+Pitch Env = 0
+Sub = 65
+Octave = 0
+Click = 0
+Sustain = 80
+Release = 299
+Noise = 0
+Highpass = 0
+Glue = 12

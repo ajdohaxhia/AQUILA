@@ -36,10 +36,6 @@ impl Marks {
         self.list.is_empty()
     }
 
-    fn has(&self, tick: u64, kind: u8) -> bool {
-        self.list.iter().any(|&m| m == (tick, kind))
-    }
-
     /// The last marker of `kind` (two of a kind: the later one counts).
     fn last_of(&self, kind: u8) -> Option<u64> {
         self.list.iter().rev().find(|m| m.1 == kind).map(|m| m.0)
@@ -57,7 +53,8 @@ impl Marks {
 
     /// The marker after `tick` by position; after the last one, the first.
     fn next_after(&self, tick: u64) -> Option<u64> {
-        self.list.iter().map(|m| m.0).find(|&p| p > tick).or(self.list.first().map(|m| m.0))
+        let next = self.list.partition_point(|m| m.0 <= tick);
+        self.list.get(next).or_else(|| self.list.first()).map(|m| m.0)
     }
 
     /// What acts at the start of tick `tick` of live playback, reached by playing from the tick before it, in a song
@@ -69,21 +66,28 @@ impl Marks {
             return None;
         }
         // The section playback was in: from the last marker before this tick.
-        if let Some(&(from, _)) = self.list.iter().rev().find(|m| m.0 < tick) {
-            let closes = self.list.iter().any(|m| m.0 == tick) || (tick == end && !self.list.iter().any(|m| m.0 > from && m.0 < end));
-            if closes && from < end && self.has(from, TimeMarker::MARKER_LOOP) {
-                return Some(Act::Jump(from));
-            }
+        // Most ticks have no marker. Look at only the two adjacent groups, including
+        // every marker at a shared tick, without scanning the song on the render thread.
+        let i = self.list.partition_point(|m| m.0 < tick);
+        if tick != end && self.list.get(i).is_none_or(|m| m.0 != tick) {
+            return None;
         }
-        if self.has(tick, TimeMarker::SKIP) {
+        if let Some(&(from, _)) = self.list[..i].last()
+            && from < end
+            && self.list[..i].iter().rev().take_while(|m| m.0 == from).any(|m| m.1 == TimeMarker::MARKER_LOOP)
+        {
+            return Some(Act::Jump(from));
+        }
+        let has = |kind| self.list[i..].iter().take_while(|m| m.0 == tick).any(|m| m.1 == kind);
+        if has(TimeMarker::SKIP) {
             if let Some(to) = self.next_after(tick).map(|t| if t >= end { self.end_target(end) } else { t }).filter(|&t| t != tick) {
                 return Some(Act::Jump(to));
             }
         }
-        if self.has(tick, TimeMarker::PAUSE) {
+        if has(TimeMarker::PAUSE) {
             return Some(Act::Pause);
         }
-        if self.has(tick, TimeMarker::PUNCH_IN) {
+        if has(TimeMarker::PUNCH_IN) {
             return Some(Act::PunchIn);
         }
         None
@@ -92,8 +96,9 @@ impl Marks {
     /// The first Marker pause after `tick` when no other marker lies between them: where a pause that is coming
     /// starts its fade early, so the hold falls on the marker.
     pub(super) fn pause_ahead(&self, tick: u64) -> Option<u64> {
-        let next = self.list.iter().find(|m| m.0 > tick)?.0;
-        self.has(next, TimeMarker::PAUSE).then_some(next)
+        let i = self.list.partition_point(|m| m.0 <= tick);
+        let next = self.list.get(i)?.0;
+        self.list[i..].iter().take_while(|m| m.0 == next).any(|m| m.1 == TimeMarker::PAUSE).then_some(next)
     }
 
     /// The spans of ticks a render plays, in order, from `start` (the Start marker, or 0) in a song ending at `end`: a
@@ -105,7 +110,7 @@ impl Marks {
         let (mut from, mut at) = (start, start);
         loop {
             // The next skip after `at` (the tick a span starts on does not act).
-            let Some(k) = self.list.iter().find(|m| m.0 > at && m.0 < end && m.1 == TimeMarker::SKIP).map(|m| m.0) else {
+            let Some(k) = self.list[self.list.partition_point(|m| m.0 <= at)..].iter().take_while(|m| m.0 < end).find(|m| m.1 == TimeMarker::SKIP).map(|m| m.0) else {
                 spans.push((from, end));
                 return spans;
             };
@@ -133,6 +138,22 @@ mod tests {
     }
 
     const END: u64 = 1920;
+
+    #[test]
+    fn shared_marker_ticks_preserve_loop_skip_pause_and_punch_priority() {
+        use TimeMarker as M;
+        let m = marks(&[(500, M::PUNCH_IN), (100, M::MARKER_LOOP), (100, M::PLAIN),
+            (200, M::PAUSE), (200, M::SKIP), (300, M::PAUSE), (300, M::PUNCH_IN),
+            (400, M::PLAIN), (400, M::PAUSE), (400, M::SKIP)]);
+        assert_eq!(m.live(199, END), None);
+        assert_eq!(m.pause_ahead(199), Some(200));
+        assert_eq!(m.live(200, END), Some(Act::Jump(100)));
+        assert_eq!(m.live(300, END), Some(Act::Pause));
+        assert_eq!(m.pause_ahead(300), Some(400));
+        assert_eq!(m.live(400, END), Some(Act::Jump(500)));
+        assert_eq!(m.live(500, END), Some(Act::PunchIn));
+        assert_eq!(m.rendered(0, END), [(0, 200), (300, 400), (500, END)]);
+    }
 
     /// spec: audio/transport.md "Time markers in SONG mode": the song's end goes on at the Loop marker, else the Start
     /// marker, else 0; with two of a kind the later one counts.

@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Orchestral Perc	id=clap:com.aquila.studio.aq-orchestral-perc	format=clap	body=params
+Punch = 134
+Space = 16
+Bass Drum = 90
+Snare = 100
+Cymbals = 92
+Room Size = 252
+Level = 189

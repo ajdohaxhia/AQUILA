@@ -66,11 +66,12 @@ distributors is not guaranteed.
 
 ## Artwork
 
-**Choose artwork...** opens a file dialog for a PNG or JPEG cover. Release reads it on a worker and inspects resolution,
-aspect ratio, color space and bit depth, warns about non-square or small images, and previews the artwork next to the
-artist, title, release title, version, label and release date. Choose a square export size (3000, 2048, 1400, 1024 or
-600) and JPEG quality (20 to 100 with the − and + buttons), then press **Export PNG** or **Export JPEG**. Export centre
-crops the cover to a square, resizes it on a worker and writes it under the project's `Releases/Artwork` folder.
+The song's cover. On the right are thirty-six pictures to choose from, and **Your own picture...** opens a PNG or JPEG from
+the computer, whose resolution, aspect ratio and color space are looked at. On the left is the cover as it will be: the
+title and the artist of the Metadata tab stand on it, and a click on either writes it there. **Big**, **Film**, **Small** and
+**No words** set how they stand. Choose a size (3000, 2048, 1400, 1024 or 600 pixels) and the JPEG's quality (20 to 100),
+then **PNG** or **JPEG** writes the cover under the project's `Releases/Artwork` folder, made on a worker thread. The choice
+is kept with the song, and the package gets the cover at 3000 pixels; a file of one's own without words goes there as it is.
 
 ## Export package
 

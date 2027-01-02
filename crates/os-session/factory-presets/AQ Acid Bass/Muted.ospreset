@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Acid Bass	id=clap:com.aquila.studio.aq-acid-bass	format=clap	body=params
+Cutoff = 95
+Resonance = 46
+Envelope = 28
+Decay = 134
+Drive = 10
+Square = 50
+Sub = 30
+Level = 173

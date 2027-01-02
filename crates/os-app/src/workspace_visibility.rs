@@ -275,7 +275,6 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("Mix Prep", crate::mix_prep::VISIBILITY),
         ("Mix Prep routing options", crate::mix_prep::ROUTING_VISIBILITY),
         ("Stem separation clip command", crate::stem_separation::VISIBILITY),
-        ("Drum separation", crate::stem_separation::DRUM_VISIBILITY),
         ("Extract MIDI clip command", crate::midi_extraction::VISIBILITY),
         ("Send source to ML Chop", crate::playlist::send_to_chop::VISIBILITY),
         ("Vocal Align review markers", "visible_playlist-vocal-align-review"),

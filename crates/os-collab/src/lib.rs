@@ -22,6 +22,7 @@ use std::{
 };
 
 pub mod assets;
+pub mod router;
 
 pub type Document = BTreeMap<String, Value>;
 pub type Result<T> = std::result::Result<T, String>;
@@ -112,46 +113,67 @@ pub fn inverse(changes: &[Change]) -> Vec<Change> {
         .collect()
 }
 
+/// What an invitation begins with, and what it began with in earlier versions.
+pub const PREFIX: &str = "aquila-session:";
+const OLD_PREFIX: &str = "mlstudio-session:";
+const NO_INVITATION: &str = "This is not an AQUILA invitation.";
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Invitation {
+    /// Where the host is in his own house.
     pub address: String,
+    /// And where he is found from elsewhere.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
     certificate: String,
     secret: String,
     protocol: u32,
 }
 impl Invitation {
     pub fn encode(&self) -> Result<String> {
-        Ok(format!(
-            "mlstudio-session:{}",
-            B64.encode(serde_json::to_vec(self).map_err(err)?)
-        ))
+        Ok(format!("{PREFIX}{}", B64.encode(serde_json::to_vec(self).map_err(err)?)))
     }
     pub fn parse(text: &str) -> Result<Self> {
         if text.len() > 8192 {
             return Err("Invitation is too long".into());
         }
-        let bytes = B64
-            .decode(
-                text.trim()
-                    .strip_prefix("mlstudio-session:")
-                    .ok_or("Paste an AQUILA session invitation")?,
-            )
-            .map_err(err)?;
-        let i: Self = serde_json::from_slice(&bytes).map_err(err)?;
+        let text = text.trim();
+        let bytes = text.strip_prefix(PREFIX).or_else(|| text.strip_prefix(OLD_PREFIX)).ok_or(NO_INVITATION)?;
+        let bytes = B64.decode(bytes).map_err(|_| NO_INVITATION)?;
+        let i: Self = serde_json::from_slice(&bytes).map_err(|_| NO_INVITATION)?;
         if i.protocol != PROTOCOL
             || i.secret.len() != 43
             || i.address.len() > 260
+            || i.others.len() > 4
+            || i.others.iter().any(|a| a.len() > 260)
             || i.certificate.len() > 4096
         {
             return Err("Unsupported or invalid invitation".into());
         }
         Ok(i)
     }
+    /// The same session, looked for only here.
     pub fn with_address(&self, address: String) -> Self {
         Self {
             address,
+            others: Vec::new(),
             ..self.clone()
         }
+    }
+    /// The places to look for the host, all at once: the one that answers first is tried first.
+    fn reach(&self) -> Vec<TcpStream> {
+        let places: Vec<SocketAddr> = std::iter::once(&self.address).chain(&self.others).filter_map(|a| a.to_socket_addrs().ok()).flat_map(|a| a.take(4)).collect();
+        let (found, there) = std::sync::mpsc::channel();
+        for place in places {
+            let found = found.clone();
+            std::thread::spawn(move || { if let Ok(stream) = TcpStream::connect_timeout(&place, Duration::from_secs(5)) { let _ = found.send(stream); } });
+        }
+        drop(found);
+        // Who answers in this house answers at once; then a moment for the others, and no more.
+        let Ok(first) = there.recv() else { return Vec::new() };
+        let mut streams = vec![first];
+        while let Ok(next) = there.recv_timeout(Duration::from_millis(300)) { streams.push(next); }
+        streams
     }
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -434,6 +456,8 @@ pub struct Host {
     pub invitation: Invitation,
     pub port: u16,
     stop: Arc<AtomicBool>,
+    /// The way in through the router, which closes with the session.
+    way: Option<router::Way>,
 }
 impl Drop for Host {
     fn drop(&mut self) {
@@ -540,13 +564,23 @@ impl Host {
         Ok(Self {
             invitation: Invitation {
                 address,
+                others: Vec::new(),
                 certificate: B64.encode(cert.as_ref()),
                 secret,
                 protocol: PROTOCOL,
             },
             port,
             stop,
+            way: None,
         })
+    }
+
+    /// Lets people in from elsewhere too, if the router opens a way.
+    pub fn let_in(&mut self, stop: &AtomicBool) -> std::result::Result<(), router::Closed> {
+        let way = router::open(self.port, stop)?;
+        self.invitation.others = vec![way.address.to_string()];
+        self.way = Some(way);
+        Ok(())
     }
 }
 fn serve(
@@ -680,18 +714,18 @@ impl Client {
         .map_err(err)?
         .with_root_certificates(roots)
         .with_no_client_auth();
-        let mut connected = None;
-        for addr in i.address.to_socket_addrs().map_err(err)?.take(4) {
-            if let Ok(s) = TcpStream::connect_timeout(&addr, Duration::from_secs(3)) {
-                connected = Some(s);
-                break;
-            }
+        let config = Arc::new(config);
+        // Another computer of this house may have the address that the host has in his: it has not his certificate.
+        let mut why = "The host cannot be reached. AQUILA has to be open there, with the session on.".to_owned();
+        for tcp in i.reach() {
+            match Self::greet(i, tcp, config.clone(), peer, name) { Ok(client) => return Ok(client), Err(e) => why = e }
         }
-        let tcp = connected
-            .ok_or("Cannot reach host. Check the address, firewall and port forwarding.")?;
+        Err(why)
+    }
+    fn greet(i: &Invitation, tcp: TcpStream, config: Arc<rustls::ClientConfig>, peer: &str, name: &str) -> Result<Self> {
         configure(&tcp)?;
         let conn = rustls::ClientConnection::new(
-            Arc::new(config),
+            config,
             rustls::pki_types::ServerName::try_from("mlstudio-session").unwrap(),
         )
         .map_err(err)?;

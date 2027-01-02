@@ -1093,6 +1093,11 @@ pub mod stretch_mode {
     pub fn realtime(mode: i32) -> bool {
         matches!(mode, STRETCH | STRETCH_PRO)
     }
+
+    /// The methods for a voice or a solo instrument keep its formants when it is transposed.
+    pub fn preserves_formants(mode: i32) -> bool {
+        matches!(mode, E3_MONO | E2_MONO | E2_SPEECH)
+    }
 }
 
 /// How a sample channel's stretch settings play (spec: audio/time-stretch.md "How each method plays").

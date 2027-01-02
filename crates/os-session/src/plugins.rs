@@ -534,15 +534,22 @@ pub fn builtin() -> Vec<Available> {
     v.extend(linked(&CHOP, &lemon_chop::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Chop"));
     v.extend(linked(&SAMPLER12, &lemon_chop::sampler12::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, lemon_chop::sampler12::NAME));
     static OWN: [OnceLock<Option<Arc<os_clap::Library>>>; LINKED_INSTRUMENTS.len()] = [const { OnceLock::new() }; LINKED_INSTRUMENTS.len()];
-    let own: [*const std::ffi::c_void; LINKED_INSTRUMENTS.len()] = [
-        &ml_analog::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
-        &ml_keys::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
-        &ml_organ::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
-        &ml_pluck::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
-        &ml_mallet::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
-        &ml_drum_synth::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+    let mut own: Vec<(*const std::ffi::c_void, &'static str)> = vec![
+        (&ml_analog::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Analog"),
+        (&ml_keys::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Keys"),
+        (&ml_organ::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Organ"),
+        (&ml_pluck::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Pluck"),
+        (&ml_mallet::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Mallet"),
+        (&ml_drum_synth::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Drum Synth"),
     ];
-    for ((lib, entry), name) in OWN.iter().zip(own).zip(LINKED_INSTRUMENTS) { v.extend(linked(lib, entry, name)); }
+    let aq_inst = aq_suite::registry::instrument_entries();
+    let aq_base = own.len();
+    assert_eq!(aq_base + aq_inst.len(), LINKED_INSTRUMENTS.len(), "AQ instrument registry and LINKED_INSTRUMENTS are out of sync");
+    for (k, (name, entry)) in aq_inst.iter().enumerate() {
+        assert_eq!(*name, LINKED_INSTRUMENTS[aq_base + k], "AQ instrument order differs between aq-suite and os-session");
+        own.push((*entry, *name));
+    }
+    for (lib, (entry, name)) in OWN.iter().zip(own) { v.extend(linked(lib, entry, name)); }
     match ml_plasma::library() {
         Ok(lib) => v.extend(lib.plugins.iter().cloned().map(|desc| Available { lib: lib.clone(), desc })),
         Err(error) => eprintln!("ML Plasma stock instrument: {error}"),
@@ -579,7 +586,7 @@ pub fn legacy_only_effect(d: &Descriptor) -> bool {
 pub fn builtin_effects() -> Vec<Available> {
     const N: usize = FILE_MAPPED.len() + LINKED_EFFECTS.len();
     static LIBS: [OnceLock<Option<Arc<os_clap::Library>>>; N] = [const { OnceLock::new() }; N];
-    let entries: [Option<*const std::ffi::c_void>; N] = [
+    let mut entries: Vec<Option<*const std::ffi::c_void>> = vec![
         stock!("stock-parametric-eq-2", lemon_parametric_eq_2),
         stock!("stock-pulp-filter", pulp_filter),
         stock!("stock-press", press),
@@ -644,6 +651,13 @@ pub fn builtin_effects() -> Vec<Available> {
         Some(&ml_breath::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
         Some(&ml_doubler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
     ];
+    let aq = aq_suite::registry::effect_entries();
+    let offset = LINKED_EFFECTS.len() - aq.len();
+    assert_eq!(offset, 60, "AQ effect registry and LINKED_EFFECTS are out of sync");
+    for (k, (name, entry)) in aq.iter().enumerate() {
+        assert_eq!(*name, LINKED_EFFECTS[offset + k], "AQ effect order differs between aq-suite and os-session");
+        entries.push(Some(*entry));
+    }
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     let effects = LIBS.iter().zip(entries).zip(names)
         .flat_map(|((lib, entry), name)| entry.map(|entry| linked(lib, entry, name)).unwrap_or_default());
@@ -1779,7 +1793,7 @@ pub fn retired_count() -> usize {
 }
 
 /// AQUILA's own instruments, each a crate of its own over `plugins/aquila-synths`.
-pub const LINKED_INSTRUMENTS: [&str; 6] = ["ML Analog", "ML Keys", "ML Organ", "ML Pluck", "ML Mallet", "ML Drum Synth"];
+pub const LINKED_INSTRUMENTS: [&str; 40] = ["ML Analog", "ML Keys", "ML Organ", "ML Pluck", "ML Mallet", "ML Drum Synth", "AQ Grand Piano", "AQ Studio Drums", "AQ Electric Bass", "AQ Strings", "AQ Workstation", "AQ Mello", "AQ Wavetable", "AQ Poly Analog", "AQ Club Synth", "AQ Sub Bass", "AQ Lo-Fi Keys", "AQ Chord Synth", "AQ Upright", "AQ Electric Piano", "AQ Toy Keys", "AQ Acoustic Bass", "AQ Acoustic Guitar", "AQ Electric Guitar", "AQ Orchestral Perc", "AQ Percussion", "AQ Brass", "AQ Reed", "AQ World Winds", "AQ World Plucks", "AQ Choir", "AQ Bowed", "AQ Modular", "AQ Supersaw", "AQ Atmos", "AQ Pad Machine", "AQ FM Lab", "AQ Granular", "AQ Additive", "AQ Acid Bass"];
 
 /// Name of Lemon Studio's sampler plugin: it plays and edits every sampler channel (spec: plugins/lemon-sampler.md §7).
 pub const LEMON_SAMPLER: &str = "ML Sampler";
@@ -1790,7 +1804,7 @@ pub const NO_LIBRARY: &str = "The playing plugin's library is unavailable; reope
 /// Lemon Studio's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`).
-pub const LINKED_EFFECTS: [&str; 60] = [
+pub const LINKED_EFFECTS: [&str; 120] = [
     "ML Limiter",
     "ML Reverb",
     "ML Delay",
@@ -1851,6 +1865,66 @@ pub const LINKED_EFFECTS: [&str; 60] = [
     "ML Air",
     "ML Breath",
     "ML Doubler",
+    "AQ Resonator",
+    "AQ Dynamic EQ",
+    "AQ Resonance",
+    "AQ Multiband Comp",
+    "AQ Maximizer",
+    "AQ Analog Drive",
+    "AQ Multi Echo",
+    "AQ Lo-Fi Box",
+    "AQ Linear EQ",
+    "AQ Tilt EQ",
+    "AQ Tube Program EQ",
+    "AQ Console EQ",
+    "AQ Graphic 31",
+    "AQ Formant Filter",
+    "AQ Tube Comp",
+    "AQ Diode Comp",
+    "AQ Expander",
+    "AQ Glue VCA",
+    "AQ Clip Pro",
+    "AQ Envelope Shaper",
+    "AQ Loudness Rider",
+    "AQ Multiband Sat",
+    "AQ Preamp",
+    "AQ Console Bus",
+    "AQ Reel Tape",
+    "AQ Cassette",
+    "AQ Vinyl",
+    "AQ Tube Warmth",
+    "AQ Bitcrush Pro",
+    "AQ Cabinet",
+    "AQ Sub Harm",
+    "AQ Vintage Verb",
+    "AQ Massive Space",
+    "AQ Shimmer",
+    "AQ Plate",
+    "AQ Room Verb",
+    "AQ Spring",
+    "AQ Reverse Reverb",
+    "AQ Crystal Echo",
+    "AQ Grain Delay",
+    "AQ Tape Echo",
+    "AQ BBD Delay",
+    "AQ Formant Shifter",
+    "AQ Micro Width",
+    "AQ Sweep Filter",
+    "AQ Auto Pan",
+    "AQ Ring Mod",
+    "AQ Vibrato",
+    "AQ Tremolo",
+    "AQ Harmonizer",
+    "AQ Stutter",
+    "AQ Filter Bank",
+    "AQ MidSide",
+    "AQ Phase Align",
+    "AQ Sidechain Duck",
+    "AQ Loudness Meter",
+    "AQ Spectrum Lab",
+    "AQ HalfTime",
+    "AQ Beat Shaper",
+    "AQ Better 1 or 2",
 ];
 /// Lemon Studio's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.

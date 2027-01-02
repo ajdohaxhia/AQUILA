@@ -1125,6 +1125,73 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Stem separation — lead and backing voices
+================
+The voices are divided by karaoke_bs_roformer by anvuew, learned on data by
+becruily, GPL-3.0. The model is not part of the program: it downloads the
+author's own file when somebody first asks for it, and
+crates/os-stems/assets/voices.map says where each number stands in it.
+crates/os-stems/src/voices.rs, which runs it, was written after BS-RoFormer by
+Phil Wang (the network is by Lu, Wang, Kong and Hung, 2023).
+Model: https://huggingface.co/anvuew/karaoke_bs_roformer
+Code: https://github.com/lucidrains/BS-RoFormer
+
+MIT License
+
+Copyright (c) 2023 Phil Wang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Stem separation — best quality, Stem Fission
+================
+The best division runs Stem Fission by Meta in its small form (Dunn, Polisi,
+Qian, Cheng and Yang, 2026). Its audio encoder derives from PupuM2D. The model is
+not part of the program: it downloads Meta's own files when somebody first asks
+for it. crates/os-stems/src/fission.rs, which runs it, was written after Meta's
+code.
+Model: https://huggingface.co/facebook/stem-fission
+Code: https://github.com/facebookresearch/stem-fission
+PupuM2D: https://github.com/sizigi/PupuM2D
+
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright (c) 2026 PupuM2D contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Karaoke words by ear — Whisper
 ================
 The karaoke stage writes a song's words with Whisper large-v3-turbo by OpenAI,
@@ -1888,6 +1955,12 @@ AQUILA is based on ML Studio, Copyright (C) 2026 Michael Lane, and on Lemon
 Studio, Copyright (C) 2026 ItsAlphaNeon and the Lemon Studio contributors. It is
 free software under the GNU General Public License, version 3 or later, in
 LICENSE.
+
+On 1 January 2027 corrections from ML Studio 2026.12.31.2, Copyright (C) 2026
+Michael Lane, GPL-3.0-or-later, were fitted to AQUILA and changed: playback and
+export, MIDI input, output and files, recording, plug-in hosting, stretching and
+the drawing of waveforms. Its waveform filler follows the rasterizer of
+tiny-skia, whose notice is in section 12 and in crates/os-ui/src/waveform.rs.
 
 It includes, or is built from, the third-party works below, which keep their
 authors' copyright and licences. Their licences ask for these notices to go

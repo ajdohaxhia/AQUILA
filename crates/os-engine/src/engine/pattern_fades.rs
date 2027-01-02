@@ -140,7 +140,7 @@ impl Bank {
         })
     }
 
-    pub fn channel(&self, row: usize, tick: u64, frame: u64) -> Option<ClipShape> {
+    pub fn channel(&self, row: usize, tick: u64, frame: impl FnOnce() -> u64) -> Option<ClipShape> {
         let spans = self.instruments.get(row)?;
         let slot = spans
             .ordered
@@ -149,7 +149,9 @@ impl Bank {
         if spans.shared.contains(&index) {
             return None;
         }
-        self.voice(Some(index), frame, 0)
+        // An unshaped instrument never needs a song-position lookup, even on tempo changes.
+        self.placements[index]?.shape?;
+        self.voice(Some(index), frame(), 0)
     }
 
     pub fn velocity(&self, clip: Option<usize>, row: usize, velocity: u8, shape: ClipShape) -> u8 {

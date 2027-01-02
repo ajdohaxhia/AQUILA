@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Electric Piano	id=clap:com.aquila.studio.aq-electric-piano	format=clap	body=params
+Model = 1
+Tone = 84
+Bark = 54
+Bell = 24
+Tremolo = 38
+Drive = 38
+Age = 45
+Trem Rate = 114
+Side to Side = 0
+Speaker = 100
+Space = 20
+Level = 196

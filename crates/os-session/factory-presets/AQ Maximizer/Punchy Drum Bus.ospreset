@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Maximizer	id=clap:com.aquila.studio.aq-maximizer	format=clap	body=params
+Gain = 60
+Character = 1
+Release = 235
+Stereo Link = 80

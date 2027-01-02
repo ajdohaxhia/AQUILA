@@ -1,0 +1,13 @@
+[package]
+name = "aq-filter-bank"
+description = "AQ Filter Bank: Eight parallel or serial resonant filters with per-band pan, LP/BP/HP/notch modes and a step sequencer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

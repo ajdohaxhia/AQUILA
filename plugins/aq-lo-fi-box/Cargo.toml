@@ -1,0 +1,13 @@
+[package]
+name = "aq-lo-fi-box"
+description = "AQ Lo-Fi Box: All-in-one texture unit combining noise and vinyl, wobble, distortion, bit crush, space, magnetic wear and global magnitude with tone curves."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

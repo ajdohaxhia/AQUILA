@@ -1,0 +1,27 @@
+[package]
+name = "aq-suite"
+description = "AQ Suite: 91 original Rust instruments and effects with a unified Logic-style interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+linked = []
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+lemon-small-fx = { path = "../lemon-small-fx" }
+aquila-fx = { path = "../aquila-fx" }
+aquila-synths = { path = "../aquila-synths" }
+aq-ui = { path = "../aq-ui" }
+os-taste = { path = "../../crates/os-taste" }
+aq-dsp = { path = "../aq-dsp" }
+os-plugkit = { path = "../../crates/os-plugkit" }
+os-ui = { path = "../../crates/os-ui" }
+os-theme = { path = "../../crates/os-theme" }
+realfft = "3.5"
+jpeg-decoder = { version = "0.3", default-features = false }
+symphonia = { version = "0.6", default-features = false, features = ["wav", "adpcm", "pcm", "flac", "ogg", "vorbis", "mp3", "aiff", "isomp4", "aac", "alac"] }

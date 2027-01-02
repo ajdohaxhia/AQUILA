@@ -47,6 +47,15 @@ fn ssl_link_setup_opens_article_and_respects_guide_visibility() {
     crate::settings_file::set_flag(VISIBILITY, true);
 }
 
+/// Scrolls until `action` is on the page: a small window shows a chapter's first articles only.
+fn reach(app: &mut App, canvas: &mut Canvas, action: Hit) {
+    for _ in 0..80 {
+        app.paint(canvas, None);
+        if app.hits.iter().any(|h| h.action == hit(action) && !h.rect.is_empty()) { return; }
+        app.state.guide.scroll_by(40., body(&app.state).h);
+    }
+}
+
 fn click(app: &mut App, action: Hit) {
     let r = app
         .hits
@@ -84,7 +93,7 @@ fn guide_catalog_links_images_and_stock_plugins() {
     {
         assert!(spotlight::Target::from_key(target).is_some(), "Unregistered guide destination: {target}");
     }
-    assert_eq!(chapters().len(), 14);
+    assert_eq!(chapters().len(), 15);
     assert!(topics().len() >= 140);
     for (i, chapter) in chapters().iter().enumerate() {
         assert!(!chapter.intro.is_empty() && !chapter.topics.is_empty());
@@ -173,7 +182,7 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
     assert_eq!(item.label, "User Guide");
     assert!(menus::in_menu(&app.state, HELP_MENU, item));
     let chapter = chapters().iter().position(|chapter| chapter.title == "Start here").unwrap();
-    let illustrated = chapters()[chapter].topics.start;
+    let illustrated = chapters()[chapter].topics.clone().find(|&i| topics()[i].picture.is_some()).unwrap();
     assert!(topics()[illustrated].picture.is_some());
 
     for (w, h) in [(1280, 800), (700, 460), (430, 320)] {
@@ -188,7 +197,7 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
         let chapter = topics()[illustrated].chapter;
         click(&mut app, Hit::Section(chapter));
         assert_eq!(app.state.guide.page, Page::Chapter(chapter));
-        app.paint(&mut canvas, None);
+        reach(&mut app, &mut canvas, Hit::Topic(illustrated));
         click(&mut app, Hit::Topic(illustrated));
         assert_eq!(app.state.guide.page, Page::Topic(illustrated));
         app.paint(&mut canvas, None);

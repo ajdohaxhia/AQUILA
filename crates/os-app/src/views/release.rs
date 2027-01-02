@@ -9,6 +9,7 @@ use os_ui::{Color, Rect};
 
 use super::FrameInfo;
 use crate::app::{Action, State, Ui};
+use crate::prefs::language::Language;
 use crate::release::{self as rel, RelAct, RelTab, TABS};
 use crate::views::fnt;
 
@@ -20,7 +21,9 @@ fn button(ui: &mut Ui, r: Rect, label: &str, action: Action, on: bool, hint: &st
     let hot = ui.hit(r, action, hint.to_string());
     let face = if on { t.accent } else if hot { t.button_hi } else { t.button };
     ui.c.fill_rrect(r, 5.0, face);
-    ui.c.text_center(fnt(12.0), r, if on { t.glyph } else { t.text }, label);
+    // On an accent that is light the word is dark.
+    let light = 0.2126 * f32::from(face.r) + 0.7152 * f32::from(face.g) + 0.0722 * f32::from(face.b) > 140.0;
+    ui.c.text_center(fnt(12.0), r, if !on { t.text } else if light { Color::rgb(0x12140e) } else { t.glyph }, label);
     hot
 }
 
@@ -259,46 +262,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
             line(ui, x, &mut y, content_w, t, t.text_dim, "TXT, LRC, Enhanced LRC, SRT, WebVTT and TTML import/export. Acceptance by distributors is not guaranteed.");
             line(ui, x, &mut y, content_w, t, t.text_dim, &format!("Last validation: {}", if r.qc.is_empty() { "not run".into() } else { format!("{} notes", r.qc.len()) }));
         }
-        RelTab::Artwork => {
-            if button(ui, Rect::new(x, y, 160.0, 26.0), "Choose artwork...", Action::Release(RelAct::FindArtwork), false, "Pick a PNG or JPEG artwork file") {}
-            y += 32.0;
-            if r.artwork_busy {
-                line(ui, x, &mut y, content_w, t, t.accent, "Artwork job running on a worker thread...");
-            }
-            if let Some(a) = &r.artwork {
-                line(ui, x, &mut y, content_w, t, t.text, &format!("{}   {}×{} px   {:.2}:1   {} {}-bit   {} bytes", r.artwork_path.clone().unwrap_or_default(), a.width, a.height, a.aspect_ratio(), a.color_space, a.bits_per_channel.unwrap_or(8), a.bytes));
-                let size = rel::ARTWORK_SIZES[r.artwork_size_idx.min(rel::ARTWORK_SIZES.len() - 1)];
-                let bx = x;
-                button(ui, Rect::new(bx, y, 180.0, 26.0), &format!("Export size: {size}×{size}"), Action::Release(RelAct::CycleArtworkSize), false, "Click to change the square export size (3000/2048/1400/1024/600)");
-                button(ui, Rect::new(bx + 186.0, y, 34.0, 26.0), "−", Action::Release(RelAct::ArtworkQuality(-1)), false, "Lower JPEG quality by 5");
-                ui.c.text_center(fnt(12.0), Rect::new(bx + 224.0, y, 90.0, 26.0), t.text, &format!("Quality {}", r.artwork_quality));
-                button(ui, Rect::new(bx + 318.0, y, 34.0, 26.0), "+", Action::Release(RelAct::ArtworkQuality(1)), false, "Raise JPEG quality by 5");
-                button(ui, Rect::new(bx + 360.0, y, 110.0, 26.0), "Export PNG", Action::Release(RelAct::ExportArtwork(0)), false, "Write a square PNG at the chosen size");
-                button(ui, Rect::new(bx + 476.0, y, 110.0, 26.0), "Export JPEG", Action::Release(RelAct::ExportArtwork(1)), false, "Write a square JPEG at the chosen size and quality");
-                y += 32.0;
-                let warns = a.warnings();
-                if warns.is_empty() { line(ui, x, &mut y, content_w, t, t.text_dim, "Resolution, aspect ratio and color space look suitable."); }
-                for w in warns { line(ui, x, &mut y, content_w, t, t.accent, &format!("• {w}")); }
-                for e in r.artwork_exports.iter().rev().take(4) {
-                    line(ui, x, &mut y, content_w, t, t.text_dim, &format!("Exported: {e}"));
-                }
-                // Preview box beside the release metadata.
-                let card = Rect::new(x, panel.bottom() - 214.0, 170.0, 170.0);
-                ui.c.fill_rect(card, t.window_body.shade(-0.2));
-                ui.c.stroke_rrect(card, 4.0, 1.0, t.window_border);
-                ui.c.text_center(fnt(12.0), card, t.text_dim, &format!("{}×{} -> {size}×{size}", a.width, a.height));
-                let mx = x + 186.0;
-                let mut my = panel.bottom() - 214.0;
-                line(ui, mx, &mut my, content_w - 186.0, t, t.text, &format!("{} — {}", r.metadata.artist.trim().if_empty("Artist"), r.metadata.title.trim().if_empty("Title")));
-                line(ui, mx, &mut my, content_w - 186.0, t, t.text_dim, &format!("Release: {}", r.metadata.release_title.trim().if_empty("—")));
-                line(ui, mx, &mut my, content_w - 186.0, t, t.text_dim, &format!("Version: {}   Label: {}", r.metadata.version.trim().if_empty("—"), r.metadata.label.trim().if_empty("—")));
-                line(ui, mx, &mut my, content_w - 186.0, t, t.text_dim, &format!("Release date: {}", r.metadata.release_date.trim().if_empty("—")));
-                line(ui, mx, &mut my, content_w - 186.0, t, t.text_dim, "Square centre crop and bilinear resize; PNG and JPEG export on a worker thread.");
-            } else {
-                line(ui, x, &mut y, content_w, t, t.text_dim, "Choose a PNG or JPEG cover file. The panel inspects resolution, aspect ratio and color space and checks release requirements.");
-                line(ui, x, &mut y, content_w, t, t.text_dim, "Square centre crop, configurable export dimensions (3000/2048/1400/1024/600), JPEG quality, PNG/JPEG export and preview alongside release metadata.");
-            }
-        }
+        RelTab::Artwork => cover(ui, s, Rect::new(x, y, content_w, panel.bottom() - y - 12.0)),
         RelTab::Package => {
             if button(ui, Rect::new(x, y, 170.0, 28.0), "Choose destination...", Action::Release(RelAct::ChoosePackageDir), false, "Pick the folder the release package goes into") {}
             if button(ui, Rect::new(x + 176.0, y, 190.0, 28.0), "Build release package", Action::Release(RelAct::BuildPackage), false, "Write Artist - Title folders from rendered files, checksums, QC report and ZIP") {}
@@ -329,6 +293,99 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     }
     let footer = s.message.clone().unwrap_or_else(|| "Release: prepare analysis, preview, metadata, lyrics, artwork and deliverables without leaving AQUILA.".into());
     ui.c.text_clip(fnt(12.0), x, panel.bottom() - 28.0, inner_w, t.glyph, &footer);
+}
+
+/// One's own cover as it is going to be, and beside it all the pictures there are.
+fn cover(ui: &mut Ui, s: &State, r: Rect) {
+    let (t, rel_ui, language) = (ui.t, &s.release, Language::current());
+    let side = (r.w * 0.5 - 8.0).min(r.h - 92.0).round();
+    let big = Rect::new(r.x, r.y, side, side);
+    let now = rel::cover(s);
+    // A word that is being written is there as it is written; one that is missing says what belongs there.
+    let word = |key: &str, missing: &'static str| match rel_ui.editing.as_ref().filter(|e| e.key == key) {
+        Some(e) => (format!("{}|", e.field.text), 1.0),
+        None => { let said = rel_ui.metadata.get(key).trim(); if said.is_empty() { (language.text(missing).to_owned(), 0.36) } else { (said.to_owned(), 1.0) } }
+    };
+    let (title, artist) = (word("title", "Title"), word("artist", "Artist"));
+    let scale = ui.c.scale;
+    let at = ((big.x * scale).round() as i32, (big.y * scale).round() as i32);
+    ui.c.fill_rect(big, t.window_body.shade(-0.35));
+    if let Some(cover) = now {
+        // The picture is kept, and the words that stand on it until another one is written.
+        type Base = ((Option<usize>, usize, u32), tiny_skia::Pixmap);
+        type Words = (crate::covers::Look, (String, f32), (String, f32));
+        thread_local!(static KEPT: std::cell::RefCell<Option<(Base, Option<(Words, crate::covers::Made)>)>> = const { std::cell::RefCell::new(None) });
+        let places = KEPT.with_borrow_mut(|kept| {
+            let key = (cover.picture, if cover.picture.is_none() { rel_ui.artwork_bytes.len() } else { 0 }, (side * scale).round() as u32);
+            if kept.as_ref().is_none_or(|k| k.0.0 != key) {
+                let photo = cover.picture.map_or(rel_ui.artwork_bytes.as_slice(), |k| crate::covers::PHOTOS[k]);
+                *kept = crate::covers::square(photo, key.2).map(|px| ((key, px), None));
+            }
+            let (base, made) = kept.as_mut()?;
+            let words = (cover.look, title.clone(), artist.clone());
+            if made.as_ref().is_none_or(|m| m.0 != words) {
+                *made = Some((words, crate::covers::make(base.1.clone(), (&title.0, title.1), (&artist.0, artist.1), cover.look)));
+            }
+            let made = &made.as_ref()?.1;
+            ui.c.lay(&made.px, at.0, at.1);
+            Some((made.title, made.artist))
+        });
+        for (place, key, hint) in places.into_iter().flat_map(|(a, b)| [(a, "title", "Title"), (b, "artist", "Artist")]) {
+            let Some(q) = place else { continue };
+            let q = Rect::new(big.x + q.x * side - 7.0, big.y + q.y * side - 4.0, q.w * side + 14.0, q.h * side + 8.0);
+            let writing = rel_ui.editing.as_ref().is_some_and(|e| e.key == key);
+            if ui.hit(q, Action::Release(RelAct::EditField(key.to_owned())), language.text(hint)) || writing { ui.c.stroke_rrect(q, 5.0, 1.0, Color::rgb(0xffffff).with_alpha(if writing { 190 } else { 90 })); }
+        }
+    } else {
+        ui.c.text_center(fnt(15.0), big, t.text_dim, language.text("Choose a picture"));
+    }
+    ui.c.stroke_rrect(big, 0.0, 1.0, t.window_border);
+    let (gap, high) = (6.0, 26.0);
+    let mut y = big.bottom() + 10.0;
+    if let Some(cover) = now {
+        let w = (side - 3.0 * gap) / 4.0;
+        for (k, (look, _, name)) in crate::covers::LOOKS.iter().enumerate() {
+            button(ui, Rect::new(big.x + k as f32 * (w + gap), y, w, high), language.text(name), Action::Release(RelAct::CoverLook(*look)), cover.look == *look, language.text("How the words stand"));
+        }
+        y += high + gap;
+        let size = rel::ARTWORK_SIZES[rel_ui.artwork_size_idx.min(rel::ARTWORK_SIZES.len() - 1)];
+        let mut x = big.x;
+        let mut next = |w: f32| { let q = Rect::new(x, y, w, high); x += w + gap; q };
+        button(ui, next(w), &format!("{size} × {size}"), Action::Release(RelAct::CycleArtworkSize), false, language.text("How many pixels it has"));
+        button(ui, next(w), "PNG", Action::Release(RelAct::ExportArtwork(0)), false, language.text("Saves the cover as a PNG"));
+        button(ui, next(w), "JPEG", Action::Release(RelAct::ExportArtwork(1)), false, language.text("Saves the cover as a JPEG"));
+        let (small, q) = (24.0, next(w));
+        button(ui, Rect::new(q.x, q.y, small, high), "−", Action::Release(RelAct::ArtworkQuality(-1)), false, language.text("A smaller JPEG"));
+        ui.c.text_center(fnt(12.0), q, t.text, &format!("{} %", rel_ui.artwork_quality));
+        button(ui, Rect::new(q.right() - small, q.y, small, high), "+", Action::Release(RelAct::ArtworkQuality(1)), false, language.text("A better JPEG"));
+        y += high + gap;
+        let said = if rel_ui.artwork_busy { Some(language.text("Working...").to_owned()) } else { rel_ui.artwork_exports.last().cloned() };
+        if let Some(said) = said { ui.c.text_clip(fnt(11.0), big.x, y, side, t.text_dim, &said); }
+    }
+    // All of them: one picture, cut into the squares one presses.
+    let left = big.right() + 16.0;
+    let each = ((r.right() - left - 5.0 * gap) / crate::covers::ROW as f32).min((side - 5.0 * gap) / 6.0);
+    let wide = (each * scale).round() as u32;
+    thread_local!(static SMALL: std::cell::RefCell<Option<(u32, tiny_skia::Pixmap)>> = const { std::cell::RefCell::new(None) });
+    for k in 0..crate::covers::PHOTOS.len() {
+        let (col, row) = (k % crate::covers::ROW, k / crate::covers::ROW);
+        let q = Rect::new(left + col as f32 * (each + gap), big.y + row as f32 * (each + gap), each, each);
+        let hot = ui.hit(q, Action::Release(RelAct::Cover(k)), language.text("This picture"));
+        ui.c.push_clip(q);
+        SMALL.with_borrow_mut(|kept| {
+            if kept.as_ref().is_none_or(|k| k.0 != wide) { *kept = crate::covers::sheet(wide * crate::covers::ROW as u32).map(|px| (wide, px)); }
+            if let Some((_, px)) = kept { ui.c.lay(px, (q.x * scale).round() as i32 - (col as u32 * wide) as i32, (q.y * scale).round() as i32 - (row as u32 * wide) as i32); }
+        });
+        ui.c.pop_clip();
+        let on = now.is_some_and(|c| c.picture == Some(k));
+        if on || hot { ui.c.stroke_rrect(q.outset(if on { 2.0 } else { 0.0 }), 3.0, if on { 2.0 } else { 1.0 }, if on { t.accent } else { Color::rgb(0xffffff).with_alpha(120) }); }
+    }
+    let own = Rect::new(left, big.bottom() + 10.0, 6.0 * each + 5.0 * gap, high);
+    button(ui, own, language.text("Your own picture..."), Action::Release(RelAct::FindArtwork), now.is_some_and(|c| c.picture.is_none()), language.text("A PNG or a JPEG from this computer"));
+    if let Some(a) = rel_ui.artwork.as_ref().filter(|_| now.is_some_and(|c| c.picture.is_none())) {
+        let mut y = own.bottom() + gap;
+        for w in a.warnings() { line(ui, left, &mut y, own.w, t, t.accent, &w); }
+    }
 }
 
 fn which(tool: &str) -> bool {

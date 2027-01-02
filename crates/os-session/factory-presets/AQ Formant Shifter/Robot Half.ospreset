@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Formant Shifter	id=clap:com.aquila.studio.aq-formant-shifter	format=clap	body=params
+Mode = 1
+Sync = 2
+Formant = 10
+Mod = 90

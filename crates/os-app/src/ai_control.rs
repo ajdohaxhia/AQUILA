@@ -1172,9 +1172,6 @@ mod tests {
         a.state.selected_mixer = 1;
         let original = a.state.project.clone();
         mixer::run(&mut a, MCmd::MixLens);
-        for hit in [Hit::Pick(true), Hit::Track(2), Hit::Analyze] {
-            a.act(crate::app::Action::Dlg(DHit::MixLens(hit)));
-        }
         let start = Instant::now();
         while a.mix_lens.busy() {
             crate::mix_lens::tick(&mut a);
@@ -1199,15 +1196,12 @@ mod tests {
 
     #[test]
     fn mixer_mix_lens_cancel_keeps_the_project_and_releases_the_renderer() {
-        use crate::{dialog::DHit, mix_lens::Hit, mixer::{self, MCmd}};
+        use crate::{dialog::DHit, mixer::{self, MCmd}};
         let (mut a, _samples) = mix_lens_fixture();
         a.state.session.project.playlist_loop = Some((0, 192));
         a.state.selected_mixer = 1;
         let original = a.state.project.clone();
         mixer::run(&mut a, MCmd::MixLens);
-        for hit in [Hit::Pick(true), Hit::Track(2), Hit::Analyze] {
-            a.act(crate::app::Action::Dlg(DHit::MixLens(hit)));
-        }
         assert!(a.mix_lens.busy());
         a.act(crate::app::Action::Dlg(DHit::Close));
         let start = Instant::now();

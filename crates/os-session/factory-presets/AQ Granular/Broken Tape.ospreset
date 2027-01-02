@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=AQ Granular	id=clap:com.aquila.studio.aq-granular	format=clap	body=params
+Sound = 6
+Grain = 307
+Density = 40
+Scan = 140
+Space = 20
+Detune = 36
+High Cut = 34
+Low Cut = 20
+Width = 60
+Level = 173

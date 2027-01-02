@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Toy Keys	id=clap:com.aquila.studio.aq-toy-keys	format=clap	body=params
+Model = 5
+Mallet = 28
+Touch = 45
+Echo = 44
+Echo Time = 4
+Space = 44
+Room Size = 450
+Level = 120

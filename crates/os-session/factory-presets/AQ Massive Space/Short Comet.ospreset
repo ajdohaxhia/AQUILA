@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Massive Space	id=clap:com.aquila.studio.aq-massive-space	format=clap	body=params
+Density = 15
+Decay = 179
+Sync = 6
+Warp = 15
+Stereo = 55
+Damp = 20
+Mix = 28

@@ -102,7 +102,7 @@ fn linked_clap_round_trips_the_proposal_state() {
     assert_eq!(descriptor.name, "Spectral Duck");
     assert_eq!(descriptor.id, "com.aquila.studio.spectral-duck");
     let mut plugin = os_clap::Plugin::new(&library, &descriptor.id).unwrap();
-    assert!(plugin.load_state(&preset_state(117., 1.7, -32.)));
+    assert!(plugin.load_state(&preset_state(117., 1.7, -32., 9.)));
     assert!(plugin.activate(RATE));
     assert_eq!(plugin.param_count(), 6);
     let configured = plugin.save_state().unwrap();
@@ -113,7 +113,7 @@ fn linked_clap_round_trips_the_proposal_state() {
     assert!((value(&configured, "frequency") - 117.).abs() < 0.01);
     assert!((value(&configured, "width") - 1.7).abs() < 0.01);
     assert_eq!(value(&configured, "threshold"), -32.);
-    assert_eq!(value(&configured, "depth"), 3.);
+    assert_eq!(value(&configured, "depth"), 9.);
 
     let mut restored = os_clap::Plugin::new(&library, &descriptor.id).unwrap();
     assert!(restored.load_state(&configured));
@@ -128,6 +128,7 @@ fn linked_clap_round_trips_the_proposal_state() {
     assert_eq!(left, tone);
     assert_eq!(right, tone);
     plugin.process_fx_keyed(RATE, &mut left, &mut right, (&tone, &tone));
-    assert!((-3.05..=-2.90).contains(&gain_db(&tone[12_000..], &left[12_000..])));
+    let cut = gain_db(&tone[12_000..], &left[12_000..]);
+    assert!((-9.1..=-8.5).contains(&cut), "as deep as it was asked for: {cut}");
     assert_eq!(left, right);
 }

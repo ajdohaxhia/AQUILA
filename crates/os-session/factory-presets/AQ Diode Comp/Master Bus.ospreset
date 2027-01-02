@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Diode Comp	id=clap:com.aquila.studio.aq-diode-comp	format=clap	body=params
+Threshold = 240
+Ratio = 1
+Attack = 495
+Release = 1
+Drive = 10
+Makeup = 20

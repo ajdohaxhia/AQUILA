@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Sub Harm	id=clap:com.aquila.studio.aq-sub-harm	format=clap	body=params
+Octave = 300
+Twelfth = 120
+Margin = 20
+Ceiling = 115
+Track = 381

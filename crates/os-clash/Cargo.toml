@@ -1,0 +1,11 @@
+[package]
+name = "os-clash"
+description = "AQUILA's ear for collisions: where two tracks cover each other, and how to ease them apart"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]

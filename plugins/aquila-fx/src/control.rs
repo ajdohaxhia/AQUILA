@@ -88,6 +88,15 @@ impl Param {
     /// Whether nothing is in the middle of the way: such a knob shows how far it is from there.
     pub fn halfway(&self) -> bool { self.middle().is_some_and(|k| 2 * k == self.steps()) }
 
+    /// Where on its way, from 0 to 1, a setting does nothing: its zero, or the end at which it is off. A knob shows how far
+    /// it is from there, so one that is off shows nothing.
+    pub fn rest(&self) -> f32 {
+        match self.scale {
+            Scale::Ratio { high: "Off", .. } => 1.0,
+            _ => self.middle().map_or(0.0, |k| k as f32 / self.steps().max(1) as f32),
+        }
+    }
+
     const fn setting(&self) -> Setting {
         Setting { id: self.id, name: self.name, range: (0, self.steps()), start: self.start, magnet: self.middle() }
     }

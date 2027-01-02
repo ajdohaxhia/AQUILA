@@ -658,6 +658,7 @@ pub fn click_value(m: M, v: f32) -> Option<f32> {
 
 /// The wheel over `m`: new value (`notches` > 0 = up).
 pub fn wheel_value(m: M, v: f32, notches: f32) -> Option<f32> {
+    if !os_paths::control_input::turning() { return None; }
     let (lo, hi) = range_of(m);
     match kind(m) {
         Kind::Knob { .. } => Some((v + os_paths::control_input::wheel(notches) * 8.0 / KNOB_PX).clamp(0.0, 1.0)),

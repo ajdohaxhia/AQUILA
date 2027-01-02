@@ -18,6 +18,9 @@
 // lemon-phaser.md), plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
+/// How the wheel and the mouse turn what they are over.
+pub use os_plugkit::control_input;
+
 pub mod tape;
 pub mod hall;
 pub mod orbit;
@@ -249,11 +252,28 @@ pub struct Shared {
     pub rate: AtomicU32,
     /// Set while an editor is open.
     pub editor_open: AtomicBool,
+    /// Logical UI zoom as f32 bits (`1.0`, `1.25`, `1.5`): the AQ chrome's scale control writes it, `FxEditor::size`
+    /// and the editor backends follow it. Ordinary effects never touch it, so their size is unchanged.
+    pub ui_scale: AtomicU32,
 }
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { extension: None, rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false) }
+        Shared { extension: None, rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false), ui_scale: AtomicU32::new(1.0f32.to_bits()) }
+    }
+}
+
+impl Shared {
+    /// Logical zoom of the editor (1.0 = 100 %).
+    pub fn ui_scale(&self) -> f32 {
+        let z = f32::from_bits(self.ui_scale.load(Ordering::Relaxed));
+        if z.is_finite() && (0.5..=3.0).contains(&z) { z } else { 1.0 }
+    }
+
+    /// Sets the logical zoom (clamped to 50 %..300 %); the open editor resizes itself on its next tick.
+    pub fn set_ui_scale(&self, zoom: f32) {
+        let z = if zoom.is_finite() { zoom.clamp(0.5, 3.0) } else { 1.0 };
+        self.ui_scale.store(z.to_bits(), Ordering::Relaxed);
     }
 }
 

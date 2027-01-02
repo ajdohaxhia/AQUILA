@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Better 1 or 2	id=clap:com.aquila.studio.aq-better	format=clap	body=params
+Bright = 75
+Full = 145
+Punch = 90
+Distance = 105
+Dirt = 125

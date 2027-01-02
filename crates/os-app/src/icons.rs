@@ -286,27 +286,10 @@ pub fn draw_with_default(
     }
 }
 
-/// The ML emblem in a single tint for toolbar and workspace chrome.
+/// The letter A with its two eagles in a single tint, for the toolbar and the empty workspace (`tools/logo/mark_path.py`).
 pub fn logo(cv: &mut Canvas, cx: f32, cy: f32, r: f32, c: Color) {
-    if cv.fl_aero {
-        let (x,y,k)=(cx-r,cy-r,r/12.);
-        let mut leaf=Glyph::new();
-        leaf.commands("M 7 19 C 2 7 15 7 24 1 C 20 9 23 22 7 19 Z",x,y,k,None);
-        cv.glyph(Color::rgb(0x218319),&leaf);
-        let mut inner=Glyph::new();
-        inner.commands("M 8 18 C 5 8 16 8 23 2 C 18 10 21 21 8 18 Z",x,y,k,None);
-        cv.glyph(os_ui::aero::LIME,&inner);
-        cv.line(x+7.*k,y+18.*k,x+20.*k,y+6.*k,1.3*k,Color::rgb(0x5ca012));
-        cv.line(x+7.*k,y+17.*k,x+20.*k,y+5.*k,k,os_ui::aero::WHITE);
-        cv.fill_polygon(&[(x,y+18.*k),(x+3.5*k,y+10.*k),(x+7.*k,y+18.*k)],os_ui::aero::BLUE);
-        os_ui::aero::orb(cv,x+3.5*k,y+18.*k,3.55*k,Color::rgb(0x00caff));
-        return;
-    }
     let mut g = Glyph::new();
-    let scale = 2.0 * r / 880.0;
-    let (x, y) = (cx - r, cy - r);
-    g.commands("M 0 438 L 153 288 L 254 393 L 428 201 L 428 650 L 668 650 L 439 878 L 209 650 L 350 650 L 350 408 L 254 523 L 153 408 L 153 591 Z", x, y, scale, None);
-    g.commands("M 180 262 L 442 0 L 878 438 L 823 495 L 542 202 L 542 505 L 813 505 L 715 603 L 464 603 L 464 139 L 447 123 L 251 329 Z", x, y, scale, None);
+    g.commands(include_str!("../assets/logo/aquila-mark.path"), cx - r, cy - r, r / 500.0, None);
     cv.glyph(c, &g);
 }
 
@@ -314,6 +297,18 @@ pub fn logo(cv: &mut Canvas, cx: f32, cy: f32, r: f32, c: Color) {
 mod tests {
     use super::*;
     use crate::playlist::PlTool;
+
+    /// The A is one piece with a hole in it, and the eagles look away from each other.
+    #[test]
+    fn the_mark_is_the_letter_between_two_eagles() {
+        let mut c = Canvas::new(400, 400, 1.0).unwrap();
+        c.clear(Color::rgb(0));
+        logo(&mut c, 200.0, 200.0, 200.0, Color::rgb(0xffffff));
+        let on = |x: f32, y: f32| c.pixmap.pixel((400.0 * x) as u32, (400.0 * y) as u32).unwrap().red();
+        assert_eq!([on(0.5, 0.2), on(0.5, 0.55), on(0.5, 0.64), on(0.13, 0.22), on(0.87, 0.22), on(0.5, 0.9)], [255, 0, 255, 255, 255, 255]);
+        assert_eq!([on(0.03, 0.5), on(0.97, 0.5), on(0.3, 0.93), on(0.02, 0.1)], [0, 0, 0, 0]);
+        if let Some(dir) = std::env::var_os("AQUILA_SHOTS") { c.pixmap.save_png(std::path::Path::new(&dir).join("mark.png")).unwrap(); }
+    }
 
     #[test]
     fn default_icons_use_the_original_rendering() {

@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Harmonizer	id=clap:com.aquila.studio.aq-harmonizer	format=clap	body=params
+Scale = 5
+Voice 1 = 2
+Voice 3 = 0
+Sync = 6
+Mod = 80
+Mix = 60
+Output = 125

@@ -7,10 +7,41 @@ use crate::{app::State, history::Snap, mixer};
 
 pub fn next_free() -> bool { crate::prefs::check(&crate::prefs::BOUNCE_FREE) }
 
+/// The last insert a mixer can have.
+const LAST: u16 = 4093;
+
 pub fn free_insert(s: &State) -> Result<u16, String> {
     if let Some(n)=available_inserts(s).next() {return Ok(n);}
-    if mixer::inserts(s)>=4093 { return Err("No free Mixer insert is available for this bounce".into()); }
+    if mixer::inserts(s)>=LAST { return Err("No free Mixer insert is available for this bounce".into()); }
     Ok(mixer::inserts(s)+1)
+}
+
+/// The free inserts, then the numbers of the ones still to be made behind the last (`make`).
+pub(crate) fn free_or_new(s: &State) -> impl Iterator<Item=u16> + '_ {
+    available_inserts(s).chain(mixer::inserts(s)+1..=LAST)
+}
+
+/// Every insert up to `n` in a copy of the project, as `make` puts them in the song itself.
+pub(crate) fn reach(p: &mut os_model::Project, n: u16) {
+    while p.mixer.len() > 1 && p.mixer.len() < usize::from(n)+2 {
+        // The hidden last track stays the last.
+        let at=p.mixer.len()-1;
+        let mut new=os_model::MixerTrack::new(at as u16);
+        new.slots_enabled=false;
+        p.mixer.insert(at,new);
+        p.mixer[at+1].index=at as u16+1;
+    }
+}
+
+/// `edit` with the inserts it needs up to `n`, and those inserts made: one step back takes both away.
+pub(crate) fn make(s: &mut State, n: u16, name: &'static str, edit: Snap) {
+    let (first, previous, selection)=(mixer::inserts(s)+1, s.selected_mixer, s.mixer.sel.clone());
+    let count=(n+1).saturating_sub(first);
+    if count==0 { return crate::history::record(s, name, edit); }
+    let insert=Snap::MixerInsert{n:first,count,remove:true,previous,selection:selection.clone()};
+    crate::history::record(s, name, Snap::WithMixerInsert{insert:Box::new(insert),edit:Box::new(edit)});
+    mixer::insert_tracks(s, None, count);
+    (s.selected_mixer, s.mixer.sel)=(previous, selection);
 }
 
 pub(crate) fn available_inserts(s: &State) -> impl Iterator<Item=u16> + '_ {

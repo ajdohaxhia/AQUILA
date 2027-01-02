@@ -1,0 +1,17 @@
+OSPRESET 1
+plugin=AQ Pad Machine	id=clap:com.aquila.studio.aq-pad-machine	format=clap	body=params
+Motion = 22
+Cutoff = 360
+Attack = 405
+Stars = 0
+Space = 40
+Star Across = 36
+Star Up = 26
+Cloud A = 1
+Cloud B = 2
+Cloud C = 14
+Octave C = 1
+Bloom = 140
+Bloom Time = 435
+Chorus = 34
+Level = 195

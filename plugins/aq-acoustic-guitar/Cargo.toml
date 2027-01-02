@@ -1,0 +1,13 @@
+[package]
+name = "aq-acoustic-guitar"
+description = "AQ Acoustic Guitar: Nylon and steel acoustic guitars with strum, arpeggio and picking helpers, body and fret noise, chord helper and capo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

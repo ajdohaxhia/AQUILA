@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Grain Delay	id=clap:com.aquila.studio.aq-grain-delay	format=clap	body=params
+Time = 474
+Size = 250
+Density = 6
+Spray = 40
+Feedback = 58
+Diffuse = 80
+Mix = 50
+Output = 135

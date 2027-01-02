@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Spectrum Lab	id=clap:com.aquila.studio.aq-spectrum-lab	format=clap	body=params
+Detail = 3
+Mode = 1
+Tilt = 90
+Floor = 600

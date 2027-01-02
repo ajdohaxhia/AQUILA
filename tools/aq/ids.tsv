@@ -1,0 +1,94 @@
+n	name	slug	kind	clap_id	vst3_id_hex
+1	AQ Grand Piano	grand-piano	instrument	com.aquila.studio.aq-grand-piano	6263f841b1cf350adfdeac3c0925c316
+2	AQ Studio Drums	studio-drums	instrument	com.aquila.studio.aq-studio-drums	7245f2a288cb6d1c046e5463189e0984
+3	AQ Electric Bass	electric-bass	instrument	com.aquila.studio.aq-electric-bass	fc713b83f2efdc06120301dc37c330ee
+4	AQ Strings	strings	instrument	com.aquila.studio.aq-strings	508f6dd16bc94d24cc92c4ee9948c22b
+5	AQ Workstation	workstation	instrument	com.aquila.studio.aq-workstation	24ec2965114f3f2a41936a52c41a46de
+6	AQ Mello	mello	instrument	com.aquila.studio.aq-mello	bd871dff23afa0daf7ade7b1139fdb00
+7	AQ Wavetable	wavetable	instrument	com.aquila.studio.aq-wavetable	50f448f09f4555af220c60aa0494e591
+8	AQ Poly Analog	poly-analog	instrument	com.aquila.studio.aq-poly-analog	408c005b1a89624f8865bb8fe9fbfa34
+9	AQ Club Synth	club-synth	instrument	com.aquila.studio.aq-club-synth	137a89f55e9900c31372890df36aaf11
+10	AQ Sub Bass	sub-bass	instrument	com.aquila.studio.aq-sub-bass	a42c589494eb1c476ba1f6cd5cfcf24f
+11	AQ Lo-Fi Keys	lo-fi-keys	instrument	com.aquila.studio.aq-lo-fi-keys	f65743bec5716d6bb0d939c9e40f4af0
+12	AQ Chord Synth	chord-synth	instrument	com.aquila.studio.aq-chord-synth	b42130d38239d0c10843c4e19f447774
+13	AQ Resonator	resonator	fx	com.aquila.studio.aq-resonator	a22012ed8b373a84a3a66c5ef650d337
+14	AQ Dynamic EQ	dynamic-eq	fx	com.aquila.studio.aq-dynamic-eq	fe35d5c3f3b250ef0dedd57461e16147
+15	AQ Resonance	resonance	fx	com.aquila.studio.aq-resonance	dd694b49b7724b4d5dd92ca58224611d
+16	AQ Multiband Comp	multiband-comp	fx	com.aquila.studio.aq-multiband-comp	39cae81325151ae4d1ef82a7d930a9ea
+17	AQ Maximizer	maximizer	fx	com.aquila.studio.aq-maximizer	8e85ae0e87cd8fefa5d557a049b455c8
+18	AQ Analog Drive	analog-drive	fx	com.aquila.studio.aq-analog-drive	28b46b25aee44bb12a08263870f6a224
+19	AQ Multi Echo	multi-echo	fx	com.aquila.studio.aq-multi-echo	eebc629b209790624b777631b9ea63fb
+20	AQ Lo-Fi Box	lo-fi-box	fx	com.aquila.studio.aq-lo-fi-box	b8c176266d513e4d8de89ed12fedfcf8
+21	AQ Upright	upright	instrument	com.aquila.studio.aq-upright	8e6c20c8314761142263bf8b71debaa0
+22	AQ Electric Piano	electric-piano	instrument	com.aquila.studio.aq-electric-piano	b88514f10b49534756646a557fde1cb3
+23	AQ Toy Keys	toy-keys	instrument	com.aquila.studio.aq-toy-keys	fa520dc2d0bb114a4b18fac3ba6c3652
+24	AQ Acoustic Bass	acoustic-bass	instrument	com.aquila.studio.aq-acoustic-bass	8770286454aca439ced5562e80d74376
+25	AQ Acoustic Guitar	acoustic-guitar	instrument	com.aquila.studio.aq-acoustic-guitar	12cd843dcf4be2a23db791f90544971c
+26	AQ Electric Guitar	electric-guitar	instrument	com.aquila.studio.aq-electric-guitar	21c603386ffacc97216eb62d681acd50
+27	AQ Orchestral Perc	orchestral-perc	instrument	com.aquila.studio.aq-orchestral-perc	7a30d6c1e95b4f28a8c4125fb07e9d63
+28	AQ Percussion	percussion	instrument	com.aquila.studio.aq-percussion	c4e8719b2f5d4a0d93b6e07f81a2d35c
+29	AQ Brass	brass	instrument	com.aquila.studio.aq-brass	3d0c5be1f7a94e2c86b1a95f402e7cd8
+30	AQ Reed	reed	instrument	com.aquila.studio.aq-reed	a71c9e5024db4f3c8e62d05b7f138a46
+31	AQ World Winds	world-winds	instrument	com.aquila.studio.aq-world-winds	5be2073fc81a4d96a4f70c19d3e68b25
+32	AQ World Plucks	world-plucks	instrument	com.aquila.studio.aq-world-plucks	1f6ac93be5704d08a2b7d4c81e930f65
+33	AQ Choir	choir	instrument	com.aquila.studio.aq-choir	9be2f4701c6d4a85b3f0d7128e5a96c4
+34	AQ Bowed	bowed	instrument	com.aquila.studio.aq-bowed	d8f2b60c47e14a9fb3c5901e7a264fd1
+35	AQ Modular	modular	instrument	com.aquila.studio.aq-modular	4bf90a6ed2c74c1e95ab3817d0f6e25c
+36	AQ Supersaw	supersaw	instrument	com.aquila.studio.aq-supersaw	3b1f6a20c5d94e7f8a63d0b7e214f95c
+37	AQ Atmos	atmos	instrument	com.aquila.studio.aq-atmos	2f8e61d0b4c7493a95e0718d3ca6fb24
+38	AQ Pad Machine	pad-machine	instrument	com.aquila.studio.aq-pad-machine	5d17c2a94be0f3688ea4706b19dcf253
+39	AQ FM Lab	fm-lab	instrument	com.aquila.studio.aq-fm-lab	5ad0c2e97b314f6da8e14730bb92d6f1
+40	AQ Granular	granular	instrument	com.aquila.studio.aq-granular	e0b47d2f9c3146f5a7d81c62be59034a
+41	AQ Additive	additive	instrument	com.aquila.studio.aq-additive	c8f03b6e1d924a57930be6a4f2715d08
+42	AQ Acid Bass	acid-bass	instrument	com.aquila.studio.aq-acid-bass	9c4e7d1b2fa84c60b5379e06d81c42fa
+43	AQ Linear EQ	linear-eq	fx	com.aquila.studio.aq-linear-eq	519929f0c9a1778c9da645930d614ff8
+44	AQ Tilt EQ	tilt-eq	fx	com.aquila.studio.aq-tilt-eq	825a94c8e0438896f12f5dcfd3de6ada
+45	AQ Tube Program EQ	tube-program-eq	fx	com.aquila.studio.aq-tube-program-eq	7e94003aea275a1536a871132c26ea65
+46	AQ Console EQ	console-eq	fx	com.aquila.studio.aq-console-eq	2d81c3a512474ef7e37a5983304aea4e
+47	AQ Graphic 31	graphic-31	fx	com.aquila.studio.aq-graphic-31	432ebfe6386fee5937c6d96d6310091a
+48	AQ Formant Filter	formant-filter	fx	com.aquila.studio.aq-formant-filter	40b7326398a233f618783a895bbc5350
+49	AQ Tube Comp	tube-comp	fx	com.aquila.studio.aq-tube-comp	1d695c04d7771b39f27123f7fbcbb5ca
+50	AQ Diode Comp	diode-comp	fx	com.aquila.studio.aq-diode-comp	d9346831cde15306e85bd2b3724281d3
+51	AQ Expander	expander	fx	com.aquila.studio.aq-expander	6c73ffb12a9272282674c606e29f6e26
+52	AQ Glue VCA	glue-vca	fx	com.aquila.studio.aq-glue-vca	3bf047bc2e22b47b0778e1de974bfd69
+53	AQ Clip Pro	clip-pro	fx	com.aquila.studio.aq-clip-pro	dfde6b3d3f680867cee093a4272c16f6
+54	AQ Envelope Shaper	envelope-shaper	fx	com.aquila.studio.aq-envelope-shaper	af7df066649943496c68360f4c1ef268
+55	AQ Loudness Rider	loudness-rider	fx	com.aquila.studio.aq-loudness-rider	56ef2731ca8541ef6af24227ff1b5e5e
+56	AQ Multiband Sat	multiband-sat	fx	com.aquila.studio.aq-multiband-sat	5ffee72afadbc4a37fb7b87b8d71f72e
+57	AQ Preamp	preamp	fx	com.aquila.studio.aq-preamp	786cbbcef2e31b525a44521c16c973e3
+58	AQ Console Bus	console-bus	fx	com.aquila.studio.aq-console-bus	ce70188a942d03650541dd1f6a91cffb
+59	AQ Reel Tape	reel-tape	fx	com.aquila.studio.aq-reel-tape	f28d590f3b20bfd8815174fc3d057e0e
+60	AQ Cassette	cassette	fx	com.aquila.studio.aq-cassette	1f0974cf56d2bec740586407799156aa
+61	AQ Vinyl	vinyl	fx	com.aquila.studio.aq-vinyl	1499a0d15e16b19d8b5b4e45c7ac8d50
+62	AQ Tube Warmth	tube-warmth	fx	com.aquila.studio.aq-tube-warmth	53a06e409a98f1222a5dd16268ec9c5e
+63	AQ Bitcrush Pro	bitcrush-pro	fx	com.aquila.studio.aq-bitcrush-pro	4956d934edc5488c9c723cccf681bbf9
+64	AQ Cabinet	cabinet	fx	com.aquila.studio.aq-cabinet	446dadee3828285eae0ea5397de98d77
+65	AQ Sub Harm	sub-harm	fx	com.aquila.studio.aq-sub-harm	8f0a9bccdacc9600baba2ad676e56c19
+66	AQ Vintage Verb	vintage-verb	fx	com.aquila.studio.aq-vintage-verb	75cbee965d6ed3657e1c2d31da5f9242
+67	AQ Massive Space	massive-space	fx	com.aquila.studio.aq-massive-space	c0bdb39b802eeab1eb8259a62aeed3f6
+68	AQ Shimmer	shimmer	fx	com.aquila.studio.aq-shimmer	2cc7dc8ebe4f090066344e7fc3eca3b5
+69	AQ Plate	plate	fx	com.aquila.studio.aq-plate	11e7651868be2be1818239a2f61569ad
+70	AQ Room Verb	room-verb	fx	com.aquila.studio.aq-room-verb	9b5a9087fbf406405fedc0914b33f44a
+71	AQ Spring	spring	fx	com.aquila.studio.aq-spring	3963baa1934f1aea00cfadcbf805554d
+72	AQ Reverse Reverb	reverse-reverb	fx	com.aquila.studio.aq-reverse-reverb	1c98e6e3844a8ddab8b436649ee085b8
+73	AQ Crystal Echo	crystal-echo	fx	com.aquila.studio.aq-crystal-echo	3d86651412bc7deb8e8680dc382c5fda
+74	AQ Grain Delay	grain-delay	fx	com.aquila.studio.aq-grain-delay	45b499a3e6e5eff445171d49ae51ec3d
+75	AQ Tape Echo	tape-echo	fx	com.aquila.studio.aq-tape-echo	e950af23b9bcb22d3c5742b2df0f3785
+76	AQ BBD Delay	bbd-delay	fx	com.aquila.studio.aq-bbd-delay	bb2ee6b031817110a15a11c1b3061259
+77	AQ Formant Shifter	formant-shifter	fx	com.aquila.studio.aq-formant-shifter	c8c9de81fb4c13e34265b42bc9928b0c
+78	AQ Micro Width	micro-width	fx	com.aquila.studio.aq-micro-width	8ff1fd0a4b14879fb40fdab18196d244
+79	AQ Sweep Filter	sweep-filter	fx	com.aquila.studio.aq-sweep-filter	f3c75d8f209e3b355daef0745f6570e6
+80	AQ Auto Pan	auto-pan	fx	com.aquila.studio.aq-auto-pan	3232f7ee07321c131655d72e3e5fc8d1
+81	AQ Ring Mod	ring-mod	fx	com.aquila.studio.aq-ring-mod	e53f83085831775605f240d67a9bb1bd
+82	AQ Vibrato	vibrato	fx	com.aquila.studio.aq-vibrato	791dbe9e4e970a5ab115f52cb5b2d994
+83	AQ Tremolo	tremolo	fx	com.aquila.studio.aq-tremolo	0562a985fb637b0085f55c8d9226f87c
+84	AQ Harmonizer	harmonizer	fx	com.aquila.studio.aq-harmonizer	a398a96907109c2991043f190779148a
+85	AQ Stutter	stutter	fx	com.aquila.studio.aq-stutter	6e8bdfdcd172bd8be1b060d182a11e22
+86	AQ Filter Bank	filter-bank	fx	com.aquila.studio.aq-filter-bank	a93c72f9e1c8de8affa8149ad4230bcb
+87	AQ MidSide	midside	fx	com.aquila.studio.aq-midside	1a95e9844d039c6b5972e90478fa4c16
+88	AQ Phase Align	phase-align	fx	com.aquila.studio.aq-phase-align	4eb9ae0c52c2a1ddb3f872c889ceb501
+89	AQ Sidechain Duck	sidechain-duck	fx	com.aquila.studio.aq-sidechain-duck	ac49d87ee36e6a271a08c9cccd367a2b
+90	AQ Loudness Meter	loudness-meter	fx	com.aquila.studio.aq-loudness-meter	fee0c0f3bf6f15afcc5093846ee09fd9
+91	AQ Spectrum Lab	spectrum-lab	fx	com.aquila.studio.aq-spectrum-lab	6d743ff1918d7544267bfe553463d96a
+92	AQ HalfTime	halftime	fx	com.aquila.studio.aq-halftime	16d142f5eb87e18cc6f886e03f6096ff
+93	AQ Beat Shaper	beat-shaper	fx	com.aquila.studio.aq-beat-shaper	6634c4d4142303609c21f14a965c7c6f

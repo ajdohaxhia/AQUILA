@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Clip Pro	id=clap:com.aquila.studio.aq-clip-pro	format=clap	body=params
+Curve = 1
+Drive = 90
+Oversample = 3
+Output = 115

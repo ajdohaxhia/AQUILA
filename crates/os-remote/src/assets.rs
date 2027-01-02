@@ -29,6 +29,7 @@ pub const INDEX: &str = r##"<!doctype html>
     <p id="pairerr" class="error"></p>
   </section>
   <section id="remote" hidden>
+    <button id="listen" class="listen" hidden>Hear it on this device</button>
     <nav class="tabs" id="tabs">
       <button data-tab="transport" class="on">Transport</button>
       <button data-tab="recording">Record</button>
@@ -138,6 +139,8 @@ button.primary{background:#3b82f6;border-color:#3b82f6;color:#fff}
 button.rec{background:#7a1f24;border-color:#b8373f;color:#ffd9dc}
 button.toggle.on{background:#1d4f3f;border-color:#2f9d7a;color:#d7fff0}
 button.big{min-height:64px;font-size:16px}
+button.listen{width:100%;margin-bottom:10px;min-height:56px}
+button.listen.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
 button.massive{width:100%;min-height:120px;font-size:24px;margin-bottom:10px}
 button:disabled{opacity:.45}
 .error{color:#ff8f96;min-height:18px}
@@ -245,7 +248,45 @@ async function pair(){
     lastPair = code; show(true); say('Connected'); connect();
   }catch(e){ els.pairerr.textContent = e.message; }
 }
-function disconnect(){ token=''; sessionStorage.removeItem('aquila_token'); show(false); say('Pairing required'); if(pollTimer) clearTimeout(pollTimer); }
+// The mix, out of this device: what comes in is played one piece after the other, a fifth of a second behind.
+let hear = null;
+const ear = document.getElementById('listen');
+function drawEar(){ ear.classList.toggle('on', !!hear); ear.textContent = hear ? 'Playing here · tap to stop' : 'Hear it on this device'; }
+function deaf(){ if(!hear) return; const h = hear; hear = null; h.stop.abort(); h.ctx.close(); drawEar(); }
+async function listen(){
+  if(hear) return deaf();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return say('This browser cannot play it');
+  // Also with the switch of an iPhone on silent: it is a loudspeaker now.
+  if(navigator.audioSession) navigator.audioSession.type = 'playback';
+  const me = hear = {ctx: new AC(), stop: new AbortController(), next: 0};
+  me.ctx.resume(); drawEar();
+  while(hear === me){
+    try{
+      const r = await fetch('/api/listen', {headers: {'Authorization': 'Bearer ' + token}, cache: 'no-store', signal: me.stop.signal});
+      if(!r.ok){ const j = await r.json().catch(() => ({})); say(j.error || ('HTTP ' + r.status)); return deaf(); }
+      const rate = Number(r.headers.get('X-Rate')) || 48000, from = r.body.getReader();
+      let rest = new Uint8Array(0);
+      for(;;){
+        const {value, done} = await from.read();
+        if(done || hear !== me) break;
+        let b = value;
+        if(rest.length){ b = new Uint8Array(rest.length + value.length); b.set(rest); b.set(value, rest.length); }
+        const n = b.length >> 2; rest = b.slice(n << 2);
+        const t = me.ctx.currentTime;
+        if(!n || me.next > t + 0.8) continue;
+        if(me.next < t + 0.02) me.next = t + 0.2;
+        const v = new DataView(b.buffer, b.byteOffset, n << 2), piece = me.ctx.createBuffer(2, n, rate);
+        const l = piece.getChannelData(0), q = piece.getChannelData(1);
+        for(let i = 0; i < n; i++){ l[i] = v.getInt16(i * 4, true) / 32768; q[i] = v.getInt16(i * 4 + 2, true) / 32768; }
+        const s = me.ctx.createBufferSource(); s.buffer = piece; s.connect(me.ctx.destination); s.start(me.next); me.next += n / rate;
+      }
+    }catch(e){ if(hear !== me) return; }
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+ear.onclick = listen;
+function disconnect(){ deaf(); token=''; sessionStorage.removeItem('aquila_token'); show(false); say('Pairing required'); if(pollTimer) clearTimeout(pollTimer); }
 
 function fmt(v){ return (v||0).toFixed(1); }
 function liveButton(parent,label,cmd,track,value){
@@ -293,6 +334,8 @@ function updateLive(s){
 function update(s){
   state = s || {};
   updateLive(state);
+  ear.hidden = !state.can_listen;
+  if(ear.hidden && hear){ deaf(); if(state.microphone) say('A microphone is open on the computer: this device stays silent, so that nothing echoes'); }
   els.project.textContent = state.project || 'Untitled';
   els.bpm.textContent = fmt(state.bpm) + ' BPM';
   els.time.textContent = fmt(state.time) + ' s';

@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Electric Guitar	id=clap:com.aquila.studio.aq-electric-guitar	format=clap	body=params
+Chord = 4
+Drive = 26
+Tone = 30
+Human = 70
+Strum Time = 340
+Treble = 60
+Level = 136

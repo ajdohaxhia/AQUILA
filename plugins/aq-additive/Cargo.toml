@@ -1,0 +1,13 @@
+[package]
+name = "aq-additive"
+description = "AQ Additive: Up to 128 pure waves for every key: two spectra that melt into each other, and one to draw"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

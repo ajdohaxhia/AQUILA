@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=AQ Supersaw	id=clap:com.aquila.studio.aq-supersaw	format=clap	body=params
+Detune = 82
+Sides = 100
+Cutoff = 589
+Space = 24
+Second = 0
+Second Level = 60
+Octave = 2
+Play = 1
+Glide = 228
+Tone = 112
+Echo = 22
+Echo Time = 0
+Level = 191

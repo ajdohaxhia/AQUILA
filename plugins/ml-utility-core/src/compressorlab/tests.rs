@@ -24,7 +24,7 @@ fn adapters_match_both_pinned_donor_engines() {
     let mut reference_fet = fet::Compressor::new(RATE);
     let mut reference_opto = opto::Compressor::new(RATE);
     reference_fet.configure(&fet::Settings {
-        input: 27., output: 26., attack: 3.6, release: 4.8, ..Default::default()
+        input: 27., output: 26., attack: 3.6, release: 4.8, noise: false, ..Default::default()
     });
     reference_opto.configure(opto::Settings {
         gain: 35., peak_reduction: 48., ..Default::default()
@@ -49,6 +49,46 @@ fn adapters_match_both_pinned_donor_engines() {
     assert_eq!(fet.latency(), reference_fet.latency() as u32);
     fet.prepare(96000., &fet_params);
     assert_eq!(fet.latency(), 0);
+}
+
+/// A microphone that is off does not hiss. The hardware's own noise was modelled, and every effect behind the compressor
+/// made it louder: with nothing at the input nothing comes out, from the first block and after a loud passage.
+#[test]
+fn nothing_in_is_nothing_out_at_any_setting() {
+    fn check<U: Unit>(knobs: &[(&str, i32)]) {
+        for rate in [44100., 48000., 96000.] {
+            let p = FxParams::new(U::SPEC);
+            for &(id, v) in knobs {
+                let k = U::SPEC.settings.iter().position(|s| s.id == id).expect("a knob of this name");
+                p.live.set(p.p[k].as_ptr(), p.p[k].preview_normalized(v));
+                assert_eq!(p.v(k), v, "{id}");
+            }
+            let mut dsp = U::default();
+            dsp.prepare(rate, &p);
+            let loudest = |dsp: &mut U, input: [f32; BLOCK]| {
+                let (mut l, mut r) = (input, input);
+                dsp.audio(&mut l, &mut r, &p);
+                l.iter().chain(&r).fold(0f32, |a, x| a.max(x.abs()))
+            };
+            let second = rate as usize / BLOCK;
+            for _ in 0..second / 4 {
+                let heard = loudest(&mut dsp, [0.; BLOCK]);
+                assert_eq!(heard, 0., "{} {knobs:?} at {rate}: {:.1} dBFS of its own", U::SPEC.name, 20. * heard.log10());
+            }
+            assert!((0..second / 4).map(|b| loudest(&mut dsp, tone(b * BLOCK))).fold(0f32, f32::max) > 1e-3, "it plays");
+            for _ in 0..2 * second { loudest(&mut dsp, [0.; BLOCK]); }
+            let heard = loudest(&mut dsp, [0.; BLOCK]);
+            assert!(heard < 1e-6, "{} {knobs:?} at {rate}: {:.1} dBFS long after the music", U::SPEC.name, 20. * heard.log10());
+        }
+    }
+    for ratio in 0..5 {
+        // As it opens, as the owner had it (Output almost at the end), and everything up.
+        check::<Fet>(&[("ratio", ratio)]);
+        check::<Fet>(&[("ratio", ratio), ("input", -340), ("output", -70), ("attack", 600), ("release", 600)]);
+        check::<Fet>(&[("ratio", ratio), ("input", 0), ("output", 0)]);
+    }
+    check::<Opto>(&[]);
+    check::<Opto>(&[("gain", 1000), ("peak_reduction", 1000), ("limit", 1)]);
 }
 
 #[test]

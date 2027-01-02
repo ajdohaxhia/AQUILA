@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Granular	id=clap:com.aquila.studio.aq-granular	format=clap	body=params
+Grain = 539
+Density = 60
+Sparkle = 20
+Space = 90
+Shape = 30
+Pulse = 1
+Room Size = 600
+Level = 159

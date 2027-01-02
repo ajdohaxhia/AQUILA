@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+Space = 22
+Age = 20
+Chorus = 14
+Level = 173

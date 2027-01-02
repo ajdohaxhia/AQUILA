@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=AQ Choir	id=clap:com.aquila.studio.aq-choir	format=clap	body=params
+Vowel = 64
+Breath = 18
+Singers = 70
+Vibrato = 40
+Attack = 223
+Space = 34
+Basses = 44
+Effort = 166
+Touch = 100
+Scoop = 60
+Release = 295
+Room Size = 427
+Level = 159

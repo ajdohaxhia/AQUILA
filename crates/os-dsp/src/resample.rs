@@ -213,6 +213,22 @@ pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality)
         return (left[i], right[i]);
     }
     let n = quality_width(ratio, quality);
+    // The usual live sampler read has exactly 16 taps. Check both channels
+    // once, keep the accumulation order, and leave the variable-width
+    // workspace and edge clamping to the general path.
+    if quality == Quality::Live16 && n == 8 && k0 >= 7 && k0 < len as i64 - 8 {
+        let start = k0 as usize - 7;
+        let a = &left[start..start + 16];
+        let b = &right[start..start + 16];
+        let mut w = [0.; 16];
+        weights(f, ratio, 8, quality, &mut w);
+        let (mut l, mut r) = (0., 0.);
+        for i in 0..16 {
+            l += a[i] * w[i];
+            r += b[i] * w[i];
+        }
+        return (l, r);
+    }
     let mut small = [0.0f32; 2 * N_MIN];
     let mut big;
     let w: &mut [f32] = if n <= N_MIN {
@@ -429,10 +445,10 @@ mod tests {
     fn a_read_by_frames_is_the_slice_read() {
         let left: Vec<f32> = (0..3000).map(|i| ((i * 7919) % 1000) as f32 / 1000.0 - 0.5).collect();
         let right: Vec<f32> = left.iter().rev().copied().collect();
-        for q in [Quality::Table, Quality::Exact] {
+        for q in [Quality::Table, Quality::Exact, Quality::Live16] {
             for &ratio in &[0.5, 1.0, 1.0884, 3.0, 17.0, 40.0, 900.0] {
-                for &pos in &[0.0, 0.25, 7.0, 15.5, 1000.0, 1000.3, 2990.7, 2999.0, 3200.5] {
-                    let (lo, hi) = reach(left.len(), pos, ratio);
+                for &pos in &[0.0, 0.25, 6.99, 7.0, 15.5, 1000.0, 1000.3, 2991.7, 2992.0, 2999.0, 3200.5] {
+                    let (lo, hi) = reach_quality(left.len(), pos, ratio, q);
                     let at = |i: usize| {
                         assert!(i >= lo && i <= hi, "{i} outside {lo}..={hi}");
                         (left[i], right[i])

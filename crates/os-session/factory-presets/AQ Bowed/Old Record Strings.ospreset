@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Bowed	id=clap:com.aquila.studio.aq-bowed	format=clap	body=params
+Instrument = 1
+Vibrato = 50
+Space = 20
+Vibrato Rate = 34
+Chorus = 20
+Tone = 60
+Room Size = 277
+Width = 30
+Level = 216

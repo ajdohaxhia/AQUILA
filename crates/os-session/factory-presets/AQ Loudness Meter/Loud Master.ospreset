@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Loudness Meter	id=clap:com.aquila.studio.aq-loudness-meter	format=clap	body=params
+Target = 270
+Range = 3
+Tolerance = 5

@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Toy Keys	id=clap:com.aquila.studio.aq-toy-keys	format=clap	body=params
+Model = 1
+Tone = 88
+Mallet = 14
+Motor = 22
+Damper = 450
+Touch = 40
+Motor Speed = 50
+Space = 30
+Level = 140

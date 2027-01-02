@@ -20,9 +20,18 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-/// Decode an in-memory audio blob (e.g. `include_bytes!`) to mono f32.
-/// Used for the bundled default sample kit shipped inside the binary.
+/// Decode an in-memory audio blob (e.g. `include_bytes!`) of some `kind` ("flac") to f32, and its right side if it has one.
+/// Used for the kits shipped inside the binary.
 /// Resamples to `target_rate` if the file's native rate differs.
+pub fn load_from_bytes(bytes: &'static [u8], kind: &str, label: &str, target_rate: f32) -> Result<(Vec<f32>, Option<Vec<f32>>), String> {
+    let mut hint = Hint::new();
+    hint.with_extension(kind);
+    let (left, right, rate) = decode(MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default()), hint, label, true)?;
+    let right = right.map(|right| resample_if_needed(right, rate, target_rate, label)).transpose()?;
+    Ok((resample_if_needed(left, rate, target_rate, label)?, right))
+}
+
+/// The same for a WAV, in mono.
 pub fn load_wav_mono_from_bytes(bytes: &'static [u8], label: &str, target_rate: f32) -> Result<Vec<f32>, String> {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut hint = Hint::new();

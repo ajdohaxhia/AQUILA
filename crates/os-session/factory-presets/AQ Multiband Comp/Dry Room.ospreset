@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Multiband Comp	id=clap:com.aquila.studio.aq-multiband-comp	format=clap	body=params
+Band 1 Threshold = 380
+Band 1 Mode = 1
+Band 2 Threshold = 370
+Band 2 Mode = 1
+Band 3 Mode = 1
+Band 4 Threshold = 340
+Band 4 Mode = 1

@@ -1,0 +1,13 @@
+[package]
+name = "aq-spring"
+description = "AQ Spring: Physically modelled spring reverb with one to three springs, tension drip, dispersive chirp and tone controls."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

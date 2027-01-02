@@ -118,6 +118,10 @@ pub fn nudging() -> i8 {
     nudge_flag().load(std::sync::atomic::Ordering::Relaxed)
 }
 
+pub fn playback_ratio() -> f64 {
+    os_engine::engine::nudge_ratio(nudging())
+}
+
 /// The window's state: where it is (centred over the main window the first time, then where it was left, also in later
 /// runs: `layout`), the count and the pad's flash.
 pub struct TapperUi {

@@ -1315,6 +1315,7 @@ impl os_engine::Instrument for Plugin {
 
     fn set_split_outputs(&mut self, split: bool) { self.aux.split = split; }
     fn extra_outputs(&self) -> usize { self.aux.count() }
+    fn silent_extra_outputs(&self) -> u64 { self.aux.silent_mask() }
     fn extra_output(&mut self, port: usize, left: &mut [f32], right: &mut [f32]) -> bool {
         self.aux.read(port, left, right)
     }

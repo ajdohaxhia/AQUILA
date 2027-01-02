@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Reel Tape	id=clap:com.aquila.studio.aq-reel-tape	format=clap	body=params
+Flux = 30
+Wow = 80
+Flutter = 10
+Sync = 2

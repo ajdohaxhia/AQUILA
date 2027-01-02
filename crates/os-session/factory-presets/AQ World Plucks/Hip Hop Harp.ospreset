@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ World Plucks	id=clap:com.aquila.studio.aq-world-plucks	format=clap	body=params
+Ring = 286
+Tone = 76
+Echo = 16
+Space = 14
+Touch = 40
+Width = 70
+Level = 195

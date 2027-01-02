@@ -853,12 +853,7 @@ fn paint_mixer(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         (width >= 64.0).then(|| header_control(end - width, full_title.y, width, TITLE_H, ui.c.scale))
     } else { None };
     let tools_end = if left && aero::available(s, r.h) { full_title.right() - 96. } else { r.right() - panel_w };
-    let (after_tools, _) = title_tools(ui, s, r, size_picker.map_or(tools_end, |p| p.x - 8.));
-    if mx::view(s)==crate::rack_mixer::VIEW && mx::selected(s).len()==1 {
-        let notice=Rect::new(after_tools,r.y+2.,(r.right()-panel_w-after_tools-82.).max(0.),19.);
-        ui.c.text_clip(Font::new(11),notice.x,notice.y+2.,notice.w,ui.t.text_dim,crate::prefs::language::Language::current().text("Waves: tested  ·  UAD: supported, untested"));
-        ui.hit(notice,Action::Swallow,"Supported Waves channel strips have been tested. Compatible resizable UAD channel strips are supported but untested.");
-    }
+    title_tools(ui, s, r, size_picker.map_or(tools_end, |p| p.x - 8.));
     if r.h < 2.0 * TITLE_H {
         // Collapsed to the title bar: only the slot panel's title with the window buttons.
         s.cables.borrow_mut().clear();
@@ -1138,7 +1133,9 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, bottom: f32, bank: &InsertBank, 
             ui.c.rounded_polyline(&deck_points, 3.2, Color::rgb(0x1b262b));
             ui.c.rounded_polyline(&deck_points, 1.6, col);
         } else {
-            ui.c.polyline(pts, 2.0, col);
+            // However short the mixer is, a cable hangs inside it.
+            original::fit_cable(pts, f32::NEG_INFINITY, bottom - 4.0, &mut deck_points);
+            ui.c.polyline(&deck_points, 2.0, col);
         }
         ui.c.pop_clip();
     }
@@ -1774,15 +1771,17 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     let logic_room = (logic_track_y1 - logic_head_end).max(0.);
     // When the docked Studio mixer is short, keep controls inside [logic_head_end, logic_track_y1]
     // and drop curve, inserts, stereo controls, fader, boxes, and pan cleanly rather than overlapping.
-    let logic_compact = logic && (low(RING_Y) + 16. > logic_track_y1 || low(PAN_Y) + 15. > logic_track_y1);
+    // It is short as soon as the fader would be too short for a hand and for its numbers.
+    let logic_compact = logic && (low(RING_Y) + 16. > logic_track_y1 || low(PAN_Y) + 15. > logic_track_y1 || logic_track_y1 - low(TRACK_Y0) < 72.);
     let logic_show_pan = !logic_compact || logic_room >= 30.;
     let logic_show_boxes = !logic_compact || logic_room >= 46.;
     let logic_show_fader = !logic_compact || logic_room >= 74.;
-    let logic_show_curve = !logic_compact || logic_room >= 148.;
+    let logic_show_curve = !logic_compact || logic_room >= 164.;
     let logic_inserts_h = if !logic_compact {
         0.
     } else {
-        let overhead = 46. + 48. + if logic_show_curve { 34. } else { 0. };
+        // First the fader, as long as a hand needs it and its numbers can be read; then the inserts.
+        let overhead = 46. + 84. + if logic_show_curve { 34. } else { 0. };
         let avail = logic_room - overhead;
         if avail >= 18. { avail.min(69.) } else { 0. }
     };
@@ -1982,7 +1981,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     let logic_master_inserts_room = logic_master_bottom - (curve.bottom() + 4.) - 10. - logic_master_min_controls;
     // On a short Studio Master strip, reserve the space below the icon for headphone/Master Assistant
     // controls rather than painting empty curve/insert boxes underneath them.
-    let logic_master_has_inserts = !(logic && n == 0 && !logic_compact) || logic_master_inserts_room >= 69.;
+    let logic_master_has_inserts = !(logic && n == 0) || !logic_compact && logic_master_inserts_room >= 69.;
     let boxed_h = if logic_compact {
         logic_inserts_h
     } else if standard {
@@ -2072,7 +2071,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             ui.c.stroke_rrect(badge, 3.0, 1.0, mix(ui.t.s(0x62676b), accent, 0.45));
         }
         let badge_ink = if ui.c.graphite { ui.t.text.mix(accent, 0.35) } else if enamel { Color::rgb(0xe1e7eb) } else { ui.t.tx(0xe1e7eb) };
-        ui.c.text_center(console_font(ui,s,7), badge, badge_ink, language.text("MIX BUS"));
+        fitted_center(ui.c, console_font(ui,s,8), badge, badge_ink, language.text("MIX BUS"));
         ui.c.fill_rect(Rect::new(left + 4.0, ly.y(PANEL_Y1) + 2.0, width - 8.0, 3.0), accent);
     }
     let name_rect = if logic {Rect::new(left + 4.0, bottom - 81.0, width - 8.0, 20.0)} else {Rect::new(left + 5.0, if standard || (aero_meter && ly.height>=620.) {ly.y(PANEL_Y0)+5.}else{meter.bottom()+5.}, width - 10.0, 18.0)};
@@ -2131,6 +2130,12 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         if show_ma && (!logic || below + 37. <= logic_master_bottom) {
             master_assistant_controls(ui, s, Rect::new(left + 7., below, width - 14., 42.), false);
         }
+    }
+    // On a short Master the same two stand where its curve and inserts would be.
+    if n == 0 && logic_compact {
+        let (y, room) = (logic_head_end + 2., logic_pan_y - 15. - logic_head_end - 2.);
+        if room >= 26. { headphones_controls(ui, s, Rect::new(left + 8., y, width - 16., 80.), true); }
+        if room >= 62. && crate::master_assistant::AVAILABLE { master_assistant_controls(ui, s, Rect::new(left + 7., y + 28., width - 14., 42.), false); }
     }
     let controls_top = meter.bottom() + if attached || logic { 8. } else { 36. };
     let controls_bottom = if logic { low(LED_Y) - 6. } else { low(LED_Y) - 16. };
@@ -2347,9 +2352,13 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         let r = Rect::new(mx + 14., top - 2., 11., (track_y1 - top + 4.).max(1.));
         ui.live(Live::Meter(n), r.outset(2.));
         clean::level_meter(ui, r, s.mixer.meters.get(usize::from(n)));
+        // As many numbers as there is room for; those at the ends always.
+        let (mut last, foot) = (f32::NEG_INFINITY, clean::meter_y(r, -48.).round());
         for db in [0., -6., -12., -18., -24., -36., -48.] {
-            if logic_compact && r.h < 76. && !matches!(db, 0. | -12. | -48.) { continue; }
-            ui.c.text_mid(console_font(ui, s, 7), r.right() + 3., clean::meter_y(r, db).round() + if db == 0. { 2. } else { 0. }, t.text_faint, &format!("{:.0}", db.abs()));
+            let y = clean::meter_y(r, db).round() + if db == 0. { 2. } else { 0. };
+            if !matches!(db, 0. | -48.) && (y - last < 11. || foot - y < 11.) { continue; }
+            last = y;
+            ui.c.text_mid(console_font(ui, s, 9), r.right() + 1.5, y, t.text_dim, &format!("{:.0}", db.abs()));
         }
         ui.hit(r, Action::Mix(MHit::Meter(n)), if s.mixer.peak_view.contains(&n) { "Show the inserts" } else { "Show the VU meter" });
     }
@@ -2377,7 +2386,10 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
                         ui.c.text_center(font,label,t.text,&value);
                         last_label=y;
                     }
-                } else if !vertical {ui.c.text_center(console_font(ui,s,7),Rect::new(mx+9.,y-4.,16.,8.),ink,&format!("{db:.0}"));}
+                } else if !vertical && y-last_label>=10. {
+                    ui.c.text_center(console_font(ui,s,9),Rect::new(mx+8.,y-5.,19.,10.),ink,&format!("{db:.0}"));
+                    last_label=y;
+                }
             }
         }
     } else if !console { fader_marks(ui, mx, track_y1, ly); }
@@ -4225,6 +4237,8 @@ pub(crate) fn label_font(canvas: &mut os_ui::Canvas, font: Font, label: &str, wi
 
 fn fitted_center(canvas: &mut os_ui::Canvas, font: Font, area: Rect, ink: Color, label: &str) {
     if canvas.graphite {
+        let mut font = font;
+        while font.size > 8 && canvas.text_width(font, label) > area.w + 4.0 { font.size -= 1; }
         canvas.text_center(font, area, ink, label);
         return;
     }
@@ -4241,7 +4255,7 @@ fn fitted_center(canvas: &mut os_ui::Canvas, font: Font, area: Rect, ink: Color,
 
 fn mic_pre_header(ui: &mut Ui, s: &State, n: u16, menu: Rect, capture: Option<&os_model::ConsoleCapture>, ink: Color, hover_ink: Color) {
     let title = Rect::new(menu.x, menu.y, (menu.w - 6.).max(1.), menu.h);
-    let font = console_font(ui, s, 8);
+    let font = console_font(ui, s, 9);
     let language = crate::prefs::language::Language::current();
     let label = if ui.c.graphite && ui.c.text_width(font, language.text("MIC PRE")) > title.w { language.text("PRE") } else { language.text("MIC PRE") };
     fitted_center(ui.c, font, title, ink, label);
@@ -4292,11 +4306,11 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
         if i==0 || i==5 {
             let left=Rect::new(r.x,y,r.w*0.54,10.0);
             let left_label=if i==5 {language.text("Comp").to_uppercase()}else if ui.c.graphite && r.w < 70. {"HPF".to_owned()}else{language.text(*label).to_owned()};
-            ui.c.text_center(console_font(ui,s,8),left,label_ink,&left_label);
+            fitted_center(ui.c, console_font(ui,s,9),left,label_ink,&left_label);
             let right = Rect::new(left.right(), y, r.w * 0.46, 10.);
             let tame_menu = i == 5 && crate::workspace_visibility::shown("visible_mixer-tame-mode");
             let label_rect = if tame_menu { Rect::new(right.x, y, (right.w - 6.).max(1.), right.h) } else { right };
-            ui.c.text_center(console_font(ui,s,8),label_rect,label_ink,language.text(if i==0 {"GATE"}else{"TAME"}));
+            fitted_center(ui.c, console_font(ui,s,9),label_rect,label_ink,language.text(if i==0 {"GATE"}else{"TAME"}));
             if tame_menu {
                 let hard = mx::track(s, n).is_some_and(|track| track.tame_hard);
                 let mode = if hard { "Hard" } else { "Soft" };
@@ -4309,7 +4323,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
         } else if i == 1 && full && inline_preamp {
             let left = Rect::new(r.x, y, r.w * 0.54, 10.0);
             let ink = label_ink;
-            fitted_center(ui.c, console_font(ui,s,8), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, language.text("DRIVE"));
+            fitted_center(ui.c, console_font(ui,s,9), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, language.text("DRIVE"));
             let kind = mx::track(s, n).map_or(0, |track| track.strip[6].min(3) as usize);
             // The dropdown arrow sits between the Drive knob and the right half, aligned with the knob row.
             let cy = y + 10.0 + (row - 12.0) * 0.45;
@@ -4323,7 +4337,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
         } else if i == 1 && full {
             let left = Rect::new(r.x, y, r.w * 0.54, 10.0);
             let ink = label_ink;
-            fitted_center(ui.c, console_font(ui,s,8), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, language.text("DRIVE"));
+            fitted_center(ui.c, console_font(ui,s,9), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, language.text("DRIVE"));
         }else{
             let scale=if band.is_some()&&!compact&&!full{eq_knob_layout(row).0}else{1.};
             ui.c.text_center(console_font(ui,s,(8.*scale).round().max(2.) as u16),Rect::new(r.x,y,if i==7 {r.w*0.35}else if i==1 {r.w*0.54}else{r.w},10.*scale),label_ink,language.text(*label));
@@ -4349,7 +4363,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
             ui.c.stroke_rrect(b,3.0,1.0,ui.t.s(0x59636a));
     }
     if full {console_skin::button(ui,b,false,hover,label_ink);}
-            ui.c.text_center(console_font(ui,s,8),Rect::new(b.x,b.y,b.w-6.0,b.h),label_ink,language.text(os_dsp::channel_strip::DRIVE_TYPES[kind]));
+            fitted_center(ui.c, console_font(ui,s,9),Rect::new(b.x,b.y,b.w-6.0,b.h),label_ink,language.text(os_dsp::channel_strip::DRIVE_TYPES[kind]));
             ui.c.fill_polygon(&[(b.right()-6.0,b.cy()-1.0),(b.right()-2.0,b.cy()-1.0),(b.right()-4.0,b.cy()+2.0)],label_ink);
         }
         if i==7 {
@@ -4376,9 +4390,9 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
     }
     if full {console_skin::button(ui,b,m.tune_learn!=0,hover,label_ink);}
             if s.vintage_2005 {
-                fitted_center(ui.c, console_font(ui,s,7), b.inset(2.0), Color::rgb(0xc0ccd0), &label);
+                fitted_center(ui.c, console_font(ui,s,8), b.inset(2.0), Color::rgb(0xc0ccd0), &label);
             } else {
-                ui.c.text_center(console_font(ui,s,7),b,label_ink,&label);
+                fitted_center(ui.c, console_font(ui,s,8),b,label_ink,&label);
             }
         }
         let (first, second) = if let Some(b) = band {
@@ -4444,13 +4458,13 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
                 else { format!("{db:+.0}dB") }
             } else { match id {
                 KnobId::Eq(..)=>{let hz=os_dsp::mixer::eq_frequency((v*65536.0).round() as i32);if hz>=1000.0 {format!("{:.1}{unit_gap}kHz",hz/1000.0)}else{format!("{hz:.0}{unit_gap}Hz")}},
-                KnobId::Strip(_,0)=>if v==0.0{language.text("OUT").into()}else{format!("{:.0}{unit_gap}Hz",os_dsp::channel_strip::cut_hz(v))},
-                _=>if v==0.0{language.text("OUT").into()}else{format!("{:.0}%",v*100.0)},
+                KnobId::Strip(_,0)=>if v==0.0{"\u{2013}".into()}else{format!("{:.0}{unit_gap}Hz",os_dsp::channel_strip::cut_hz(v))},
+                _=>if v==0.0{"\u{2013}".into()}else{format!("{:.0}%",v*100.0)},
             }};
             if fixed_values {
                 if i == 1 && inline_preamp && k == 0 && !logic {
                     let area = Rect::new(r.x + 2.0, y + row - 12.0, r.w * 0.54 - 4.0, 9.0);
-                    fitted_center(ui.c, console_font(ui,s,7), area, cap, &text);
+                    fitted_center(ui.c, console_font(ui,s,8), area, cap, &text);
                     continue;
                 }
                 let value_box = Rect::new(cx-19.,y+row-13.,38.,11.);
@@ -4468,7 +4482,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
                 if full && !ui.c.graphite {ui.c.fill_rrect(value_box,2.,Color::rgb(0x14191c));}
                 if full && ui.c.graphite { fitted_center(ui.c, Font::new(9), value_box, ui.t.text, &text); }
                 else if full {ui.c.text_center(console_font(ui,s,9).bold(),value_box,Color::rgb(0xf1eee5),&text);}
-                else {ui.c.text_center(console_font(ui,s,8),Rect::new(cx-18.,y+row-12.,36.,9.),ui.t.tx(0xd7d4c6),&text);}
+                else {fitted_center(ui.c, console_font(ui,s,9),Rect::new(cx-18.,y+row-12.,36.,9.),ui.t.tx(0xd7d4c6),&text);}
             } else if active == Some(id) {
                 let label = db.map_or(text, |db| format!("{db:+.1} dB"));
                 let font = console_font(ui, s, 10).bold();

@@ -1,0 +1,13 @@
+[package]
+name = "aq-clip-pro"
+description = "AQ Clip Pro: Oversampled clipper from 1x to 16x with hard, soft, cubic and fold curves, delta monitoring and two-band low/high split."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

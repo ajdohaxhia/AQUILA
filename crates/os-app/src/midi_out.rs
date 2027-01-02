@@ -242,9 +242,23 @@ impl Line {
 struct Running {
     line: Line,
     next: u64,
-    /// MTC: the time in seconds at the line's start, and the quarter-frame piece next.
+    /// MTC: the time in seconds at the line's start.
     secs: f64,
-    piece: u8,
+}
+
+impl Running {
+    fn update_tempo(&mut self, kind: SyncKind, now: Instant, tempo: f64) {
+        // Only musical clock follows tempo. Timecode runs continuously in real time.
+        if kind == SyncKind::Clock && (self.line.tempo - tempo).abs() > 1e-6 {
+            self.line = Line { at: now, tick: self.line.tick_now(now), tempo, ppq: self.line.ppq };
+        }
+    }
+
+    fn mtc_piece(&self, fps: f64, code: u8) -> u8 {
+        // All eight nibbles describe the frame at the start of this sequence.
+        let secs = self.secs + (self.next & !7) as f64 / (fps * 4.);
+        quarter_frame(secs, fps, code, (self.next % 8) as u8)
+    }
 }
 
 struct SynthMessage { port: std::sync::Arc<str>, bytes: [u8; 3] }
@@ -292,7 +306,8 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                         o.apply_surface(frame)
                     });
                 }
-                if c.kind != cfg.kind || c.ppq != cfg.ppq {
+                if c.kind != cfg.kind || c.ppq != cfg.ppq || c.sync != cfg.sync {
+                    due.clear();
                     running = None;
                     was = State::Stopped;
                 }
@@ -305,6 +320,9 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                 continue;
             }
             Ok(Cmd::Panic) => {
+                // Pending attacks must not restart a synth just after the emergency release.
+                while SYNTH_OUT.pop().is_some() {}
+                due.clear();
                 for out in open.iter_mut().filter(|out| panic_target(out.sync, out.synths)) {
                     for message in panic_messages() { let _ = out.conn.send(&message); }
                 }
@@ -369,12 +387,12 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                     send(vec![0xf2, (spp & 0x7f) as u8, (spp >> 7) as u8], at);
                     send(vec![if tick < 1.0 && was == State::Stopped { 0xfa } else { 0xfb }], at);
                     let next = (tick * 24.0 / ppq).ceil() as u64;
-                    running = Some(Running { line, next, secs: 0.0, piece: 0 });
+                    running = Some(Running { line, next, secs: 0.0 });
                 }
                 SyncKind::Mtc(fps, code) => {
                     let secs = tick / ppq * 60.0 / tempo.max(1.0);
                     send(full_frame(secs, fps, code), at);
-                    running = Some(Running { line, next: 0, secs, piece: 0 });
+                    running = Some(Running { line, next: 0, secs });
                 }
             }
         } else if state != State::Playing && was == State::Playing {
@@ -388,18 +406,8 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
             running = None;
         }
         (was, generation) = (state, g);
-        // A change of tempo: the line goes on from where it is.
         if let Some(r) = running.as_mut() {
-            if (r.line.tempo - tempo).abs() > 1e-6 {
-                let tick = r.line.tick_now(now);
-                if let SyncKind::Mtc(..) = cfg.kind {
-                    r.secs += now.saturating_duration_since(r.line.at).as_secs_f64();
-                    r.next = 0;
-                }
-                r.line = Line { at: now, tick, tempo, ppq };
-            }
-        }
-        if let Some(r) = running.as_mut() {
+            r.update_tempo(cfg.kind, now, tempo);
             match cfg.kind {
                 SyncKind::Clock => {
                     while later(r.line.time(r.next as f64 * ppq / 24.0)) <= now + Duration::from_millis(1) {
@@ -412,10 +420,7 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                     let quarter = 1.0 / (fps * 4.0);
                     while later(r.line.at + Duration::from_secs_f64(r.next as f64 * quarter)) <= now + Duration::from_millis(1) {
                         let at = later(r.line.at + Duration::from_secs_f64(r.next as f64 * quarter));
-                        // The 8 pieces carry the time at the first piece's frame.
-                        let secs = r.secs + (r.next - u64::from(r.piece)) as f64 * quarter;
-                        due.push((at, vec![0xf1, quarter_frame(secs, fps, code, r.piece)]));
-                        r.piece = (r.piece + 1) % 8;
+                        due.push((at, vec![0xf1, r.mtc_piece(fps, code)]));
                         r.next += 1;
                     }
                 }
@@ -431,23 +436,29 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
 }
 
 /// Hours, minutes, seconds, frames of `secs`.
-fn timecode(secs: f64, fps: f64) -> (u8, u8, u8, u8) {
-    let whole = secs.max(0.0);
-    let frames_per_s = fps.round().max(1.0);
-    let s = whole.floor() as u64;
-    let f = ((whole - whole.floor()) * fps).floor().min(frames_per_s - 1.0) as u8;
-    ((s / 3600 % 24) as u8, (s / 60 % 60) as u8, (s % 60) as u8, f)
+fn timecode(secs: f64, fps: f64, code: u8) -> (u8, u8, u8, u8) {
+    // Count frames from the origin. Fractional rates cannot restart on each wall-clock second.
+    let nominal = fps.round().max(1.) as u64;
+    let mut frames = (secs.max(0.) * fps + 1e-8).floor() as u64;
+    if code == 2 {
+        // Drop-frame labels omit 00 and 01 at each minute except multiples of ten.
+        let blocks = frames / 17_982;
+        let extra = (frames % 17_982).saturating_sub(2) / 1_798;
+        frames = frames.saturating_add(blocks * 18 + extra * 2);
+    }
+    let s = frames / nominal;
+    ((s / 3600 % 24) as u8, (s / 60 % 60) as u8, (s % 60) as u8, (frames % nominal) as u8)
 }
 
 /// The full-frame SysEx at `secs`.
 fn full_frame(secs: f64, fps: f64, code: u8) -> Vec<u8> {
-    let (h, m, s, f) = timecode(secs, fps);
+    let (h, m, s, f) = timecode(secs, fps, code);
     vec![0xf0, 0x7f, 0x7f, 0x01, 0x01, code << 5 | h, m, s, f, 0xf7]
 }
 
 /// Quarter-frame piece `piece` (0..8) of the time `secs`.
 fn quarter_frame(secs: f64, fps: f64, code: u8, piece: u8) -> u8 {
-    let (h, m, s, f) = timecode(secs, fps);
+    let (h, m, s, f) = timecode(secs, fps, code);
     let v = match piece {
         0 => f & 0x0f,
         1 => f >> 4,
@@ -497,6 +508,25 @@ mod tests {
         assert_eq!(p, vec![0x0c, 0x10, 0x23, 0x30, 0x42, 0x50, 0x61, 0x72]);
         assert_eq!(SyncKind::of(0), SyncKind::Clock);
         assert_eq!(SyncKind::of(2), SyncKind::Mtc(25.0, 1));
+    }
+
+    #[test]
+    fn midi_timecode_keeps_phase_through_tempo_and_drop_boundaries() {
+        let fps = 30000. / 1001.;
+        assert_eq!(timecode(1799. / fps, fps, 2), (0, 0, 59, 29));
+        assert_eq!(timecode(1800. / fps, fps, 2), (0, 1, 0, 2));
+        assert_eq!(timecode(17982. / fps, fps, 2), (0, 10, 0, 0));
+        assert_eq!(timecode(3600., fps, 3), (0, 59, 56, 12));
+        let at = Instant::now();
+        let mut r = Running { line: Line { at, tick: 0., tempo: 100., ppq: 96. }, next: 0, secs: 3723.5 };
+        for i in 0..8 {
+            r.update_tempo(SyncKind::Mtc(25., 1), at + Duration::from_millis(i * 10), 120. + i as f64);
+            assert_eq!(r.line.at, at);
+            assert_eq!(r.mtc_piece(25., 1), quarter_frame(3723.5, 25., 1, i as u8));
+            r.next += 1;
+        }
+        r.update_tempo(SyncKind::Clock, at + Duration::from_millis(300), 120.);
+        assert_eq!(r.line.tick, 48.);
     }
 
     #[test]

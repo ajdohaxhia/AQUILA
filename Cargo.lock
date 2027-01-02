@@ -149,6 +149,795 @@ dependencies = [
 ]
 
 [[package]]
+name = "aq-acid-bass"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-acoustic-bass"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-acoustic-guitar"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-additive"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-analog-drive"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-atmos"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-auto-pan"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-bbd-delay"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-beat-shaper"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-better"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-bitcrush-pro"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-bowed"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-brass"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-cabinet"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-cassette"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-choir"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-chord-synth"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-clip-pro"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-club-synth"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-console-bus"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-console-eq"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-crystal-echo"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-diode-comp"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-dsp"
+version = "0.0.1"
+dependencies = [
+ "realfft",
+]
+
+[[package]]
+name = "aq-dynamic-eq"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-electric-bass"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-electric-guitar"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-electric-piano"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-envelope-shaper"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-expander"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-filter-bank"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-fm-lab"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-formant-filter"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-formant-shifter"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-glue-vca"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-grain-delay"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-grand-piano"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-granular"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-graphic-31"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-halftime"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-harmonizer"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-linear-eq"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-lo-fi-box"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-lo-fi-keys"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-loudness-meter"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-loudness-rider"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-massive-space"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-maximizer"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-mello"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-micro-width"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-midside"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-modular"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-multi-echo"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-multiband-comp"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-multiband-sat"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-orchestral-perc"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-pad-machine"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-percussion"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-phase-align"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-plate"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-poly-analog"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-preamp"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-reed"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-reel-tape"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-resonance"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-resonator"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-reverse-reverb"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-ring-mod"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-room-verb"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-shimmer"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-sidechain-duck"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-spectrum-lab"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-spring"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-strings"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-studio-drums"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-stutter"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-sub-bass"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-sub-harm"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-suite"
+version = "0.0.1"
+dependencies = [
+ "aq-dsp",
+ "aq-ui",
+ "aquila-fx",
+ "aquila-synths",
+ "jpeg-decoder",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-taste",
+ "os-theme",
+ "os-ui",
+ "realfft",
+ "symphonia 0.6.1",
+]
+
+[[package]]
+name = "aq-supersaw"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-sweep-filter"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-tape-echo"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-tilt-eq"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-toy-keys"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-tremolo"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-tube-comp"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-tube-program-eq"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-tube-warmth"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-ui"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "os-theme",
+ "os-ui",
+]
+
+[[package]]
+name = "aq-upright"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-vibrato"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-vintage-verb"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-vinyl"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-wavetable"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-workstation"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-world-plucks"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
+name = "aq-world-winds"
+version = "0.0.1"
+dependencies = [
+ "aq-suite",
+ "nih_plug",
+]
+
+[[package]]
 name = "aquila-fx"
 version = "0.0.1"
 dependencies = [
@@ -4308,6 +5097,7 @@ dependencies = [
 name = "os-app"
 version = "0.0.1"
 dependencies = [
+ "aq-dsp",
  "aquila-fx",
  "arboard",
  "ashpd",
@@ -4396,16 +5186,21 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "os-aaf",
  "os-clap",
+ "os-clash",
  "os-collab",
+ "os-dj",
  "os-dsp",
+ "os-energy",
  "os-engine",
  "os-flp",
  "os-host",
  "os-hostlink",
  "os-immersive",
+ "os-journey",
  "os-live",
  "os-memory",
  "os-model",
+ "os-mouth",
  "os-native",
  "os-paths",
  "os-plugkit",
@@ -4478,6 +5273,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "os-clash"
+version = "0.0.1"
+
+[[package]]
 name = "os-collab"
 version = "0.0.1"
 dependencies = [
@@ -4491,12 +5290,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "os-dj"
+version = "0.1.0"
+dependencies = [
+ "os-dsp",
+]
+
+[[package]]
 name = "os-dsp"
 version = "0.0.1"
 dependencies = [
  "cc",
  "signalsmith-stretch",
 ]
+
+[[package]]
+name = "os-energy"
+version = "0.1.0"
 
 [[package]]
 name = "os-engine"
@@ -4553,6 +5363,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "os-journey"
+version = "0.1.0"
+dependencies = [
+ "jpeg-decoder",
+ "os-ui",
+ "tiny-skia",
+]
+
+[[package]]
 name = "os-live"
 version = "0.1.0"
 
@@ -4566,6 +5385,10 @@ version = "0.0.1"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "os-mouth"
+version = "0.0.1"
 
 [[package]]
 name = "os-native"
@@ -4659,6 +5482,7 @@ dependencies = [
 name = "os-session"
 version = "0.0.1"
 dependencies = [
+ "aq-suite",
  "aquila-fx",
  "asio-sys",
  "chrono",
@@ -4746,6 +5570,7 @@ dependencies = [
  "ml-width",
  "mp3lame-encoder",
  "os-clap",
+ "os-dj",
  "os-dsp",
  "os-engine",
  "os-flp",
@@ -4782,11 +5607,17 @@ version = "0.0.1"
 name = "os-stems"
 version = "0.0.1"
 dependencies = [
+ "memmap2",
  "os-dsp",
  "realfft",
  "rten",
+ "rten-gemm",
  "rten-tensor",
 ]
+
+[[package]]
+name = "os-taste"
+version = "0.0.1"
 
 [[package]]
 name = "os-theme"

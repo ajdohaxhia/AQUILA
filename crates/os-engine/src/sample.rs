@@ -9,6 +9,13 @@
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Seek, SeekFrom};
+use os_dsp::stretch::SliceMode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StretchRender {
+    Formant(Option<i16>),
+    Slices(SliceMode, bool),
+}
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -127,11 +134,18 @@ pub fn remember_shared(path:&Path,sample:Arc<Sample>){if let (Some(stamp),Ok(mut
 
 /// Decodes a WAV (PCM or Vorbis-in-WAV), FLAC, Ogg Vorbis, WavPack, MP3, AIFF, M4A (AAC-LC or ALAC), or REX / M4A (AAC or ALAC) file.
 pub fn load(path: &Path) -> Result<Sample, SampleError> {
-    if crate::rex::is_rex(path) {return crate::rex::read(path).map_err(|message| SampleError::Decode {path:path.to_owned(),message});}
+    load_bounded(path, usize::MAX, &std::sync::atomic::AtomicBool::new(false))
+}
+
+/// Like load, but abort a long decode between packets instead of silently truncating it.
+pub fn load_bounded(path: &Path, limit: usize, stop: &std::sync::atomic::AtomicBool) -> Result<Sample, SampleError> {
+    if crate::rex::is_rex(path) {return crate::rex::read(path).and_then(|s| {
+        if s.frames() > limit { Err("Recording exceeds the frame limit".into()) } else { Ok(s) }
+    }).map_err(|message| SampleError::Decode {path:path.to_owned(),message});}
     let bytes = std::fs::read(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
     let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
     if let Some(vw) = vorbis_in_wav(&bytes) {
-        let mut s = decode(vw.ogg.to_vec(), Some("ogg")).map_err(decode_err)?;
+        let mut s = decode(vw.ogg.to_vec(), Some("ogg"), limit, stop).map_err(decode_err)?;
         if let Some(frames) = vw.fact_frames {
             s.left.truncate(frames);
             s.right.truncate(frames);
@@ -139,10 +153,10 @@ pub fn load(path: &Path) -> Result<Sample, SampleError> {
         return Ok(s);
     }
     if let Some(audio) = wavpack_audio_first(&bytes) {
-        return decode(audio.to_vec(), Some("wv")).map_err(decode_err);
+        return decode(audio.to_vec(), Some("wv"), limit, stop).map_err(decode_err);
     }
     let ext = path.extension().and_then(|e| e.to_str());
-    decode(bytes, ext).map_err(decode_err)
+    decode(bytes, ext, limit, stop).map_err(decode_err)
 }
 
 /// The frames of a WavPack packet whose blocks all have magnitude 0 (flag bits 18 to 22): digital silence, which
@@ -187,6 +201,31 @@ pub fn length(path: &Path) -> Option<(u64, u32)> {
     }
     let s = load_shared(path).ok()?;
     Some((s.frames() as u64, s.rate))
+}
+
+/// File-provided attack markers in source frames. RIFF cue points reference the data chunk.
+pub fn slice_markers(path: &Path, rate: u32) -> Vec<usize> {
+    if let Some(meta) = crate::rex::metadata(path) {
+        return meta.slices.into_iter().map(|seconds| (seconds * f64::from(rate)).round() as usize).collect();
+    }
+    let Ok(mut file) = std::fs::File::open(path) else { return Vec::new() };
+    let mut header = [0; 12];
+    if file.read_exact(&mut header).is_err() || &header[..4] != b"RIFF" || &header[8..] != b"WAVE" {
+        return Vec::new();
+    }
+    let mut chunk = [0; 8];
+    while file.read_exact(&mut chunk).is_ok() {
+        let bytes = u32::from_le_bytes(chunk[4..].try_into().unwrap());
+        if &chunk[..4] == b"cue " && (4..=12004).contains(&bytes) {
+            let mut cues = vec![0; bytes as usize];
+            if file.read_exact(&mut cues).is_err() { break; }
+            let count = u32::from_le_bytes(cues[..4].try_into().unwrap()) as usize;
+            return cues[4..].chunks_exact(24).take(count).filter(|cue| &cue[8..12] == b"data")
+                .map(|cue| u32::from_le_bytes(cue[20..24].try_into().unwrap()) as usize).collect();
+        }
+        if file.seek(SeekFrom::Current(i64::from(bytes) + i64::from(bytes & 1))).is_err() { break; }
+    }
+    Vec::new()
 }
 
 /// The length the file's headers give, without decoding it.
@@ -429,7 +468,7 @@ fn mp4_trim(moov: &[u8], rate: u32) -> Option<(usize, Option<usize>)> {
     Some((usize::try_from(*words.get(1)?).ok()?, usize::try_from(*words.get(3)?).ok().filter(|&n| n > 0)))
 }
 
-fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
+fn decode(bytes: Vec<u8>, ext: Option<&str>, limit: usize, stop: &std::sync::atomic::AtomicBool) -> Result<Sample, String> {
     // MP3 plays every decoded frame, the encoder's info frame as silence in front (spec: audio/sampler.md, the table
     // of formats; audio/sample-formats.md).
     let info_frame = mp3_info_frame(&bytes);
@@ -460,6 +499,7 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
     let (mut left, mut right) = (vec![0.0; silence], vec![0.0; silence]);
     let mut buf: Vec<f32> = Vec::new();
     loop {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) { return Err("Decode cancelled".into()); }
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
@@ -482,6 +522,9 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
         };
         rate = audio.spec().rate();
         let ch = audio.spec().channels().count().max(1);
+        if audio.samples_interleaved() / ch > limit.saturating_sub(left.len()) {
+            return Err("Recording exceeds the frame limit".into());
+        }
         buf.resize(audio.samples_interleaved(), 0.0);
         audio.copy_to_slice_interleaved(&mut buf);
         for frame in buf.chunks_exact(ch) {
@@ -694,7 +737,7 @@ pub struct SampleLibrary {
     /// Paths that couldn't be resolved or decoded, with the reason.
     pub failures: Vec<(String, String)>,
     /// Stretched copies made so far: (source, length in frames, pitch factor bits, copy).
-    stretched: Vec<(Arc<Sample>, usize, u64, i16, Arc<Sample>)>,
+    stretched: Vec<(Arc<Sample>, usize, u64, StretchRender, Arc<Sample>)>,
     /// Reversed copies made so far (reversed audio clips): (source, copy).
     reversed: Vec<(Arc<Sample>, Arc<Sample>)>,
     /// Engines built from this library play every stretch method by resampling, at the stretched length: for a host
@@ -935,13 +978,35 @@ impl SampleLibrary {
     }
 
     pub(crate) fn stretched_formant(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64, formant: i16) -> Arc<Sample> {
+        self.stretch_cached(raw, frames, transpose, StretchRender::Formant((formant != 0).then_some(formant)), None)
+    }
+
+    pub(crate) fn stretched_mono(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64) -> Arc<Sample> {
+        self.stretch_cached(raw, frames, transpose, StretchRender::Formant(Some(0)), None)
+    }
+
+    pub(crate) fn stretched_slices(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64,
+        mode: SliceMode, markers: bool, path: Option<&str>,
+    ) -> Arc<Sample> {
+        self.stretch_cached(raw, frames, transpose, StretchRender::Slices(mode, markers), path)
+    }
+
+    fn stretch_cached(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64, render: StretchRender, path: Option<&str>) -> Arc<Sample> {
         let bits = transpose.to_bits();
-        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits && e.3 == formant) {
+        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits && e.3 == render) {
             return e.4.clone();
         }
-        let (left, right) = os_dsp::stretch::whole_with_formant(&raw.left, &raw.right, raw.rate, frames, transpose, formant);
+        let (left, right) = match render {
+            StretchRender::Formant(Some(0)) => os_dsp::stretch::whole_preserving_formants(&raw.left, &raw.right, raw.rate, frames, transpose),
+            StretchRender::Formant(formant) => os_dsp::stretch::whole_with_formant(&raw.left, &raw.right, raw.rate, frames, transpose, formant.unwrap_or(0)),
+            StretchRender::Slices(mode, use_markers) => {
+                let markers = path.filter(|_| use_markers).and_then(|path| self.resolve(path))
+                    .map_or_else(Vec::new, |path| slice_markers(&path, raw.rate));
+                os_dsp::stretch::sliced((&raw.left, &raw.right), raw.rate, frames, transpose, mode, &markers)
+            }
+        };
         let s = Arc::new(Sample { rate: raw.rate, left, right });
-        self.stretched.push((raw.clone(), frames, bits, formant, s.clone()));
+        self.stretched.push((raw.clone(), frames, bits, render, s.clone()));
         s
     }
 
@@ -1004,6 +1069,30 @@ mod tests {
         assert!(s.left[4410..].iter().chain(&s.right[4410..]).all(|&v| v == 0.0));
     }
 
+    #[test]
+    fn wav_slice_markers_use_sample_offsets() {
+        let path = std::env::temp_dir().join(format!("lemon-wav-markers-{}.wav", std::process::id()));
+        let mut wave = Cursor::new(Vec::new());
+        crate::wav::write_f32_stereo(&mut wave, 48_000, &[0.0; 512]).unwrap();
+        let mut wave = wave.into_inner();
+        wave.extend_from_slice(b"cue ");
+        wave.extend_from_slice(&52u32.to_le_bytes());
+        wave.extend_from_slice(&2u32.to_le_bytes());
+        for (number, frame) in [(1u32, 47u32), (2, 189)] {
+            wave.extend_from_slice(&number.to_le_bytes());
+            wave.extend_from_slice(&0u32.to_le_bytes());
+            wave.extend_from_slice(b"data");
+            wave.extend_from_slice(&[0; 8]);
+            wave.extend_from_slice(&frame.to_le_bytes());
+        }
+        let length = wave.len() as u32 - 8;
+        wave[4..8].copy_from_slice(&length.to_le_bytes());
+        std::fs::write(&path, wave).unwrap();
+        let markers = slice_markers(&path, 48_000);
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(markers, [47, 189]);
+    }
+
     /// `tests/data/click_sine.mp3` (made with ffmpeg + LAME, 64 kbit/s mono, ID3v2 tag, LAME info frame): 0.3 s at
     /// 44.1 kHz, a 10-frame click of 0.9 at frame 4410, then a 440 Hz sine of 0.25 from frame 8820.
     #[test]
@@ -1047,6 +1136,18 @@ mod tests {
             assert!(err.sqrt() < 0.02, "{name}: rms error {}", err.sqrt());
             assert_eq!(length(&path), Some((4410, 44100)), "{name}");
         }
+    }
+
+    #[test]
+    fn bounded_song_decode_rejects_excess_and_cancellation() {
+        let path = std::env::temp_dir().join(format!("os_engine_bound_{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.25; 960]).unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        assert!(load_bounded(&path,479,&stop).unwrap_err().to_string().contains("frame limit"));
+        assert_eq!(load_bounded(&path,480,&stop).unwrap(),load(&path).unwrap());
+        stop.store(true,std::sync::atomic::Ordering::Relaxed);
+        assert!(load_bounded(&path,480,&stop).is_err());
+        let _ = std::fs::remove_file(&path);
     }
 
     /// A kept decode is handed out again; once every holder dropped it, or the file changed, the file is decoded anew.

@@ -9,7 +9,8 @@ use crate::{
     history::{Snap, Tail},
     midi_extraction_setup::{self as setup, Result},
     playlist as pl,
-    stem_separation::{check, run},
+    model_file::check,
+    python_engine::run,
 };
 use os_engine::{Engine, PlayMode, SampleLibrary};
 use os_model::{

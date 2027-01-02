@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Plate	id=clap:com.aquila.studio.aq-plate	format=clap	body=params
+Decay = 421
+Size = 65
+Damping = 72
+Pre-Delay = 443
+Width = 95
+Mix = 28
+Output = 110

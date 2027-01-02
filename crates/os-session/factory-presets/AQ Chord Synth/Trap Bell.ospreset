@@ -1,0 +1,21 @@
+OSPRESET 1
+plugin=AQ Chord Synth	id=clap:com.aquila.studio.aq-chord-synth	format=clap	body=params
+Spread = 20
+Strum = 20
+Motion = 45
+Level = 85
+Quality = 5
+Wave = 3
+FM = 65
+Osc Mix = 80
+Detune = 8
+Cutoff = 506
+Attack = 0
+Decay = 479
+Sustain = 10
+Release = 445
+Chorus = 18
+Delay = 28
+Reverb = 45
+Reverb Size = 75
+Reverb Type = 2

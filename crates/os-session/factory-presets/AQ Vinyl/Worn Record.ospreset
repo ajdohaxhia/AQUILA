@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Vinyl	id=clap:com.aquila.studio.aq-vinyl	format=clap	body=params
+Warp = 35
+Crackle = 65
+Pop = 40
+Rumble = 45
+Phono EQ = 55
+Output = 95

@@ -289,11 +289,12 @@ impl Engine {
                 }
             }
             if running > 0 {
-                let job = self
-                    .parallel
-                    .rx
-                    .recv()
-                    .expect("mixer workers return owned state even after a plugin panic");
+                let Some(job) = mix_workers::receive(&self.parallel.rx, self.exporting) else {
+                    // A worker still owns its strip. Retire this engine and
+                    // never process placeholders or recycle late replies.
+                    self.worker_failed = true;
+                    return Some(false);
+                };
                 running -= 1;
                 moved |= self.finish_mix_job(job, frames);
                 finished += 1;

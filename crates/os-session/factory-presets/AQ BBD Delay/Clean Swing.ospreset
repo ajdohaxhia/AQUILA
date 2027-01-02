@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ BBD Delay	id=clap:com.aquila.studio.aq-bbd-delay	format=clap	body=params
+Sync = 3
+Tone = 40
+Clean = 100
+Clock = 40
+Feedback = 46
+Mix = 45
+Output = 140

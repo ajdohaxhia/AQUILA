@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Multi Echo	id=clap:com.aquila.studio.aq-multi-echo	format=clap	body=params
+Style = 5
+Division = 4
+Feedback = 44
+Groove = 30
+Width = 70
+Mix = 28

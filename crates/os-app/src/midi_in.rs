@@ -47,8 +47,14 @@ pub fn parse(bytes: &[u8]) -> Option<Msg> {
         return Some(Msg::Machine(*cmd));
     }
     let (&status, rest) = bytes.split_first()?;
-    let d1 = rest.first().map_or(0, |b| b & 0x7f);
-    let d2 = rest.get(1).map_or(0, |b| b & 0x7f);
+    // Never invent a zero velocity, pedal release or song position for a short packet.
+    // The routing graph pads two-byte messages with a third byte.
+    let (d1, d2) = match (status, rest) {
+        (0xc0..=0xdf, &[a @ 0..=127, ..]) => (a, 0),
+        (0x80..=0xbf | 0xe0..=0xef | 0xf2, &[a @ 0..=127, b @ 0..=127, ..]) => (a, b),
+        (0xfa..=0xfc, _) => (0, 0),
+        _ => return None,
+    };
     let ch = status & 0x0f;
     Some(match status {
         0x80..=0x8f => Msg::Off { ch, key: d1, vel: d2 },
@@ -84,6 +90,7 @@ impl Msg {
 /// A message and the input device it came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ev {
+    pub arrived: Option<Instant>,
     pub dev: Arc<str>,
     pub msg: Msg,
 }
@@ -149,6 +156,9 @@ impl ExtClock {
         }
         match status {
             0xf8 => {
+                if c.times.back().is_some_and(|last| last.elapsed() >= CLOCK_GONE) {
+                    c.times.clear();
+                }
                 if c.times.len() > CLOCKS_PER_BEAT {
                     c.times.pop_front();
                 }
@@ -165,8 +175,8 @@ impl ExtClock {
             0xfb => c.running = true,
             0xfc => c.running = false,
             0xf2 => {
-                let v = u64::from(bytes.get(1).map_or(0, |b| b & 0x7f)) | u64::from(bytes.get(2).map_or(0, |b| b & 0x7f)) << 7;
-                c.count = v * 6;
+                let Some(Msg::Spp(position)) = parse(bytes) else { return false };
+                c.count = u64::from(position) * 6;
             }
             _ => {}
         }
@@ -331,14 +341,22 @@ impl MidiIn {
         let wake_input = self.wake_input;
         let dev: Arc<str> = Arc::from(name);
         // Runs on the driver's thread: only queues the message and wakes the UI.
-        let take = move |_stamp: u64, bytes: &[u8], _: &mut ()| {
+        let mut origin: Option<(u64, Instant)> = None;
+        let take = move |stamp: u64, bytes: &[u8], _: &mut ()| {
+            let now = Instant::now();
             let Some(&status) = bytes.first() else { return };
             if status >= 0xf0 && status != 0xf0 && !clock.feed(&dev, status, bytes, wake) {
                 // Real-time and system messages of other devices are not used.
                 return;
             }
             if let Some(msg) = parse(bytes) {
-                if tx.send(Ev { dev: dev.clone(), msg }).is_ok() {
+                // midir timestamps are microseconds in a per-port clock. Preserve
+                // batched event spacing and re-anchor on reset, drift or stale data.
+                let arrived = origin.and_then(|(base, at)| {
+                    at.checked_add(Duration::from_micros(stamp.checked_sub(base)?))
+                }).filter(|&t| stamp != 0 && t <= now && now.duration_since(t) < Duration::from_millis(100))
+                    .unwrap_or_else(|| { origin = Some((stamp, now)); now });
+                if tx.send(Ev { dev: dev.clone(), msg, arrived: Some(arrived) }).is_ok() {
                     wake_input();
                 }
             }
@@ -383,6 +401,18 @@ mod tests {
         assert_eq!(parse(&[0xf8]), None, "the clock is not a message here");
         assert_eq!(Msg::Bend { ch: 4, v: 8192 }.bytes(), Some([0xe0, 0, 64]), "sent on channel 1");
         assert_eq!(Msg::On { ch: 0, key: 1, vel: 2 }.bytes(), None);
+    }
+
+    #[test]
+    fn midi_guard_malformed_packets_cannot_release_notes_or_move_clock() {
+        for bytes in [&[0x90, 60][..], &[0x80], &[0xb0, 64], &[0xe0, 2, 128], &[0xd0], &[0xf2, 2]] {
+            assert_eq!(parse(bytes), None, "{bytes:?}");
+        }
+        let c = ExtClock::default();
+        c.choose(Some("Keys".into()));
+        c.feed("Keys", 0xf2, &[0xf2, 16, 0], || {});
+        c.feed("Keys", 0xf2, &[0xf2], || {});
+        assert_eq!(c.0.lock().unwrap().count, 96);
     }
 
     #[test]

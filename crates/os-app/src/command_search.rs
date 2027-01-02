@@ -897,13 +897,30 @@ fn on_track(t: u16, items: &mut [PItem]) {
 }
 
 /// Every function, as the menus would offer it now.
-pub fn index(app: &mut App) -> Vec<Function> {
+pub fn index(app: &mut App) -> Vec<Function> { crate::simple::whole(|| index_whole(app)) }
+
+fn index_whole(app: &mut App) -> Vec<Function> {
     let sources = sources(app);
     let mut b = Builder { app, language: Language::current(), drafts: Vec::new(), seen: HashMap::new(), ids: HashSet::new() };
     for source in sources {
         b.walk(source.at, &source.items, &mut Vec::new(), false, false);
     }
     b.finish()
+}
+
+/// The function whose English name is `name`, one that can run now before one that cannot.
+pub(crate) fn named(app: &mut App, name: &str) -> Option<Function> {
+    let name = fold(name);
+    let mut all: Vec<Function> = index(app).into_iter().filter(|f| f.texts[1].own == name).collect();
+    all.sort_by_key(|f| f.why.is_some());
+    all.into_iter().next()
+}
+
+/// Runs it, as a pick from the list would; false where there is none that can run now.
+pub(crate) fn run_named(app: &mut App, name: &str) -> bool {
+    let Some(f) = named(app, name).filter(|f| f.why.is_none()) else { return false };
+    app.run_function(&f, None);
+    true
 }
 
 /// How well a search finds function `f`: as [`pal::rank`], by its name in either language, then by where it is.
@@ -1030,6 +1047,12 @@ impl App {
             return;
         };
         remember(&id);
+        let f = f.clone();
+        self.run_function(&f, at);
+    }
+
+    /// Runs `f` on the selection, its window in front.
+    fn run_function(&mut self, f: &Function, at: Option<(f32, f32)>) {
         let (cmd, window) = (f.cmd.clone(), f.area.window());
         // Closed first: some functions are the keys of the window they act in.
         self.state.hide(Win::PluginPalette);
@@ -1140,6 +1163,7 @@ mod tests {
     fn dialog(app: &App) -> &str {
         match app.state.dialogs.last().map(|m| &m.body) {
             Some(crate::dialog::Body::Msg(m)) => &m.title,
+            Some(crate::dialog::Body::Stems(_)) => "Stem separation",
             _ => "",
         }
     }
@@ -1366,6 +1390,7 @@ mod tests {
     /// Every entry of the menus is listed, each under a name that no other has, in every language.
     #[test]
     fn every_function_of_the_menus_has_a_name_of_its_own() {
+        let mut doubles: Vec<String> = Vec::new();
         for lang in 0..6 {
             language(lang);
             let (mut app, _, _dir) = app(true);
@@ -1378,7 +1403,7 @@ mod tests {
                 }
                 assert!(ids.insert(&f.id, ()).is_none(), "{} twice", f.id);
             }
-            assert!(twice.is_empty(), "language {lang}: {twice:#?}");
+            doubles.extend(twice.into_iter().map(|t| format!("{lang}: {t}")));
             fn walk(s: &State, list: &[Function], area: Area, items: &[PItem]) {
                 for item in items.iter().filter(|i| !i.sep && !i.col && !i.head && !hidden(s, area, i)) {
                     let english = Label::of(&item.label, Language::current()).bare().english;
@@ -1401,6 +1426,7 @@ mod tests {
             walk(s, &list, Area::Rack, &Menu::Rack.catalog(s));
             walk(s, &list, Area::Mixer, &Menu::Mixer.catalog(s));
         }
+        assert!(doubles.is_empty(), "{doubles:#?}");
     }
 
     #[test]

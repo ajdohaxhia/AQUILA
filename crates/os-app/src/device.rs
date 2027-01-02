@@ -208,6 +208,9 @@ struct Mix {
     one_extra: Vec<f32>,
     sum_extra: Vec<f32>,
     headphones: crate::headphones::Processor,
+    /// Tests run side by side, and there is one booth: only who asks hears it.
+    #[cfg(test)]
+    beside: bool,
 }
 
 impl Mix {
@@ -216,6 +219,8 @@ impl Mix {
             headphones: Default::default(), sources: Vec::with_capacity(MAX_SOURCES), inbox, outbox,
             one: Vec::with_capacity(2 * MAX_FRAMES), sum: Vec::with_capacity(2 * MAX_FRAMES),
             one_extra: Vec::new(), sum_extra: Vec::new(),
+            #[cfg(test)]
+            beside: std::env::var_os("OS_BESIDE").is_some(),
         }
     }
 
@@ -283,9 +288,82 @@ impl Mix {
         }
         if !mixed { self.sum.fill(0.0); }
         os_session::live_voice::voice().add(&mut self.sum, playback_at);
+        #[cfg(test)]
+        let beside = self.beside;
+        #[cfg(not(test))]
+        let beside = true;
+        // Beside the song: the records of the DJ, and its bars as they were at another time.
+        if beside {
+            os_session::booth::booth().add(&mut self.sum, 2);
+            crate::aside::aside().add(&mut self.sum);
+        }
+        if let Some(played) = PLAYED.get().filter(|p| p.wanted.load(Ordering::Relaxed)) { played.push(&self.sum); }
         self.headphones.process(&mut self.sum);
         DeviceBlock { stereo: &self.sum, extra: &self.sum_extra, extra_channels }
     }
+}
+
+/// What comes out of the loudspeakers, for tests: mixed as for a real device, with all that is beside the song.
+#[cfg(test)]
+pub(crate) struct Loudspeakers(Mix);
+
+#[cfg(test)]
+impl Loudspeakers {
+    pub(crate) fn new() -> Self {
+        let mut mix = Mix::new(Arc::new(Queue::new(1)), Arc::new(Queue::new(1)));
+        mix.beside = true;
+        Self(mix)
+    }
+
+    pub(crate) fn play(&mut self, frames: usize) -> &[f32] { self.0.block(frames) }
+}
+
+/// What the device plays, before it is corrected for somebody's headphones, for listeners that are not here: a phone as a
+/// loudspeaker. The callback writes while anybody wants it and waits for nobody; a listener reads at its own place, and one
+/// that falls behind skips ahead.
+struct Played {
+    /// A frame each: the left side's bits above, the right side's below.
+    frames: Box<[AtomicU64]>,
+    written: AtomicU64,
+    wanted: AtomicBool,
+}
+
+/// Over a second at 48 kHz.
+const PLAYED_FRAMES: usize = 1 << 16;
+static PLAYED: OnceLock<Played> = OnceLock::new();
+
+impl Played {
+    fn push(&self, stereo: &[f32]) {
+        let at = self.written.load(Ordering::Relaxed);
+        for (k, f) in stereo.as_chunks::<2>().0.iter().enumerate() {
+            self.frames[(at as usize + k) % PLAYED_FRAMES].store(u64::from(f[0].to_bits()) << 32 | u64::from(f[1].to_bits()), Ordering::Relaxed);
+        }
+        self.written.store(at + stereo.len() as u64 / 2, Ordering::Release);
+    }
+
+    /// See `os_remote::Source`.
+    fn read(&self, from: u64, out: &mut Vec<f32>) -> u64 {
+        let to = self.written.load(Ordering::Acquire);
+        // Two of the longest blocks are left alone: they may be written over while they are read.
+        let from = if from == 0 { to } else { from.clamp(to.saturating_sub((PLAYED_FRAMES - 2 * MAX_FRAMES) as u64), to) };
+        for k in from..to {
+            let f = self.frames[k as usize % PLAYED_FRAMES].load(Ordering::Relaxed);
+            out.extend([f32::from_bits((f >> 32) as u32), f32::from_bits(f as u32)]);
+        }
+        to
+    }
+}
+
+/// Keeps what is played for listeners from now on, or no longer.
+pub(crate) fn keep_played(on: bool) {
+    if !on && PLAYED.get().is_none() { return; }
+    PLAYED.get_or_init(|| Played { frames: (0..PLAYED_FRAMES).map(|_| AtomicU64::new(0)).collect(), written: AtomicU64::new(0), wanted: AtomicBool::new(false) })
+        .wanted.store(on, Ordering::Release);
+}
+
+/// What was played since `from` (0: from now on), how far that goes and its rate: `os_remote::Source`.
+pub(crate) fn played(from: u64, out: &mut Vec<f32>) -> (u64, u32) {
+    (PLAYED.get().map_or(from, |p| p.read(from, out)), rate().unwrap_or(48_000))
 }
 
 /// The device's inputs as they come in (an ASIO driver's, else the system's input device: spec audio/track-io.md
@@ -596,6 +674,9 @@ pub(crate) struct OutputDevice {
     /// The device chosen not opening (an ASIO driver; a Windows device another program has, or that refuses exclusive
     /// mode for that reason) is an error, not the system's default device or shared mode (while it is tried again).
     pub(crate) wait: bool,
+    /// How many times it opened: `opens` counts those of the tests beside this one too.
+    #[cfg(test)]
+    pub(crate) opened: u64,
 }
 
 impl Drop for OutputDevice {
@@ -647,6 +728,8 @@ impl OutputDevice {
             if let Ok(mut l) = LAST.lock() {
                 *l = Some((cfg, o.info.clone()));
             }
+            #[cfg(test)]
+            { self.opened += 1; }
             OPENS.fetch_add(1, Ordering::AcqRel);
             self.open = Some(o);
         }
@@ -1167,6 +1250,26 @@ mod tests {
     }
 
     /// Every source plays every block, and the device hears their sum.
+    #[test]
+    fn what_is_played_can_be_heard_elsewhere_without_a_hole() {
+        let p = Played { frames: (0..PLAYED_FRAMES).map(|_| AtomicU64::new(0)).collect(), written: AtomicU64::new(0), wanted: AtomicBool::new(true) };
+        let block = |from: usize, n: usize| -> Vec<f32> { (from..from + n).flat_map(|k| [k as f32, -(k as f32)]).collect() };
+        p.push(&block(0, 500));
+        let mut out = Vec::new();
+        let mut at = p.read(0, &mut out);
+        assert!(at == 500 && out.is_empty(), "a listener begins with what comes now");
+        for k in 0..400 { p.push(&block(500 + 480 * k, 480)); if k % 3 == 0 { at = p.read(at, &mut out); } }
+        at = p.read(at, &mut out);
+        assert_eq!(at, 500 + 480 * 400);
+        assert!(out == block(500, 480 * 400), "every frame once, in its order");
+        // Who was away too long goes on with what is still there.
+        for k in 0..300 { p.push(&block(at as usize + 480 * k, 480)); }
+        out.clear();
+        let now = p.read(at, &mut out);
+        assert_eq!((now, out.len() / 2), (at + 480 * 300, PLAYED_FRAMES - 2 * MAX_FRAMES));
+        assert_eq!(out[out.len() - 2..], [(now - 1) as f32, -((now - 1) as f32)]);
+    }
+
     #[test]
     fn sources_are_summed() {
         let (mut m, inbox, _) = mix(4);

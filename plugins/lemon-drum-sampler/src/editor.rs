@@ -349,6 +349,7 @@ impl Logic {
 
     /// Wheel: a value moves a step (5 with shift), the bank buttons and pads choose.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(m.ctrl) { return vec![]; }
         let Some(t) = self.hit(x, y) else { return vec![] };
         let d = notches.signum() as i32 * if m.shift { 5 } else { 1 };
         match &t {

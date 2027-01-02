@@ -72,6 +72,9 @@ pub enum Act {
     Measure,
     /// The words: their menu, from the clipboard, from a file, into a file, gone.
     Words,
+    /// The picture behind the words: the list of them, and one of it, as `stage_places::choose` has it.
+    Places,
+    Scene(u8),
     /// Setlist drawer actions.
     Setlist(crate::stage_setlist::SAct),
     Paste,
@@ -163,8 +166,8 @@ pub(crate) struct Stage {
     dressed2: Option<(u8, u8, i8)>,
     /// The output it was opened on, and its rate: headphones that are plugged in are another one.
     output: (String, u32),
-    /// How loud the song's own singer was before.
-    was: Option<(u16, Option<f64>)>,
+    /// How loud the song's own voices were before.
+    was: Vec<(u16, Option<f64>)>,
     /// A voice was recorded.
     kept: bool,
     /// Active background delay measurement (dropped to cancel).
@@ -204,7 +207,14 @@ impl Drop for Stage {
 
 const TUNES: [f32; 3] = [0.0, 0.55, 1.0];
 const ECHOES: [f32; 3] = [0.0, 0.42, 0.75];
-const SINGERS: [f64; 3] = [0.0, 0.42, 0.8];
+/// The song's own singer: gone, gone but for the backing voices, soft, or as he is.
+const SINGERS: [f64; 4] = [0.0, 0.0, 0.42, 0.8];
+/// And the backing voices, where they are by themselves.
+const BACKING: [f64; 4] = [0.0, 0.8, 0.42, 0.8];
+/// The choice of `SINGERS` in which only the backing voices stay.
+const ONLY_BACKING: u8 = 1;
+/// Whoever wants the backing voices wants them in the next songs too.
+const BACKING_STAYS: &str = "karaoke_backing_voices";
 /// Buffers while somebody sings: as short as a computer of today plays without a break.
 const BLOCK: u32 = 128;
 /// Target buffer when Super low latency is switched on.
@@ -292,7 +302,12 @@ pub(crate) fn act(app: &mut App, act: Act) {
         Act::Tune(v) => { if let Some(stage) = stage(app) { stage.tune = v.min(2); } sound(app); }
         Act::Echo(v) => { if let Some(stage) = stage(app) { stage.echo = v.min(2); } sound(app); }
         Act::Ears(v) => { if let Some(stage) = stage(app) { stage.ears = v.min(2); } sound(app); }
-        Act::Singer(v) => { if let Some(stage) = stage(app) { stage.singer = v.min(2); } singer(app); }
+        Act::Singer(v) => {
+            if let Some(stage) = stage(app) { stage.singer = v.min(SINGERS.len() as u8 - 1); }
+            crate::prefs::set_text(BACKING_STAYS, if v == ONLY_BACKING { "1" } else { "" });
+            singer(app);
+            if v == ONLY_BACKING { part_voices(app); }
+        }
         Act::Key(delta) => { crate::practice::step_key(delta); sound(app); }
         Act::Microphone => microphones(app),
         Act::Input(k) => {
@@ -349,6 +364,8 @@ pub(crate) fn act(app: &mut App, act: Act) {
         Act::Measure => measure(app),
         Act::Words => words_menu(app),
         Act::Setlist(sact) => crate::stage_setlist::act(app, sact),
+        Act::Places => places_menu(app),
+        Act::Scene(k) => crate::stage_places::choose(k),
         Act::Paste => {
             let text = crate::dialog::text::clipboard_text().unwrap_or_default();
             take_words(app, &text);
@@ -433,7 +450,8 @@ fn go(app: &mut App) {
         app.state.rec.armed = false;
     }
     // Nobody sang in his place: the singer of the song is back.
-    if let (false, Some((insert, level))) = (stage.kept, stage.was) && let Some(track) = crate::mixer::track_mut(&mut app.state, insert) {
+    for &(insert, level) in stage.was.iter().filter(|_| !stage.kept) {
+        let Some(track) = crate::mixer::track_mut(&mut app.state, insert) else { continue };
         track.volume = level;
         app.state.mixer.level_edits.insert(insert);
         app.state.piano.dirty = true;
@@ -478,6 +496,11 @@ pub(crate) fn use_as_is_if_splitting(app: &mut App) {
     }
 }
 
+/// What a song is taken apart into here.
+fn parts() -> crate::stem_separation::Options {
+    if crate::prefs::text(BACKING_STAYS).as_deref() == Some("1") { crate::stem_separation::two_voices_options() } else { crate::stem_separation::practice_options() }
+}
+
 /// The song that was chosen: its singer is taken out of it unless its name or a sibling `.lrc` says it is already a backing track.
 pub(crate) fn song(app: &mut App, path: PathBuf) {
     if app.state.stage.is_none() { enter(app); }
@@ -489,7 +512,7 @@ pub(crate) fn song(app: &mut App, path: PathBuf) {
     }
     let Some(clip) = crate::new_tracks::import_song(app, &path) else { return };
     if let Some(stage) = stage(app) { (stage.splitting, stage.alone, stage.own, stage.setlist.holds) = (true, false, false, false); }
-    crate::stem_separation::selected(app, clip, crate::stem_separation::practice_options());
+    crate::stem_separation::selected(app, clip, parts());
     app.invalidate();
 }
 
@@ -571,25 +594,53 @@ pub(crate) fn vocal_sig(path: &std::path::Path) -> Option<(u64, u64)> {
 }
 
 /// The clip of the song's own singer: remembers the explicit choice saved in `project.karaoke_vocal`,
-/// and keeps recognizing an exact `vocals` filename for older projects.
+/// and keeps recognizing an exact `vocals` filename for older projects. When his voice was taken apart it is the lead.
 fn original(s: &State) -> Option<(u16, Clip)> {
+    let sounding = || pl::clips(s).iter().filter(|clip| !clip.muted).filter_map(|clip| match clip.source { ClipSource::Channel(index) => Some((index, clip)), _ => None });
     if let Some(kv) = &s.project.karaoke_vocal {
         let wanted = kv.channel?;
-        return pl::clips(s).iter().filter(|clip| !clip.muted).find_map(|clip| {
-            let ClipSource::Channel(index) = clip.source else { return None };
-            (index == wanted).then(|| (index, clip.clone()))
-        });
+        if let Some((_, clip)) = sounding().find(|(index, _)| *index == wanted) { return Some((wanted, clip.clone())); }
     }
-    pl::clips(s).iter().filter(|clip| !clip.muted).filter_map(|clip| {
+    sounding().filter(|(index, _)| made_here(s, *index, "vocals", false) || made_here(s, *index, "lead", true))
+        .max_by_key(|(_, clip)| clip.length).map(|(index, clip)| (index, clip.clone()))
+}
+
+/// Whether what channel `index` plays is called `name`; with `ours` only where the separation has put it, as others call other things so.
+fn made_here(s: &State, index: u16, name: &str, ours: bool) -> bool {
+    let Some(path) = s.project.channel(index).and_then(|channel| channel.sample_path.as_deref()).map(std::path::Path::new) else { return false };
+    path.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case(name))
+        && (!ours || path.parent().and_then(|folder| folder.file_name()).is_some_and(|folder| folder.to_string_lossy().starts_with(".ml-stems-")))
+}
+
+/// The backing voices that were taken from beside the singer `lead`.
+fn backing(s: &State, lead: u16) -> Option<u16> {
+    let folder = |index: u16| s.project.channel(index)?.sample_path.as_deref().map(|path| std::path::Path::new(path).parent().map(std::path::Path::to_owned));
+    pl::clips(s).iter().filter(|clip| !clip.muted).find_map(|clip| {
         let ClipSource::Channel(index) = clip.source else { return None };
-        let path = s.project.channel(index)?.sample_path.as_deref()?;
-        std::path::Path::new(path).file_stem().is_some_and(|name| name.eq_ignore_ascii_case("vocals")).then(|| (index, clip.clone()))
-    }).max_by_key(|(_, clip)| clip.length)
+        (index != lead && made_here(s, index, "backing", false) && folder(index) == folder(lead)).then_some(index)
+    })
+}
+
+/// Takes the singer's track apart, if the backing voices are still in it.
+fn part_voices(app: &mut App) {
+    if busy(app) { return; }
+    let Some((lead, clip)) = app.state.stage.as_ref().and_then(|stage| stage.original.clone()) else { return };
+    if backing(&app.state, lead).is_some() || made_here(&app.state, lead, "lead", true) { return; }
+    let Some(at) = pl::clips(&app.state).iter().position(|other| *other == clip) else { return };
+    if app.transport.state() != Moves::Stopped { app.act(Action::Stop); }
+    if let Some(stage) = stage(app) { stage.splitting = true; }
+    crate::stem_separation::selected(app, at, crate::stem_separation::voices_options());
 }
 
 /// There is a song: its singer is listened to, and the microphone opened.
 fn arrive(app: &mut App) {
     hear_singer(app);
+    let apart = app.state.stage.as_ref().and_then(|stage| stage.original.as_ref()).is_some_and(|(lead, _)| backing(&app.state, *lead).is_some());
+    let stays = crate::prefs::text(BACKING_STAYS).as_deref() == Some("1");
+    if let Some(stage) = stage(app) {
+        // Without backing voices of their own nothing of the singer stays.
+        if apart && stays { stage.singer = ONLY_BACKING; } else if stage.singer == ONLY_BACKING { stage.singer = 0; }
+    }
     singer(app);
     open_voice(app);
 }
@@ -681,7 +732,7 @@ fn clock(s: &State) -> Option<Clip> {
 fn title(s: &State) -> String {
     let name = clock(s).and_then(|clip| match clip.source { ClipSource::Channel(index) => s.project.channel(index)?.name.clone(), _ => None });
     let name = name.or_else(|| s.project_name().map(|name| name.into_owned())).unwrap_or_default();
-    name.trim_end_matches(" - Vocals").trim_end_matches(".lmn").to_owned()
+    crate::stem_separation::whole_name(&name).trim_end_matches(".lmn").to_owned()
 }
 
 /// Every microphone there is, as it is called: one channel at a time, then pairs.
@@ -909,13 +960,15 @@ fn dress(app: &mut App) {
 /// How loud the song's own singer is.
 fn singer(app: &mut App) {
     let Some(stage) = app.state.stage.as_ref() else { return };
-    let (Some((index, _)), level) = (stage.original.as_ref(), SINGERS[usize::from(stage.singer)]) else { return };
-    let Some(insert) = app.state.project.channel(*index).map(|channel| channel.mixer_track).filter(|n| *n > 0) else { return };
-    let was = crate::mixer::track(&app.state, insert).map(|track| (insert, track.volume));
-    if let Some(track) = crate::mixer::track_mut(&mut app.state, insert) { track.volume = Some(level); }
-    if let Some(stage) = self::stage(app) { stage.was = stage.was.or(was); }
-    app.state.mixer.level_edits.insert(insert);
-    app.state.piano.dirty = true;
+    let (Some((lead, _)), k) = (stage.original.as_ref(), usize::from(stage.singer)) else { return };
+    for (index, level) in [(Some(*lead), SINGERS[k]), (backing(&app.state, *lead), BACKING[k])] {
+        let Some(insert) = index.and_then(|index| app.state.project.channel(index)).map(|channel| channel.mixer_track).filter(|n| *n > 0) else { continue };
+        let was = crate::mixer::track(&app.state, insert).map(|track| (insert, track.volume));
+        if let Some(track) = crate::mixer::track_mut(&mut app.state, insert) { track.volume = Some(level); }
+        if let Some(stage) = self::stage(app) && !stage.was.iter().any(|(n, _)| *n == insert) { stage.was.extend(was); }
+        app.state.mixer.level_edits.insert(insert);
+        app.state.piano.dirty = true;
+    }
 }
 
 fn sing(app: &mut App) {
@@ -1180,6 +1233,12 @@ fn words_menu(app: &mut App) {
     if !words(&app.state).is_empty() {
         items.extend([press("Find their place in the song", Act::Place), press("Time them by hand", Act::Tap), press("Save as .lrc...", Act::WordsSave), press("Remove the words", Act::Forget)]);
     }
+    app.state.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+}
+
+fn places_menu(app: &mut App) {
+    let at = app.hits.iter().rev().find(|hit| hit.action == Action::Stage(Act::Places)).map_or((0.0, 0.0), |hit| (hit.rect.x, hit.rect.bottom() + 6.0));
+    let items = crate::stage_places::items(|k| Cmd::Press(Box::new(Action::Stage(Act::Scene(k)))));
     app.state.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
 }
 
@@ -1488,6 +1547,8 @@ impl Stage {
 
 const DEEP: [Color; 2] = [Color::rgb(0x35265f), Color::rgb(0x0b0b14)];
 const LIGHT: Color = Color::rgb(0xffffff);
+/// What a control stands on, so that it can be read before the brightest lamp of a place.
+const UNDER: Color = Color::rgb(0x0a0a0f).with_alpha(184);
 const WARM: Color = Color::rgb(0xffc15e);
 const MINT: Color = Color::rgb(0x6fe3b4);
 const SKY: Color = Color::rgb(0x63c5ff);
@@ -1506,10 +1567,11 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let (w, h) = ui.c.size();
     let all = Rect::new(0.0, 0.0, w, h);
     ui.hit(all, Action::Swallow, "");
-    ui.c.fill_rect_gradient(all, DEEP[0], DEEP[1], 0.0);
+    let empty = crate::new_tracks::empty(s) && !stage.alone;
+    let song = if empty || stage.alone { String::new() } else { title(s) };
+    if !crate::stage_places::paint(ui.c, &song) { ui.c.fill_rect_gradient(all, DEEP[0], DEEP[1], 0.0); }
     head(ui, s, stage, w);
     let at = f.visual_tick;
-    let empty = crate::new_tracks::empty(s) && !stage.alone;
     let feet = h - FOOT;
     if stage.alone && !stage.splitting && (f.playing || !stage.over) {
         voice(ui, stage, Rect::new(w * 0.06, 96.0, w * 0.88, feet - 104.0));
@@ -1546,7 +1608,8 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
 
 /// What was known of the song on the stage goes; the microphone, the voice and its outputs stay as they are.
 fn clear(stage: &mut Stage) {
-    (stage.insert, stage.was, stage.original, stage.listening, stage.writing, stage.wanted) = (None, None, None, None, None, None);
+    (stage.insert, stage.original, stage.listening, stage.writing, stage.wanted) = (None, None, None, None, None);
+    stage.was.clear();
     (stage.pending_lyrics, stage.taps, stage.dressed, stage.at) = (None, None, None, None);
     (stage.insert2, stage.dressed2, stage.met2) = (None, None, 0.0);
     (stage.splitting, stage.alone, stage.own, stage.sings, stage.over, stage.kept) = (false, false, true, false, false, false);
@@ -1705,7 +1768,7 @@ fn tick_prepare(app: &mut App) {
             app.state.message = None;
             let Some(clip) = audio.and_then(|audio| crate::new_tracks::import_song(app, std::path::Path::new(&audio))) else { return not_prepared(app, at) };
             if let Some(stage) = stage(app) { (stage.splitting, stage.own, stage.prepare_step) = (true, false, PrepareStep::Splitting); }
-            return crate::stem_separation::selected(app, clip, crate::stem_separation::practice_options());
+            return crate::stem_separation::selected(app, clip, parts());
         }
         _ if busy => return,
         // Without its singer apart it is no karaoke, unless somebody said to use it as it is.
@@ -1736,7 +1799,7 @@ fn not_prepared(app: &mut App, index: usize) {
     let title = stage_song(app, index).map(|song| song.title.clone()).unwrap_or_default();
     if let Some(stage) = stage(app) {
         (stage.prepare_step, stage.setlist.preparing) = (PrepareStep::Idle, None);
-        if !crate::stem_separation::at_hand() { stage.setlist.prepare_queue.clear(); }
+        if !crate::stem_separation::at_hand(parts()) { stage.setlist.prepare_queue.clear(); }
     }
     say(app, format!("Could not prepare {title}"));
 }
@@ -1747,6 +1810,7 @@ fn head(ui: &mut Ui, s: &State, stage: &Stage, w: f32) {
     let y = if cfg!(target_os = "macos") && s.studio { 30.0 } else { 18.0 };
     let close = Rect::new(20.0, y, 34.0, 34.0);
     let hot = ui.hit(close, Action::Stage(Act::Open), language.text("Close"));
+    ui.c.fill_circle(close.cx(), close.cy(), 17.0, UNDER);
     ui.c.fill_circle(close.cx(), close.cy(), 17.0, LIGHT.with_alpha(if hot { 46 } else { 22 }));
     glyphs::draw(ui, &glyphs::CLOSE, close, 14.0, LIGHT);
     let empty_song = crate::new_tracks::empty(s) && !stage.alone;
@@ -1759,9 +1823,15 @@ fn head(ui: &mut Ui, s: &State, stage: &Stage, w: f32) {
         172.0
     };
     button(ui, Rect::new(setlist_x, y, 96.0, 34.0), Act::Setlist(crate::stage_setlist::SAct::Toggle), language.text("Setlist"), stage.setlist.open);
+    let mut picture = Rect::new(setlist_x + 106.0, y, 34.0, 34.0);
     if stage.setlist.next_playable().is_some() {
-        button(ui, Rect::new(setlist_x + 106.0, y, 80.0, 34.0), Act::Setlist(crate::stage_setlist::SAct::Next), language.text("Next"), false);
+        button(ui, Rect::new(picture.x, y, 80.0, 34.0), Act::Setlist(crate::stage_setlist::SAct::Next), language.text("Next"), false);
+        picture.x += 90.0;
     }
+    let hot = ui.hit(picture, Action::Stage(Act::Places), language.text("The picture behind the words"));
+    ui.c.fill_circle(picture.cx(), picture.cy(), 17.0, UNDER);
+    ui.c.fill_circle(picture.cx(), picture.cy(), 17.0, LIGHT.with_alpha(if hot { 46 } else { 22 }));
+    glyphs::draw(ui, &glyphs::PICTURE, picture, 17.0, LIGHT);
     if empty_song { return; }
     if !stage.alone {
         let name = title(s);
@@ -1785,6 +1855,7 @@ fn head(ui: &mut Ui, s: &State, stage: &Stage, w: f32) {
     let r = Rect::new(w - 20.0 - wide, y, wide, 34.0);
     let menu = Rect::new(r.x, r.y, r.w - if loud > 0.0 { loud + 4.0 } else { 0.0 }, r.h);
     let hot = ui.hit(menu, Action::Stage(Act::Microphone), language.text("Microphone"));
+    ui.c.fill_rrect(r, 17.0, UNDER);
     ui.c.fill_rrect(r, 17.0, LIGHT.with_alpha(if hot { 46 } else { 22 }));
     let level = (stage.now.level.max(1e-4).log10() * 20.0 + 50.0) / 50.0;
     ui.c.fill_circle(r.x + 20.0, r.cy(), 5.0 + 6.0 * level.clamp(0.0, 1.0), if stage.now.level > 0.98 { PINK } else { MINT }.with_alpha(220));
@@ -1810,7 +1881,10 @@ fn head(ui: &mut Ui, s: &State, stage: &Stage, w: f32) {
 fn button(ui: &mut Ui, r: Rect, act: Act, label: &str, main: bool) {
     let hot = ui.hit(r, Action::Stage(act), label.to_owned());
     let radius = r.h / 2.0;
-    if main { ui.c.fill_rect_gradient(r, WARM.shade(if hot { 0.12 } else { 0.04 }), WARM.shade(-0.1), radius); } else { ui.c.fill_rrect(r, radius, LIGHT.with_alpha(if hot { 46 } else { 22 })); }
+    if main { ui.c.fill_rect_gradient(r, WARM.shade(if hot { 0.12 } else { 0.04 }), WARM.shade(-0.1), radius); } else {
+        ui.c.fill_rrect(r, radius, UNDER);
+        ui.c.fill_rrect(r, radius, LIGHT.with_alpha(if hot { 46 } else { 22 }));
+    }
     ui.c.text_center(Font::new(if r.h > 40.0 { 17 } else { 14 }).bold(), r, if main { Color::rgb(0x241a08) } else { LIGHT }, label);
 }
 
@@ -1988,6 +2062,8 @@ fn lines(ui: &mut Ui, s: &State, stage: &Stage, place: Rect, at: f64, playing: b
     let texts = if corrected { Vec::new() } else { texts };
     for (row, wide) in texts.iter().zip(&widths) {
         let x = (place.cx() - wide / 2.0).round();
+        // Whatever is behind it, a lamp or the moon on the sea, the line can be read.
+        for (dx, dy) in [(0.0, 2.0), (-2.0, 0.0), (2.0, 0.0), (0.0, -1.5)] { ui.c.text(font, x + dx, y + dy, Color::rgb(0).with_alpha(110), row); }
         ui.c.text(font, x, y, LIGHT.with_alpha(if playing { 150 } else { 230 }), row);
         if left > 0.0 {
             ui.c.push_clip(Rect::new(x - 4.0, y - 4.0, 4.0 + left.min(*wide) + if left >= *wide { 4.0 } else { 0.0 }, tall + 8.0));
@@ -2050,11 +2126,15 @@ fn star(ui: &mut Ui, x: f32, y: f32, r: f32, color: Color) {
     ui.c.fill_polygon(&points, color);
 }
 
+/// The dark ground of a control and of its name above it.
+fn under(ui: &mut Ui, r: Rect) { ui.c.fill_rrect(Rect::new(r.x - 8.0, r.y - 30.0, r.w + 16.0, r.h + 38.0), 20.0, UNDER); }
+
 /// Choices side by side, under their name.
 fn choices(ui: &mut Ui, x: f32, y: f32, each: f32, name: &str, labels: &[&str], now: usize, act: impl Fn(usize) -> Act) {
     let language = Language::current();
     let r = Rect::new(x, y, each * labels.len() as f32, 38.0);
-    ui.c.text_center(Font::new(13), Rect::new(r.x, r.y - 24.0, r.w, 18.0), LIGHT.with_alpha(150), language.text(name));
+    under(ui, r);
+    ui.c.text_center(Font::new(13), Rect::new(r.x, r.y - 24.0, r.w, 18.0), LIGHT.with_alpha(170), language.text(name));
     ui.c.fill_rrect(r, 19.0, LIGHT.with_alpha(20));
     // As wide as each other, unless a word needs more than its share.
     let needs: Vec<f32> = labels.iter().map(|label| ui.c.text_width(Font::new(14).bold(), language.text(label)) + 28.0).collect();
@@ -2107,7 +2187,8 @@ fn foot(ui: &mut Ui, s: &State, stage: &Stage, f: &FrameInfo, w: f32, h: f32) {
     // The key goes in steps.
     let semitones = crate::practice::semitones();
     let r = Rect::new(middle - 38.0 - gap - 108.0 * k, y, 108.0 * k, 38.0);
-    ui.c.text_center(Font::new(13), Rect::new(r.x, r.y - 24.0, r.w, 18.0), LIGHT.with_alpha(150), language.text("Key"));
+    under(ui, r);
+    ui.c.text_center(Font::new(13), Rect::new(r.x, r.y - 24.0, r.w, 18.0), LIGHT.with_alpha(170), language.text("Key"));
     ui.c.fill_rrect(r, 19.0, LIGHT.with_alpha(20));
     if stage.alone {
         // The key of music that comes from elsewhere is the singer's to tell.
@@ -2132,7 +2213,7 @@ fn foot(ui: &mut Ui, s: &State, stage: &Stage, f: &FrameInfo, w: f32, h: f32) {
     choices(ui, x, y, each, "Autotune", &["Off", "Natural", "Hard"], stage.tune.into(), |k| Act::Tune(k as u8));
     let mut x = middle + 38.0 + gap;
     if stage.original.is_some() {
-        choices(ui, x, y, each, "Original singer", &["Off", "Soft", "On"], stage.singer.into(), |k| Act::Singer(k as u8));
+        choices(ui, x, y, each * 0.75, "Original singer", &["Off", "Backing", "Soft", "On"], stage.singer.into(), |k| Act::Singer(k as u8));
         x += 3.0 * each + gap;
     }
     let wide = 92.0 * k;

@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Preamp	id=clap:com.aquila.studio.aq-preamp	format=clap	body=params
+Gain = 140
+Bias = 40
+Tone = 85

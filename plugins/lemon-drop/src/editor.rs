@@ -408,6 +408,7 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(_m.ctrl) { return vec![]; }
         self.sync();
         let Some(c) = view::hit(&self.st, x, y) else {
             return vec![];

@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Filter Bank	id=clap:com.aquila.studio.aq-filter-bank	format=clap	body=params
+Mode = 1
+Type = 1
+Base = 390
+Spread = 25
+Resonance = 55
+Pan = 0
+Output = 20

@@ -1808,7 +1808,7 @@ mod workspace_tests {
         a.mouse_down();
         a.mouse_up();
         let send = |a: &mut App| {
-            a.midi_events(vec![crate::midi_in::Ev {
+            a.midi_events(vec![crate::midi_in::Ev { arrived: None,
                 dev: "Graph keys".into(),
                 msg: crate::midi_in::Msg::On {
                     ch: 2,

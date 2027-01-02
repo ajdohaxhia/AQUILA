@@ -1,0 +1,16 @@
+Kick 0 4688 Kick
+Rim 0 1855 Rim
+Snare 0 19135 Snare
+Clap 0 21667 Clap
+Snare 0 10366 Snare Tight
+Bass 0 39090 808 Bass
+Closed 0 7002 Closed Hat
+Tom 0 15422 Low Tom
+Perc -6 2765 Maracas
+Tom 0 13169 High Tom
+Open 0 14179 Open Hat
+Perc 0 19618 Cowbell
+Perc 0 7042 Conga
+Crash 0 57106 Cymbal
+Perc 0 1724 Claves
+Kick 0 17273 Kick Long

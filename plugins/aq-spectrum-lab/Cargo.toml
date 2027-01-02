@@ -1,0 +1,13 @@
+[package]
+name = "aq-spectrum-lab"
+description = "AQ Spectrum Lab: High-resolution FFT and CQT analyzer with A/B overlay, peak hold, tilt display, spectrogram waterfall and stereo goniometer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

@@ -177,6 +177,9 @@ pub trait Instrument: Send {
     /// Additional stereo outputs routed to consecutive mixer tracks after the channel's track.
     fn set_split_outputs(&mut self, _split: bool) {}
     fn extra_outputs(&self) -> usize { 0 }
+    /// Bit i guarantees that extra_output(i) would produce only zeros for this entire block.
+    /// No information by default. This is separate from availability, loudness and tail detection.
+    fn silent_extra_outputs(&self) -> u64 { 0 }
     /// Copies an extra port from the most recent processing block. False means silence.
     fn extra_output(&mut self, _port:usize, _left:&mut[f32], _right:&mut[f32]) -> bool { false }
     /// True while the instrument still has sound to deliver (ringing voices, a long sample): the engine keeps

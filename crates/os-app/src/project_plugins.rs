@@ -2082,7 +2082,18 @@ mod tests {
         std::fs::write(&song, os_flp::project::create(&p).unwrap().to_bytes().unwrap()).unwrap();
         let other = row + linked().len();
         let starts = vec![None; linked().len()];
-        let told = |m: &str| assert!(m.starts_with("Opened") && m.contains("without their settings") && m.contains("ML Keys") && !m.contains("Someone"), "{m}");
+        // The message names the first twelve in alphabetical order and counts the rest; the plug-in that AQUILA does not
+        // have is never said to be recovered.
+        let mut names = linked();
+        names.sort_by_key(|n| n.to_lowercase());
+        let rest = format!("and {} more", names.len() - 12);
+        let told = |m: &str| {
+            assert!(
+                m.starts_with("Opened") && m.contains("without their settings") && names[..12].iter().all(|n| m.contains(n.as_str()))
+                    && m.contains(&rest) && !m.contains("Someone"),
+                "{m}"
+            )
+        };
 
         let window = open_in_a_window(&song);
         assert_kept(&window.plugins, row, &starts, "in the window");
@@ -3016,6 +3027,244 @@ mod tests {
         assert!(peak(24000, 26400) > 0.01, "sequenced snare at beat two");
         assert!(peak(36000, 37200) > 0.05, "Piano Roll G#5 triggers custom Bank B pad");
         assert!(peak(21600, 23950) < peak(24000, 26400) * 0.15, "space before the snare");
+    }
+
+    /// Gate 3: an AQ Suite instrument and an AQ effect in a real `.lmn` project — added to the mixer, edited,
+    /// saved, reopened, rendered through the same `render` the app's `--render` uses. The instrument's Power ring
+    /// bypasses its notes in the render, and the effect's bypass removes its modulation.
+    #[test]
+    fn aq_suite_project_saves_reopens_and_renders_real_audio() {
+        use os_model::{Arrangement, Clip, ClipSource, Note, Pattern};
+        crate::transport::headless();
+        let inst_name = "AQ Grand Piano";
+        let fx_name = "AQ Tremolo";
+        let mut app = App::new(None);
+        app.plugins = Plugins::builtins();
+        app.plugins.set_rate(48_000);
+        *app.state.project = crate::app::test_project();
+        app.state.project.channels.clear();
+        let inst_index = app.plugins.available.iter().position(|a| a.desc.name == inst_name).expect("AQ Grand Piano built in");
+        let row = crate::app::add_plugin_channel(&mut app.state.project, inst_name);
+        app.plugins.create(row, inst_index).unwrap();
+        app.state.hosted_rows = vec![row];
+        assert_eq!(app.plugins.descriptor(row).unwrap().name, inst_name);
+        assert!(app.plugins.state(row).is_some_and(|s| !s.is_empty()), "the hosted instrument saved its state");
+        // The instrument's settings: two audible controls away from their defaults.
+        for (name, value) in [("Felt", 80.0), ("Tone", -40.0), ("Output", -4.0)] {
+            assert!(app.plugins.set_param_named(row, name, value), "instrument param {name}");
+        }
+        // AQ Tremolo on the insert the channel plays through, with a deep, fully wet modulation.
+        let track = app.state.project.channels[row].mixer_track;
+        let fx_index = app.plugins.effect_index(fx_name).expect("AQ Tremolo registered");
+        app.state.project.mixer[usize::from(track)].slots_enabled = true;
+        app.state.project.mixer[usize::from(track)].slot_on[0] = true;
+        app.state.project.mixer[usize::from(track)].slots[0] = Some(crate::plugins::new_slot(fx_name));
+        app.plugins.create_effect(track, 0, fx_index, None).unwrap();
+        let key = fx_key(track, 0);
+        // Host parameters hold AQ step indices: Rate step 79 of 0..399 is 0.05 + 79 × 19.95/399 = 4.00 Hz.
+        for (name, value) in [("Depth", 100.0), ("Mix", 100.0), ("Rate", 79.0), ("Shape", 0.0), ("Stereo", 0.0)] {
+            assert!(app.plugins.set_param_named(key, name, value), "tremolo param {name}");
+        }
+        app.plugins.hosted[&row].plugin.lock().unwrap().idle();
+        app.plugins.hosted[&key].plugin.lock().unwrap().idle();
+
+        app.state.project.tempo = Some(120.0);
+        app.state.project.ppq = 96;
+        let channel = app.state.project.channels[row].index;
+        app.state.project.patterns = vec![Pattern {
+            number: 1,
+            notes: vec![
+                Note { key: 60, length: 96, ..Note::step(channel, 0) },
+                Note { key: 64, length: 96, ..Note::step(channel, 0) },
+                Note { key: 67, length: 96, ..Note::step(channel, 0) },
+            ],
+            ..Default::default()
+        }];
+        app.state.project.arrangements = vec![Arrangement {
+            number: 1,
+            clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+            ..Default::default()
+        }];
+        let dir = os_paths::user_dir().unwrap().join("aq-suite-verification");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("aq-gate3.lmn");
+        app.state.file = None;
+        app.state.path = None;
+        app.save_to(file.clone());
+        assert!(file.is_file());
+        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", app.state.message);
+
+        // The file names both wrapped, with their state, not as a host plugin the machine happens to have scanned.
+        let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        let r = wrapped_channel(&saved.channels[row]).expect("AQ instrument saved wrapped");
+        assert_eq!((r.name.as_str(), r.state.is_empty()), (inst_name, false));
+        let r = wrapped_slot(saved.mixer[usize::from(track)].slots[0].as_ref().unwrap()).expect("AQ effect saved wrapped");
+        assert_eq!((Format::parse(&r.format), r.name.as_str()), (Some(Format::Clap), fx_name));
+        assert!(r.path.ends_with("AQ Tremolo.clap"), "{}", r.path);
+
+        // Reopen in a fresh window: the built-in copies come back with the settings they were saved with.
+        let mut reopened = App::new(None);
+        reopened.plugins = Plugins::builtins();
+        reopened.open(file.clone());
+        reopened.sync_wrapped();
+        assert_eq!(reopened.plugins.descriptor(row).unwrap().name, inst_name);
+        assert_eq!(reopened.plugins.descriptor(key).unwrap().name, fx_name);
+        // `param_value` is normalized: Felt step 80 → 0.8, Depth step 100 → 1.0, Rate step 79 → 79/399.
+        let normalized = |infos: &[os_host::ParamInfo], name: &str, plain: f64| {
+            let p = infos.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("param {name}"));
+            (plain - p.min) / (p.max - p.min)
+        };
+        let info = reopened.plugins.param_infos(row);
+        let felt = info.iter().find(|p| p.name == "Felt").unwrap();
+        assert!((reopened.plugins.param_value(row, felt.id).unwrap() - normalized(&info, "Felt", 80.0)).abs() < 0.005, "Felt kept: {:?}", reopened.plugins.param_value(row, felt.id));
+        let info = reopened.plugins.param_infos(key);
+        let depth = info.iter().find(|p| p.name == "Depth").unwrap();
+        assert!((reopened.plugins.param_value(key, depth.id).unwrap() - normalized(&info, "Depth", 100.0)).abs() < 0.005, "Depth kept");
+        let rate = info.iter().find(|p| p.name == "Rate").unwrap();
+        assert!((reopened.plugins.param_value(key, rate.id).unwrap() - normalized(&info, "Rate", 79.0)).abs() < 0.005, "Rate kept: {:?}", reopened.plugins.param_value(key, rate.id));
+
+        // The real render: notes sound (piano), and the wet tremolo modulates them to near silence at the trough.
+        let render = |project: &std::path::Path, out: &std::path::Path, seconds: f64| {
+            crate::render::render(&crate::render::Opts {
+                project: project.to_path_buf(), out: out.to_path_buf(), rate: 48_000,
+                hosted: crate::render::Hosted::Builtin, seconds: Some(seconds), from: 0,
+            }).unwrap();
+            let wav = std::fs::read(out).unwrap();
+            let at = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
+            wav[at..].chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect::<Vec<f32>>()
+        };
+        let out = dir.join("aq-gate3.wav");
+        let audio = render(&file, &out, 1.2);
+        assert!(!audio.is_empty());
+        assert!(audio.iter().all(|s| s.is_finite()), "render stays finite");
+        let peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.005 && peak < 4.0, "the piano sounds through the tremolo: peak {peak}");
+        // 4 Hz full-depth sine tremolo (phase 0): the DSP's `mod = 1 - depth*(0.5 + 0.5*sin)` makes a null at
+        // t = 62.5 ms (RMS window 50..75 ms) and a full crest at t = 187.5 ms (window 175..200 ms).
+        let mono: Vec<f32> = audio.iter().step_by(2).copied().collect();
+        let rms_window = |mono: &[f32], from: usize| (mono[from..from + 1_200].iter().map(|s| s * s).sum::<f32>() / 1_200.0).sqrt();
+        let (trough, crest) = (rms_window(&mono, 2_400), rms_window(&mono, 8_400));
+        assert!(trough < crest * 0.35, "the tremolo trough is audible in the real render: crest {crest:.4} trough {trough:.4}");
+
+        // Bypass the instrument: the wrapped Power ring mutes every note in the render.
+        let file_inst_bypass = dir.join("aq-gate3-inst-bypass.lmn");
+        assert!(reopened.plugins.set_param_named(row, "Power", 1.0), "instrument bypass param");
+        reopened.plugins.hosted[&row].plugin.lock().unwrap().idle();
+        reopened.save_to(file_inst_bypass.clone());
+        let audio = render(&file_inst_bypass, &dir.join("aq-gate3-inst-bypass.wav"), 1.2);
+        // The wrapper's Power ring is a click-free 5 ms fade to exact zero: after the fade the project is silent.
+        let loud = audio[480 * 2..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(loud < 1e-4, "bypassed AQ instrument is silent in the real render after its 5 ms fade: peak {loud}");
+
+        // Restore the instrument and bypass the effect instead: notes sound, no modulation at the trough any more.
+        assert!(reopened.plugins.set_param_named(row, "Power", 0.0));
+        assert!(reopened.plugins.set_param_named(key, "Power", 1.0), "effect bypass param");
+        reopened.plugins.hosted[&row].plugin.lock().unwrap().idle();
+        reopened.plugins.hosted[&key].plugin.lock().unwrap().idle();
+        let file_fx_bypass = dir.join("aq-gate3-fx-bypass.lmn");
+        reopened.save_to(file_fx_bypass.clone());
+        let audio = render(&file_fx_bypass, &dir.join("aq-gate3-fx-bypass.wav"), 1.2);
+        let peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.02, "the piano sounds again with the effect bypassed: peak {peak}");
+        let mono: Vec<f32> = audio.iter().step_by(2).copied().collect();
+        let (trough, crest) = (rms_window(&mono, 2_400), rms_window(&mono, 8_400));
+        assert!(trough > crest * 0.5, "bypassed tremolo no longer modulates: crest {crest:.4} trough {trough:.4}");
+        for f in ["aq-gate3.wav", "aq-gate3-inst-bypass.wav", "aq-gate3-fx-bypass.wav"] {
+            let _ = std::fs::remove_file(dir.join(f));
+        }
+    }
+
+    /// Gate 3 for Wave 2: an AQ synth added to a real `.lmn` project, edited, saved, reopened and rendered; the
+    /// wrapped state keeps its settings and the instrument's Power ring mutes it in the real render.
+    #[test]
+    fn aq_wave2_synth_project_saves_reopens_and_renders_real_audio() {
+        use os_model::{Arrangement, Clip, ClipSource, Note, Pattern};
+        crate::transport::headless();
+        let name = "AQ Poly Analog";
+        let edits = [("Resonance", 60.0), ("Drift", 55.0), ("Sub", 50.0), ("Cutoff", 420.0)];
+        let mut app = App::new(None);
+        app.plugins = Plugins::builtins();
+        app.plugins.set_rate(48_000);
+        *app.state.project = crate::app::test_project();
+        app.state.project.channels.clear();
+        let index = app.plugins.available.iter().position(|a| a.desc.name == name).expect("AQ Poly Analog built in");
+        let row = crate::app::add_plugin_channel(&mut app.state.project, name);
+        app.plugins.create(row, index).unwrap();
+        app.state.hosted_rows = vec![row];
+        assert_eq!(app.plugins.descriptor(row).unwrap().name, name);
+        for (param, step) in edits {
+            assert!(app.plugins.set_param_named(row, param, step), "AQ Poly Analog param {param}");
+        }
+        app.plugins.hosted[&row].plugin.lock().unwrap().idle();
+        app.state.project.tempo = Some(120.0);
+        app.state.project.ppq = 96;
+        let channel = app.state.project.channels[row].index;
+        app.state.project.patterns = vec![Pattern {
+            number: 1,
+            notes: vec![
+                Note { key: 48, length: 96, ..Note::step(channel, 0) },
+                Note { key: 60, length: 96, ..Note::step(channel, 0) },
+                Note { key: 67, length: 96, ..Note::step(channel, 0) },
+            ],
+            ..Default::default()
+        }];
+        app.state.project.arrangements = vec![Arrangement {
+            number: 1,
+            clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+            ..Default::default()
+        }];
+        let dir = os_paths::user_dir().unwrap().join("aq-wave2-verification");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("aq-wave2.lmn");
+        app.state.file = None;
+        app.state.path = None;
+        app.save_to(file.clone());
+        assert!(file.is_file());
+        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", app.state.message);
+
+        let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        let wrapped = wrapped_channel(&saved.channels[row]).expect("AQ synth saved wrapped");
+        assert_eq!((wrapped.name.as_str(), wrapped.state.is_empty()), (name, false));
+
+        let mut reopened = App::new(None);
+        reopened.plugins = Plugins::builtins();
+        reopened.open(file.clone());
+        reopened.sync_wrapped();
+        assert_eq!(reopened.plugins.descriptor(row).unwrap().name, name);
+        // `param_value` is normalized; host plain values of AQ parameters are step indices.
+        let info = reopened.plugins.param_infos(row);
+        for (param, step) in edits {
+            let p = info.iter().find(|p| p.name == param).unwrap_or_else(|| panic!("param {param}"));
+            let want = (step - p.min) / (p.max - p.min);
+            let got = reopened.plugins.param_value(row, p.id).unwrap();
+            assert!((got - want).abs() < 0.005, "AQ Poly Analog {param} kept: {got} vs {want}");
+        }
+
+        let render = |project: &std::path::Path, out: &std::path::Path, seconds: f64| {
+            crate::render::render(&crate::render::Opts {
+                project: project.to_path_buf(), out: out.to_path_buf(), rate: 48_000,
+                hosted: crate::render::Hosted::Builtin, seconds: Some(seconds), from: 0,
+            }).unwrap();
+            let wav = std::fs::read(out).unwrap();
+            let at = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
+            wav[at..].chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect::<Vec<f32>>()
+        };
+        let audio = render(&file, &dir.join("aq-wave2.wav"), 1.2);
+        assert!(audio.iter().all(|s| s.is_finite()), "render stays finite");
+        let peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.005 && peak < 8.0, "the Wave 2 synth sounds in the real render: peak {peak}");
+
+        assert!(reopened.plugins.set_param_named(row, "Power", 1.0), "AQ Poly Analog Power param");
+        reopened.plugins.hosted[&row].plugin.lock().unwrap().idle();
+        let bypass_file = dir.join("aq-wave2-bypass.lmn");
+        reopened.save_to(bypass_file.clone());
+        let audio = render(&bypass_file, &dir.join("aq-wave2-bypass.wav"), 1.2);
+        // The wrapper's Power ring is a click-free 5 ms fade to exact zero: after the fade the project is silent.
+        let loud = audio[480 * 2..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(loud < 1e-4, "bypassed Wave 2 synth is silent in the real render after its 5 ms fade: peak {loud}");
+        for f in ["aq-wave2.wav", "aq-wave2-bypass.wav"] {
+            let _ = std::fs::remove_file(dir.join(f));
+        }
     }
 
     #[test]

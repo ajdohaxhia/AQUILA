@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Tremolo	id=clap:com.aquila.studio.aq-tremolo	format=clap	body=params
+Sync = 1
+Rate = 159
+Depth = 75
+Shape = 2

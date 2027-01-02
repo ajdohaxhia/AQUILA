@@ -14,10 +14,16 @@ pub(super) struct Smooth {
     total: u32,
 }
 impl Smooth {
-    fn begin(&mut self, rate: u32) {
+    pub(super) fn begin(&mut self, rate: u32) {
         self.from = self.last;
         self.total = (rate / 200).max(1); // 5 ms to suppress the switch discontinuity.
         self.left = self.total;
+    }
+    /// Silent blocks still determine the starting sample for the next preset change.
+    pub fn skip_silence(&mut self) -> bool {
+        if self.left != 0 { return false; }
+        self.last = [0.; 2];
+        true
     }
     pub fn frame(&mut self, mut value: [f32; 2]) -> [f32; 2] {
         if self.left > 0 {

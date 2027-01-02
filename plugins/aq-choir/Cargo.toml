@@ -1,0 +1,13 @@
+[package]
+name = "aq-choir"
+description = "AQ Choir: A choir that sings what you say: from closed lips over oo and ah to ee"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

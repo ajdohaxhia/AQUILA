@@ -1186,6 +1186,7 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             WM_MOUSEWHEEL => {
                 let (x, y) = client_point(hwnd, lp, w.scale, true);
                 let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
+                os_paths::control_input::turns(GetKeyState(i32::from(VK_CONTROL)) < 0);
                 let r = w.state.borrow_mut().wheel(x, y, notches);
                 reply(hwnd, w, r);
                 0

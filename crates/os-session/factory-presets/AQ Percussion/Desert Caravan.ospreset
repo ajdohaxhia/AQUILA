@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Percussion	id=clap:com.aquila.studio.aq-percussion	format=clap	body=params
+Space = 46
+Darbuka = 100
+Frame Drum = 94
+Tone = 90
+Room Size = 471
+Level = 183

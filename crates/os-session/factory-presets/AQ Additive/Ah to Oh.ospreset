@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Additive	id=clap:com.aquila.studio.aq-additive	format=clap	body=params
+Morph = 30
+Shimmer = 40
+Space = 48
+From = 4
+To = 9
+Mouth Size = 90
+Attack = 366
+Release = 404
+Morph Drift = 60
+Wheel Morph = 160
+Room Size = 489
+Level = 169

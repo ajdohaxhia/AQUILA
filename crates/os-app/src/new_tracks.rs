@@ -51,15 +51,17 @@ fn asks(s: &State) -> bool {
     empty(s) && !(s.new_tracks || s.start_free || s.sample_drop.active() || s.browser_drag.is_some())
 }
 
+/// What new tracks are coloured with, one after the other.
+pub(crate) const TINTS: [u32; 10] = [0x4a86e0, 0x4fb37a, 0xe08a3a, 0x8a63d2, 0x35a5b8, 0xd55b5b, 0xd6a830, 0xcf5f9f, 0x6fae3f, 0x6b78d6];
+
 /// The colour a new track comes with in the Studio skin, unlike its neighbours'.
 pub(crate) fn tint(s: &State, row: u16) -> Option<Rgb> {
-    const TINTS: [u32; 10] = [0x4a86e0, 0x4fb37a, 0xe08a3a, 0x8a63d2, 0x35a5b8, 0xd55b5b, 0xd6a830, 0xcf5f9f, 0x6fae3f, 0x6b78d6];
     let hex = TINTS[usize::from(row) % TINTS.len()];
     s.studio.then(|| Rgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8))
 }
 
 /// The row the next track takes.
-fn next_row(app: &mut App) -> Option<u16> {
+pub(crate) fn next_row(app: &mut App) -> Option<u16> {
     let count = pl::track_count(&app.state);
     if count >= pl::TRACKS {
         app.state.message = Some("The arrangement has no room for another track".into());
@@ -534,12 +536,22 @@ pub(crate) fn welcome(ui: &mut Ui, s: &State, area: Rect) {
         ui.c.text_center(tf, Rect::new(area.x, block_y, area.w, 30.0), ui.t.text, title);
     }
     cards_sized(ui, x, y, across, cw, ch, gap);
-    let (t, text, font) = (ui.t, Language::current().text("None of these"), Font::new(14).bold());
-    let w = (ui.c.text_width(font, text) + 44.0).round();
-    let r = Rect::new((area.cx() - w / 2.0).round(), y + tall - NONE, w, NONE);
-    let hot = ui.hit(r, Action::NewTrackNone, text);
-    ui.c.fill_rrect(r, NONE / 2.0, if hot { t.button_hi } else { t.button });
-    ui.c.text_center(font, r, if hot { t.glyph } else { t.text }, text);
+    let (t, font) = (ui.t, Font::new(14).bold());
+    let language = Language::current();
+    let mut keys = vec![(language.text("None of these"), Action::NewTrackNone), (language.text("Tutorials"), crate::help::hit(crate::help::Hit::Tours))];
+    if crate::journey::on() { keys.push((crate::story::text().word("story"), crate::help::hit(crate::help::Hit::Story(crate::story::Do::Here)))); }
+    let wide: Vec<f32> = keys.iter().map(|(name, _)| (ui.c.text_width(font, name) + 44.0).round()).collect();
+    let all = |n: usize| wide[..n].iter().sum::<f32>() + gap * (n - 1) as f32;
+    // As many as there is room for, and always the way past the cards.
+    let shown = (1..=keys.len()).rev().find(|n| all(*n) + 16.0 <= area.w).unwrap_or(1);
+    let mut x = (area.cx() - all(shown) / 2.0).round();
+    for ((text, action), w) in keys.into_iter().zip(&wide).take(shown) {
+        let r = Rect::new(x, y + tall - NONE, *w, NONE);
+        let hot = ui.hit(r, action, text);
+        ui.c.fill_rrect(r, NONE / 2.0, if hot { t.button_hi } else { t.button });
+        ui.c.text_center(font, r, if hot { t.glyph } else { t.text }, text);
+        x += w + gap;
+    }
 }
 
 /// The sheet under the + of the tracks' heads.
@@ -1365,15 +1377,15 @@ mod tests {
         assert_eq!(app.state.project.harmony, Some((9, 73, 0)));
         assert!(matches!(
             &app.state.dialogs.last().unwrap().body,
-            crate::dialog::Body::Msg(m) if m.then == crate::dialog::Then::StemChoose(0, crate::stem_separation::practice_options())
+            crate::dialog::Body::Stems(form) if (form.clip, form.options) == (0, crate::stem_separation::practice_options())
         ));
         crate::history::undo(&mut app.state).unwrap();
         assert_eq!(pl::track_count(&app.state), 0);
         assert!((app.state.tempo - old_tempo).abs() < 1e-6);
         assert_eq!(app.state.project.harmony, old_harmony);
         // Distinct stem colours in Studio mode.
-        assert_ne!(crate::stem_separation::stem_color("vocals"), crate::stem_separation::stem_color("drums"));
-        assert_ne!(crate::stem_separation::stem_color("bass"), crate::stem_separation::stem_color("other"));
+        assert_ne!(crate::stem_separation::stem_color(os_stems::Stem::Vocals), crate::stem_separation::stem_color(os_stems::Stem::Drums));
+        assert_ne!(crate::stem_separation::stem_color(os_stems::Stem::Bass), crate::stem_separation::stem_color(os_stems::Stem::Other));
     }
 
     #[test]

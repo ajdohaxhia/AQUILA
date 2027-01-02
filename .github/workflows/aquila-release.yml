@@ -108,6 +108,12 @@ jobs:
           - name: Linux x86_64
             os: ubuntu-24.04
             platform: linux-x86_64
+          # Ubuntu 24.04 ARM64: ships AQUILA, its built-in plug-ins and engines as an AppImage (the bundled third-party
+          # plug-in packs are x86_64 only).
+          - name: Linux ARM64
+            os: ubuntu-24.04-arm
+            platform: linux-arm64
+            no_plugins: true
           # One image builds for both kinds of Mac: at times GitHub has no Apple silicon runner free, at times no Intel
           # one, and a job that waits 15 minutes for one is cancelled (`mac_runner`).
           - name: macOS Apple silicon
@@ -151,13 +157,13 @@ jobs:
       # Before the build, which takes most of an hour: when GitHub does not answer, that shows at once.
       - uses: actions/download-artifact@v4
         id: packs
-        if: needs.plan.outputs.others == 'true'
+        if: needs.plan.outputs.others == 'true' && !matrix.no_plugins
         continue-on-error: true
         with:
           name: plugins-${{ matrix.platform }}
           path: packs
       - name: Fetch the plug-ins again
-        if: steps.packs.outcome == 'failure'
+        if: needs.plan.outputs.others == 'true' && !matrix.no_plugins && steps.packs.outcome == 'failure'
         uses: actions/download-artifact@v4
         with:
           name: plugins-${{ matrix.platform }}
@@ -207,9 +213,11 @@ jobs:
           fi
 
       - name: Package
+        env:
+          NO_PLUGINS: ${{ matrix.no_plugins || false }}
         run: |
           set -euo pipefail
-          if [ "$OTHERS" = true ]; then [ -s packs/index.json ]; fi
+          if [ "$OTHERS" = true ] && [ "$NO_PLUGINS" != true ]; then [ -s packs/index.json ]; fi
           name="AQUILA-$VERSION-$PLATFORM"
           mkdir -p dist "stage/$name"
           cp LICENSE THIRD-PARTY-NOTICES.txt CREDITS.md README.md "stage/$name/"
@@ -224,8 +232,31 @@ jobs:
             Linux)
               cp target/release/lemonstudio "stage/$name/aquila"
               chmod 755 "stage/$name/aquila"
-              if [ -d packs ]; then cp -R packs "stage/$name/Plugins"; fi
-              tar -C stage -czf "dist/$name.tar.gz" "$name"
+              if [ "$NO_PLUGINS" != true ] && [ -d packs ]; then
+                cp -R packs "stage/$name/Plugins"
+              fi
+              if [ "$PLATFORM" = linux-x86_64 ]; then
+                tar -C stage -czf "dist/$name.tar.gz" "$name"
+              fi
+              # Fixed appimagetool 1.9.1 with verified checksum; embeds the static type2-runtime (no libfuse2 required).
+              case "$(uname -m)" in
+                x86_64) tool_arch=x86_64; tool_sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
+                aarch64) tool_arch=aarch64; tool_sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
+                *) echo "Unsupported Linux architecture: $(uname -m)" >&2; exit 1 ;;
+              esac
+              curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+                "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$tool_arch.AppImage"
+              echo "$tool_sha  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+              chmod +x "$RUNNER_TEMP/appimagetool"
+              if [ "$NO_PLUGINS" != true ] && [ -d packs ]; then
+                export APPIMAGE_PLUGINS_DIR="$PWD/packs"
+              fi
+              APPIMAGE_DOCS_DIR="$PWD/stage/$name" APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
+                bash tools/package/appimage.sh target/release/lemonstudio "$VERSION" "dist/$name.AppImage"
+              chmod 755 "dist/$name.AppImage"
+              # What was just packed is opened once, painting a picture and no window: one that doesn't start stays here.
+              APPIMAGE_EXTRACT_AND_RUN=1 OPENSTUDIO_USER_DIR="$(mktemp -d)" "dist/$name.AppImage" --screenshot "$RUNNER_TEMP/appimage.png"
+              [ "$(stat -c %s "$RUNNER_TEMP/appimage.png")" -gt 50000 ]
               ;;
             macOS)
               # Into the app, which then has to be signed again.
@@ -235,6 +266,30 @@ jobs:
               ditto -c -k --keepParent "stage/$name" "dist/$name.zip"
               ;;
           esac
+          ls -l dist
+
+      # It may not hold up the others: when it fails the release goes out with the AppImage, and its page names no Flatpak.
+      - name: Package for Flatpak
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          NO_PLUGINS: ${{ matrix.no_plugins || false }}
+        run: |
+          set -euo pipefail
+          name="AQUILA-$VERSION-$PLATFORM"
+          sudo apt-get install -y --no-install-recommends flatpak dbus
+          # Ubuntu 24.04 lets no program make a sandbox of its own.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          if [ "$NO_PLUGINS" != true ] && [ -d packs ]; then export FLATPAK_PLUGINS_DIR="$PWD/packs"; fi
+          FLATPAK_DOCS_DIR="$PWD/stage/$name" bash tools/package/flatpak.sh target/release/lemonstudio "$VERSION" "$RUNNER_TEMP/$name.flatpak"
+          # Installed and opened as a user would; only then does it join the release.
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive "$RUNNER_TEMP/$name.flatpak"
+          mkdir -p "$HOME/aquila-flatpak"
+          dbus-run-session -- flatpak run --user com.aquila.studio --screenshot "$HOME/aquila-flatpak/shot.png"
+          [ "$(stat -c %s "$HOME/aquila-flatpak/shot.png")" -gt 50000 ]
+          mv "$RUNNER_TEMP/$name.flatpak" dist/
           ls -l dist
 
       - uses: actions/upload-artifact@v4
@@ -329,12 +384,22 @@ jobs:
             echo "|---|---|"
             setup=$(cd dist && ls | grep -- "-setup\.exe$" || true)
             [[ -z "$setup" ]] || echo "| windows-x86_64, installer | $setup |"
-            for p in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
-              f=$(cd dist && ls | grep -- "-$p\." || true)
-              echo "| $p | ${f:-not in the release} |"
+            for row in \
+              "windows-x86_64:-windows-x86_64\.zip$" \
+              "linux-x86_64, AppImage:-linux-x86_64\.AppImage$" \
+              "linux-x86_64, Flatpak:-linux-x86_64\.flatpak$" \
+              "linux-x86_64, archive:-linux-x86_64\.tar\.gz$" \
+              "linux-arm64, AppImage:-linux-arm64\.AppImage$" \
+              "linux-arm64, Flatpak:-linux-arm64\.flatpak$" \
+              "macos-arm64:-macos-arm64\.zip$" \
+              "macos-x86_64:-macos-x86_64\.zip$"; do
+              label=${row%%:*}; pat=${row#*:}
+              f=$(cd dist && ls | grep -- "$pat" || true)
+              [[ -n "$f" || "$label" != *Flatpak ]] || continue
+              echo "| $label | ${f:-not in the release} |"
             done
             echo
-            echo "The files are not signed. On macOS, open AQUILA once, then choose Open Anyway in System Settings > Privacy & Security. On Windows, the -setup.exe installs AQUILA and the .zip needs no installing; if Windows warns, choose More info > Run anyway."
+            echo "The files are not signed. On macOS, open AQUILA once, then choose Open Anyway in System Settings > Privacy & Security. On Windows, the -setup.exe installs AQUILA and the .zip needs no installing; if Windows warns, choose More info > Run anyway. On Linux, make the AppImage executable (chmod +x) and run it; the linux-arm64 AppImage includes AQUILA's built-in plug-ins and engines without the x86_64-only third-party plug-in pack. The .flatpak installs with 'flatpak install --user' and its file name."
           } >notes.md
           cat notes.md
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

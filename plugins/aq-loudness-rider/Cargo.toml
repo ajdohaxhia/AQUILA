@@ -1,0 +1,13 @@
+[package]
+name = "aq-loudness-rider"
+description = "AQ Loudness Rider: LUFS and RMS leveling fader for whole mixes, stems and podcasts with adjustable target, speed and exportable automation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

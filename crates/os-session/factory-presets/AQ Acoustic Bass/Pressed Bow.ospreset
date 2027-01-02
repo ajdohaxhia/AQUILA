@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Acoustic Bass	id=clap:com.aquila.studio.aq-acoustic-bass	format=clap	body=params
+Model = 1
+Tone = 114
+Growl = 66
+Fingers = 70
+Release = 233
+Bow Pressure = 96
+Bow Start = 128
+Vibrato = 12
+Level = 140

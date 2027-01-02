@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Micro Width	id=clap:com.aquila.studio.aq-micro-width	format=clap	body=params
+Timing = 1
+Cents = 60
+Sync = 2
+Focus = 309
+Width = 55
+Output = 115

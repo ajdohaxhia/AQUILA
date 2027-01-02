@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Lo-Fi Box	id=clap:com.aquila.studio.aq-lo-fi-box	format=clap	body=params
+Noise = 0
+Wobble = 0
+Distort = 40
+Crush = 95
+Space = 0
+Wear = 0
+Amount = 90

@@ -170,6 +170,48 @@ fn hosts_lemon_sampler() {
 }
 
 /// Stop: queued notes are dropped and the voices end at once.
+/// Run with ML Chop.vst3 in the same bundled directory as the sampler fixtures.
+#[test]
+#[ignore = "requires the standalone ML Chop VST3 bundle"]
+fn multi_out_vst3_tracks_quiet_and_sounding_pairs() {
+    let m = module("ML Chop").expect("ML Chop VST3");
+    let shared = m.clone().create(&m.plugins()[0].id).unwrap();
+    let mut p = shared.lock().unwrap();
+    let wav = tone("os-vst3-multi-out.wav", 48000);
+    let doc = serde_json::json!({"path": wav, "cues": [{"start":0., "end":0.1, "enabled":true}]});
+    let state = serde_json::json!({
+        "version": "0.0.1",
+        "params": {"pad1_output":{"f32":1.0}},
+        "fields": {"chop-document": doc.to_string(), "sample-path": serde_json::to_string(&wav).unwrap()}
+    });
+    assert!(p.load_state(&serde_json::to_vec(&state).unwrap()));
+    assert!(p.activate(48000));
+    p.set_split_outputs(true);
+    assert_eq!(p.extra_outputs(), 15);
+    let (mut l, mut r) = (vec![0.;8192], vec![0.;8192]);
+    let mut heard = false;
+    for _ in 0..100 {
+        p.note_on(7, 36, 1.);
+        p.process(48000, &mut l, &mut r);
+        assert!(peak(&l) == 0. && peak(&r) == 0.);
+        assert!(p.extra_output(0, &mut l, &mut r));
+        if peak(&l) > 0.01 { heard = true; break; }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(heard);
+    assert_eq!(p.silent_extra_outputs(), 0x7ffe);
+    assert!(p.extra_output(14, &mut l, &mut r));
+    assert_eq!((peak(&l), peak(&r)), (0.,0.));
+    p.note_off(0, 36);
+    for _ in 0..12 { p.process(48000, &mut l, &mut r); }
+    assert_eq!(p.silent_extra_outputs(), 0x7fff);
+    p.set_split_outputs(false);
+    p.note_on(0, 36, 1.);
+    p.process(48000, &mut l, &mut r);
+    assert_eq!(p.extra_outputs(), 0);
+    assert!(peak(&l) > 0.01);
+}
+
 #[test]
 fn reset_silences_the_instrument() {
     let Some((_m, shared)) = sampler() else { return };
@@ -500,6 +542,49 @@ fn plugin_load_processing_probe() {
             }
         }
         eprintln!("{} frames={frames}: process={processing:?} idle={idle:?} notifications={notifications} latency={}", d.name, p.latency());
+    }
+}
+
+/// `OS_VST3_PLUGIN=<path>`: how loud each plug-in of the file starts again after Stop, with nothing going in, as the
+/// plug-in itself plays it and as AQUILA lets it be heard (GitHub #5).
+#[test]
+fn stop_is_silent_with_a_plugin_from_env() {
+    let Some(path) = std::env::var_os("OS_VST3_PLUGIN") else { return };
+    let m = Module::load(Path::new(&path)).expect("load");
+    let song = |playing| os_engine::TransportInfo {
+        playing, tempo: 120., frame: 0, beats: 0., bar_start: 0., bar: 0, numerator: 4, denominator: 4, looping: None,
+    };
+    let db = |v: f32| 20.0 * v.max(1e-9).log10();
+    for d in m.plugins() {
+        if std::env::var("OS_VST3_NAME").ok().is_some_and(|name| d.name != name) { continue; }
+        // A second of music, Stop, a second of nothing; the loudest sample of each.
+        let run = |p: &mut dyn os_host::Plugin| {
+            assert!(p.activate(48000), "{} activates", d.name);
+            if d.is_instrument() { p.note_on(0, 57, 0.9); }
+            let (mut played, mut after, mut seed) = (0f32, 0f32, 1u32);
+            for block in 0..400 {
+                if block == 200 { if d.is_instrument() { p.reset(); } else { p.reset_fx(); } }
+                let (mut l, mut r) = ([0f32; 256], [0f32; 256]);
+                if block < 200 && !d.is_instrument() {
+                    for (i, (l, r)) in l.iter_mut().zip(&mut r).enumerate() {
+                        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        *l = 0.25 * ((block * 256 + i) as f32 * 0.0288).sin() + 0.1 * (seed as f32 / u32::MAX as f32 - 0.5);
+                        *r = *l;
+                    }
+                }
+                if d.is_instrument() { p.transport(&song(block < 200)); p.process(48000, &mut l, &mut r); }
+                else { p.transport_fx(&song(block < 200)); p.process_fx(48000, &mut l, &mut r); }
+                let loudest = peak(&l).max(peak(&r));
+                if block < 200 { played = played.max(loudest) } else { after = after.max(loudest) }
+                if block % 8 == 0 { p.idle(); }
+            }
+            (played, after)
+        };
+        let (played, kept) = run(&mut Plugin::new(&m, &d.id).expect("create"));
+        let shared = m.clone().create(&d.id).expect("create");
+        let (_, heard) = run(&mut *shared.lock().unwrap());
+        eprintln!("{} ({:?}): plays at {:.1} dBFS, after Stop it still has {:.1}, heard {:.1}", d.name, d.kind, db(played), db(kept), db(heard));
+        assert!(heard < 1e-4, "{}: a bang of {:.1} dBFS after Stop", d.name, db(heard));
     }
 }
 

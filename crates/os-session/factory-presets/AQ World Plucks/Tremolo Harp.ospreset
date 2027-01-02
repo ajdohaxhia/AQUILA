@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ World Plucks	id=clap:com.aquila.studio.aq-world-plucks	format=clap	body=params
+Instrument = 1
+Ring = 535
+Space = 46
+Tremolo = 70
+Tremolo Rate = 50
+Room Size = 523
+Level = 223

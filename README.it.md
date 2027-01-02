@@ -234,7 +234,7 @@ La prima build compila nativamente il motore di ML Plasma. Prima di partire, con
 
 ### Icone
 
-Il marchio dell'aquila è `crates/os-app/assets/logo/aquila-mark.png`. `python tools/logo/aquila.py` (Pillow e numpy) disegna il logo a partire da quello, poi `python tools/logo/gen.py` crea le icone `.ico` e `.png` e `tools/logo/macos-icon.sh`, su macOS, crea le `.icns`.
+Il marchio dell'aquila è `crates/os-app/assets/logo/aquila-mark.png`. `python tools/logo/aquila.py` (Pillow e numpy) disegna il logo a partire da quello, poi `python tools/logo/gen.py` crea le icone `.ico` e `.png` e `tools/logo/macos-icon.sh`, su macOS, crea le `.icns`. `python tools/logo/mark_path.py` scrive il marchio come tracciato, quello che il programma disegna nelle sue finestre.
 
 ### Test
 

@@ -1,0 +1,13 @@
+[package]
+name = "aq-sub-bass"
+description = "AQ Sub Bass: Mono sub and 808 generator with phase-aligned oscillator, transient click, harmonic drive, glide and pitch-envelope shaping for tight low end."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

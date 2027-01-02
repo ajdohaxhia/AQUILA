@@ -191,6 +191,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plugin_unregister_during_thread_shutdown_is_harmless() {
+        use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+        // A plug-in owned by an earlier thread-local can outlive the editor loop.
+        struct Plugin(Token, Arc<AtomicBool>);
+        impl Drop for Plugin {
+            fn drop(&mut self) {
+                let t = self.0;
+                let gone = std::panic::catch_unwind(|| !remove(t)).unwrap_or(false);
+                self.1.store(gone, Ordering::Release);
+            }
+        }
+        thread_local! { static PLUGIN: RefCell<Option<Plugin>> = const { RefCell::new(None) }; }
+        let result = Arc::new(AtomicBool::new(false));
+        let done = result.clone();
+        std::thread::spawn(move || {
+            PLUGIN.with(|slot| {
+                *slot.borrow_mut() = Some(Plugin(add_timer(Duration::from_secs(1), || {}), done));
+            });
+        }).join().unwrap();
+        assert!(result.load(Ordering::Acquire));
+    }
+
+    #[test]
     fn timers_run_when_due_and_stop_when_removed() {
         let n = Rc::new(Cell::new(0));
         let c = n.clone();

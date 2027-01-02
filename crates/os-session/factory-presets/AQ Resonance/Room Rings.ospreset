@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Resonance	id=clap:com.aquila.studio.aq-resonance	format=clap	body=params
+Depth = 85
+Sharpness = 95
+Selectivity = 60
+Release = 481
+From = 140
+To = 400

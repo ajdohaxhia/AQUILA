@@ -173,6 +173,13 @@ fn cap_rttime() {
 }
 
 fn rtkit(tid: i32) -> Result<(), String> {
+    // Inside a Flatpak a thread has another number than outside: the desktop's portal knows both, and asks rtkit for it.
+    if std::path::Path::new("/.flatpak-info").exists() {
+        let conn = zbus::blocking::Connection::session().map_err(|e| format!("no session bus: {e}"))?;
+        let portal = zbus::blocking::Proxy::new(&conn, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Realtime")
+            .map_err(|e| format!("portal: {e}"))?;
+        return portal.call::<_, _, ()>("MakeThreadRealtimeWithPID", &(u64::from(std::process::id()), tid as u64, PRIORITY as u32)).map_err(|e| format!("portal: {e}"));
+    }
     let conn = zbus::blocking::Connection::system().map_err(|e| format!("no system bus: {e}"))?;
     let p = zbus::blocking::Proxy::new(&conn, "org.freedesktop.RealtimeKit1", "/org/freedesktop/RealtimeKit1", "org.freedesktop.RealtimeKit1")
         .map_err(|e| e.to_string())?;

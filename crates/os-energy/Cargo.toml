@@ -1,0 +1,11 @@
+# Copyright (C) 2026 AQUILA contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "os-energy"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Subtractive part-entry planner that makes an arrangement follow a drawn energy line"
+
+[dependencies]

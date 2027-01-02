@@ -77,8 +77,7 @@ mod tests {
     ];
 
     /// AQUILA's files under a licence of their own (the work they derive from keeps it), and that licence.
-    const OWN_LICENCE: [(&str, &str); 18] = [
-        ("crates/os-app/src/drumsep.py", "MIT"),
+    const OWN_LICENCE: [(&str, &str); 17] = [
         ("crates/os-dsp/src/halfband.rs", "MIT"),
         ("plugins/lemon-chop/src/sampler12/rj950.rs", "GPL-3.0-only"),
         ("plugins/lemon-chop/src/sampler12/s950.rs", "AGPL-3.0-only"),

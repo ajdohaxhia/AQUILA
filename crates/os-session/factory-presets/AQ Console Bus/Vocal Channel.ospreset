@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Console Bus	id=clap:com.aquila.studio.aq-console-bus	format=clap	body=params
+Drive = 35
+Weight = 30
+Crosstalk = 5
+Output = 110

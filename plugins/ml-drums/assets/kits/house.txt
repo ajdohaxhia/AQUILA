@@ -1,0 +1,16 @@
+Kick 0 3604 Kick
+Rim 0 4554 Rim
+Snare 0 12573 Snare
+Clap 0 25481 Clap
+Clap 0 18502 Clap Dry
+Bass 0 4194 Bass Stab
+Closed 0 6244 Closed Hat
+Tom 0 4421 Low Tom
+Perc -6 12633 Shaker
+Tom 0 3370 High Tom
+Open 0 35780 Open Hat
+Perc 0 5814 Conga
+Kick 0 4964 Kick Deep
+Crash 0 108318 Crash
+Fx -3 217793 Riser
+Ride 0 79676 Ride

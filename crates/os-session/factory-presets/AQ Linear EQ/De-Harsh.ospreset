@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ Linear EQ	id=clap:com.aquila.studio.aq-linear-eq	format=clap	body=params
+Tilt = 75
+Band 3 Freq = 446
+Band 3 Gain = 70

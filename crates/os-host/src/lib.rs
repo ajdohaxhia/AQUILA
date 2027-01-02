@@ -24,6 +24,7 @@ pub mod bundle;
 pub mod audio_unit;
 pub mod guard;
 mod guarded;
+mod leftover;
 mod meter;
 mod smart_disable;
 #[cfg(unix)]
@@ -113,8 +114,13 @@ impl Descriptor {
     /// The plugin's identity for project files and plugin lists: `format:id` (e.g. `clap:com.aquila.studio.lemon-sampler`,
     /// `vst3:` + 32 hex digits). The path is not part of it (plugins move between folders and machines).
     pub fn uid(&self) -> String {
-        let architecture = if self.is_vst2_x86() { ":x86" } else { "" };
+        let architecture = if self.is_windows_x86() { ":x86" } else { "" };
         format!("{}:{}{architecture}", self.format.as_str(), self.id)
+    }
+
+    pub fn is_windows_x86(&self) -> bool {
+        self.is_vst2_x86() || (self.format == Format::Vst3
+            && self.features.iter().any(|f| f == "windows-vst3-x86"))
     }
 
     pub fn is_vst2_x86(&self) -> bool {
@@ -239,6 +245,9 @@ pub type EditorLayoutJob = Box<dyn FnOnce() -> Option<EditorLayout>>;
 /// Like `UiJob`, execute immediately after releasing the instance lock. The job
 /// must retain its interfaces and must not access mutable processor state.
 pub type ParamValuesJob = Box<dyn FnOnce() -> Vec<(u32, f64)>>;
+/// Main-thread metadata read paired with an unlocked values job on first
+/// discovery. Preserve missing indices. An unavailable instance returns None.
+pub type ParamInfoJob = Box<dyn FnOnce() -> Option<Vec<Option<ParamInfo>>>>;
 /// Format an editor value on the UI thread after releasing the audio instance.
 pub type ParamTextJob = Box<dyn FnOnce() -> Option<String>>;
 
@@ -275,6 +284,12 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// for that rate; the next `idle` reactivates.
     fn activate(&mut self, rate: u32) -> bool;
 
+    /// A reset leaves nothing of its voices, echoes and buffers: nothing needs to be held back after Stop
+    /// (`leftover`). Of other makers' plugins that isn't known.
+    fn empties_on_reset(&self) -> bool {
+        false
+    }
+
     /// UI-thread housekeeping, every tick: callbacks the plugin asked for, restarts, rate changes.
     fn idle(&mut self);
     /// Detach pending display updates from the audio state when the format permits.
@@ -290,6 +305,7 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Formats with an independent UI controller can snapshot parameter values
     /// outside the audio lock. None uses the serialized parameter API instead.
     fn param_values_job(&self) -> Option<ParamValuesJob> { None }
+    fn param_info_job(&self) -> Option<ParamInfoJob> { None }
     /// Optional bounded controller read in parameter-index order. A UI may spread
     /// large banks across frames; None uses serialized reads for that range.
     fn param_values_job_range(&self, _range: std::ops::Range<usize>) -> Option<ParamValuesJob> { None }
@@ -316,6 +332,9 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// The plugin's whole state as bytes, in the format's own layout (UI thread). Round-trips through `load_state`
     /// of the same plugin; what a project file stores for the instance.
     fn save_state(&self) -> Option<Vec<u8>>;
+    /// False while the plug-in has yet to serialize a recent control edit.
+    /// The project saver may retry without holding the audio lock.
+    fn project_state_ready(&self) -> bool { true }
     /// Maximum time to wait for a remote state reply during a project save.
     fn save_project_state(&self, _wait: std::time::Duration) -> Option<Vec<u8>> { self.save_state() }
     /// Restores a `save_state` blob (UI thread).

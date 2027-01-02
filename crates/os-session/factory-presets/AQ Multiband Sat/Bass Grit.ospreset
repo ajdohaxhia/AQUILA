@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Multiband Sat	id=clap:com.aquila.studio.aq-multiband-sat	format=clap	body=params
+Band 1 Model = 2
+Band 1 Drive = 75
+Band 1 Dyn = 45
+Band 2 Model = 2
+Band 2 Drive = 30
+Band 2 Tone = 80

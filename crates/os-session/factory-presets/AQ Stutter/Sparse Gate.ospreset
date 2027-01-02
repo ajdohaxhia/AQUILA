@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Stutter	id=clap:com.aquila.studio.aq-stutter	format=clap	body=params
+Sync = 4
+Style = 3
+Fade = 12
+Spread = 80
+Output = 165

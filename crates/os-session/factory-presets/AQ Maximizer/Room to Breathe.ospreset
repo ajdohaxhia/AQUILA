@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Maximizer	id=clap:com.aquila.studio.aq-maximizer	format=clap	body=params
+Gain = 40
+Ceiling = 60
+Character = 2
+Release = 471

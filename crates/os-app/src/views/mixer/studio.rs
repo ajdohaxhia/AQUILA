@@ -309,7 +309,13 @@ fn choice(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, quiet: 
     let hover = ui.hit(r, action, hint.to_owned());
     let ink = if quiet { slot(ui, r, None, hover) } else { slot(ui, r, Some(false), hover); ui.t.text };
     let font = ui.c.fit_font(Font::new(11), label, r.w - 6.0);
-    ui.c.text_center(font, r, ink, label);
+    inside(ui, font, r.inset(3.0), ink, label);
+}
+
+/// Words in the middle of their own box: what does not fit ends in an ellipsis and never reaches the neighbours.
+fn inside(ui: &mut Ui, font: Font, r: Rect, ink: Color, label: &str) {
+    let label = ui.c.shorten(font, label, r.w).into_owned();
+    ui.c.text_center(font, r, ink, &label);
 }
 
 fn key(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, lit: Option<Color>, rest: Color) {
@@ -370,7 +376,7 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
                 let ink = slot(ui, r, Some(true), hover);
                 let label = short(&name);
                 let font = ui.c.fit_font(Font::new(11), label, r.w - 6.0);
-                ui.c.text_center(font, r, ink, label);
+                inside(ui, font, r.inset(3.0), ink, label);
             } else {
                 choice(ui, row(y, ROW - 1.0), input.as_deref().unwrap_or(crate::prefs::language::Language::current().text("Input")), Action::Mix(MHit::Input(n)), "Choose recording input", quiet);
             }
@@ -446,15 +452,17 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
     ui.c.fill_cell(Rect::new(plate.x, plate.y, plate.w, px), WHITE.with_alpha(60));
     if beside { ui.hit(plate, Action::Mix(MHit::AttachedSelect(n)), "Select channel"); }
     let ink = os_theme::design::ink_on(face);
-    ui.c.text_center(Font::new(13).bold(), plate.inset(3.0), ink, &name);
+    inside(ui, Font::new(13).bold(), plate.inset(3.0), ink, &name);
     ui.live(Live::MixerName(n), plate);
     ui.live(Live::MixerNumber(n), plate);
 }
 
-fn headphones(ui: &mut Ui, r: Rect, ink: Color) {
-    let (x, y) = (r.cx(), r.cy() + 1.0);
-    ui.c.arc(x, y, 5.0, std::f32::consts::PI, std::f32::consts::PI, 1.4, ink);
-    for d in [-1.0, 1.0] { ui.c.fill_rrect(Rect::new(x + d * 5.0 - 1.4, y - 0.5, 2.8, 5.0), 1.0, ink); }
+fn headphones(ui: &mut Ui, r: Rect, ink: Color) { headphones_at(ui, r, 1.0, ink); }
+
+pub(crate) fn headphones_at(ui: &mut Ui, r: Rect, k: f32, ink: Color) {
+    let (x, y) = (r.cx(), r.cy() + k);
+    ui.c.arc(x, y, 5.0 * k, std::f32::consts::PI, std::f32::consts::PI, 1.4 * k, ink);
+    for d in [-1.0, 1.0] { ui.c.fill_rrect(Rect::new(x + d * 5.0 * k - 1.4 * k, y - 0.5 * k, 2.8 * k, 5.0 * k), k, ink); }
 }
 
 /// The equaliser's curve on its small screen.
@@ -515,8 +523,7 @@ fn effects(ui: &mut Ui, s: &State, n: u16, r: Rect, rows: usize) {
         }
         let room = b.inset(1.0);
         let room = if hot { Rect::span(power.right() + 1.0, more.x - 1.0, room.y, room.bottom()) } else { room };
-        let label = ui.c.shorten(Font::new(11), short(&name), room.w).into_owned();
-        ui.c.text_center(Font::new(11), room, ink, &label);
+        inside(ui, Font::new(11), room, ink, short(&name));
     }
     if over {
         choice(ui, row(shown), &format!("+{}", used.len() - shown), Action::Mix(MHit::InsertList(n)), "Open the full insert chain", false);
@@ -718,6 +725,29 @@ mod tests {
         app.state.studio = false;
         assert_eq!(offered(&mut app), MIXER_STYLE.choices[..3]);
         assert_eq!(super::super::style_index(false), MIXER_STYLE.default);
+    }
+
+    /// Issue 14: the name of a channel is centred, and a long one ran over the sample library beside it.
+    #[test]
+    fn a_long_name_stays_on_its_own_strip() {
+        use crate::app::App;
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        crate::prefs::set_check(&crate::dock::ONE_WINDOW, true);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.state.selected_mixer = 1;
+        let mut shot = |name: &str| {
+            app.state.project.mixer[1].name = Some(name.into());
+            let mut canvas = os_ui::Canvas::new(1600, 1000, 1.0).unwrap();
+            for _ in 0..3 { app.paint(&mut canvas, None); }
+            let plate = app.hits.iter().find(|h| matches!(h.action, Action::Mix(MHit::AttachedSelect(1)))).map(|h| h.rect).expect("the strip beside the Playlist");
+            (canvas, plate)
+        };
+        let ((short, plate), (long, _)) = (shot("A"), shot("Cymatics - Drum Buildup 12 - 128 BPM"));
+        let changed: Vec<usize> = (plate.y as usize..(plate.bottom() as usize).min(1000)).flat_map(|y| (0..1600usize).map(move |x| (x, y)))
+            .filter(|(x, y)| { let at = (y * 1600 + x) * 4; short.pixmap.data()[at..at + 4] != long.pixmap.data()[at..at + 4] }).map(|(x, _)| x).collect();
+        assert!(!changed.is_empty(), "the name is shown");
+        assert!(changed.iter().all(|x| (plate.x as usize..plate.right().ceil() as usize).contains(x)), "{plate:?}: {:?} to {:?}", changed.iter().min(), changed.iter().max());
     }
 
     #[test]

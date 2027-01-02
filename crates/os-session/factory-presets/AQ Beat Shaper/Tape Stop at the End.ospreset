@@ -1,0 +1,3 @@
+OSPRESET 1
+plugin=AQ Beat Shaper	id=clap:com.aquila.studio.aq-beat-shaper	format=clap	body=params
+Slot = 9

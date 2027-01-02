@@ -853,10 +853,11 @@ impl App {
         use crate::step_edit::Src;
         match src {
             Src::Mpe(id) => id & 0xffff_ffff,
-            Src::Routed(route, channel, key) => (1u64 << 60) | ((route as u64 & 0xffff) << 24) | (u64::from(channel) << 16) | u64::from(key),
+            Src::Input(crate::step_edit::MidiLane::Route(route, channel), key) => (1u64 << 60) | ((route as u64 & 0xffff) << 24) | (u64::from(channel) << 16) | u64::from(key),
+            Src::Input(crate::step_edit::MidiLane::Device(device, channel), key) => (4u64 << 60) | ((device as u64 & 0xffff) << 24) | (u64::from(channel) << 16) | u64::from(key),
             Src::Typing(code) => (2u64 << 60) | (code as u64),
+            #[cfg(test)]
             Src::Midi(key) => (3u64 << 60) | u64::from(key),
-            Src::Omni(key) => (4u64 << 60) | u64::from(key),
             Src::Touch(key) => (5u64 << 60) | u64::from(key),
         }
     }

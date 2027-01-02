@@ -407,6 +407,9 @@ fn after_pick(t: Target) -> Option<Target> {
     }
 }
 
+/// The most a paste adds to the search: a whole document copied by mistake must not be searched for.
+const PASTE_MAX: usize = 200;
+
 impl App {
     /// Opens the plugin palette for `target` with its top-left at `at` (kept in the workspace); for a container,
     /// `track` is the container window's mixer track. A palette already open moves there and comes to the front.
@@ -571,6 +574,20 @@ impl App {
             Key::Named(NamedKey::Space) if typing => {
                 p.query.push(' ');
                 reset(s);
+            }
+            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("v") => {
+                if let Some(text) = crate::dialog::text::clipboard_text() {
+                    let clean: String = text.chars().filter_map(|c| match c {
+                        '\r' => None,
+                        '\n' | '\t' => Some(' '),
+                        c if c.is_control() => None,
+                        c => Some(c),
+                    }).take(PASTE_MAX).collect();
+                    if !clean.is_empty() {
+                        p.query.push_str(&clean);
+                        reset(s);
+                    }
+                }
             }
             Key::Character(c) if typing && !c.chars().any(char::is_control) => {
                 p.query.push_str(c);
@@ -740,5 +757,33 @@ mod tests {
         app.key(&Key::Named(NamedKey::End), false, false);
         app.palette_wheel(-1000.0);
         assert!(app.state.palette.scroll > 0.0);
+    }
+
+    #[test]
+    fn ctrl_v_pastes_into_plugin_and_function_search() {
+        let mut app = app();
+        app.open_plugin_palette(Target::All, (0.0, 0.0), None);
+        crate::dialog::text::clipboard_set("eq\r\npro\t2\x07");
+        app.key(&Key::Character("v".into()), true, false);
+        assert_eq!(app.state.palette.query, "eq pro 2");
+
+        app.close_plugin_palette();
+        app.toggle_function_search();
+        assert!(app.state.palette.functions.is_some());
+        crate::dialog::text::clipboard_set("transpose\nup");
+        app.key(&Key::Character("V".into()), true, false);
+        assert_eq!(app.state.palette.query, "transpose up");
+        assert!(!rows(&app.state).is_empty());
+
+        app.state.palette.query.clear();
+        crate::dialog::text::clipboard_set(&"a".repeat(100_000));
+        app.key(&Key::Character("v".into()), true, false);
+        assert_eq!(app.state.palette.query.len(), PASTE_MAX);
+
+        // An empty paste is still consumed by the search field rather than pasting clips.
+        app.state.palette.query = "transpose up".into();
+        crate::dialog::text::clipboard_set("");
+        app.key(&Key::Character("v".into()), true, false);
+        assert_eq!(app.state.palette.query, "transpose up");
     }
 }

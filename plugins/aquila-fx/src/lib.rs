@@ -7,6 +7,7 @@
 //! the parts of the windows ([`panel`]). The crates `plugins/ml-gate` and the others export one each.
 
 pub mod air;
+pub mod aq_chrome;
 pub mod breath;
 pub mod bus_comp;
 pub mod control;

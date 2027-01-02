@@ -28,6 +28,12 @@ os-remote = { path = "../os-remote" }
 os-release = { path = "../os-release" }
 os-vocal = { path = "../os-vocal" }
 os-live = { path = "../os-live" }
+os-clash = { path = "../os-clash" }
+os-energy = { path = "../os-energy" }
+os-mouth = { path = "../os-mouth" }
+os-dj = { path = "../os-dj" }
+aq-dsp = { path = "../../plugins/aq-dsp" }
+os-journey = { path = "../os-journey" }
 os-model.workspace = true
 os-dsp.workspace = true
 os-flp.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "aq-analog-drive"
+description = "AQ Analog Drive: Five-model analog saturator: valve, tape, console, preamp and transformer, with drive, punish stage, tilt, cut and parallel mix."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

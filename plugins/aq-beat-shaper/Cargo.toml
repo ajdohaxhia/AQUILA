@@ -1,0 +1,13 @@
+[package]
+name = "aq-beat-shaper"
+description = "AQ Beat Shaper: Draw how time and volume move through one to four bars: stutter, scratch, tape stop and gates, locked to the song and played from MIDI notes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

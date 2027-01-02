@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Analog Drive	id=clap:com.aquila.studio.aq-analog-drive	format=clap	body=params
+Model = 1
+Drive = 70
+Tone = 80
+Low Cut = 192
+High Cut = 390

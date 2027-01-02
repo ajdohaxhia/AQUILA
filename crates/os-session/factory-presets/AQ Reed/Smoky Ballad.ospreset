@@ -1,0 +1,13 @@
+OSPRESET 1
+plugin=AQ Reed	id=clap:com.aquila.studio.aq-reed	format=clap	body=params
+Vibrato = 62
+Breath = 62
+Scoop = 40
+Space = 44
+Bright = 76
+Touch = 90
+Vibrato Delay = 463
+Play = 2
+Legato = 390
+Room Size = 507
+Level = 197

@@ -31,6 +31,8 @@ pub struct Metadata {
     pub musical_key: String,
     pub credits: String,
     pub royalty_splits: String,
+    /// Which picture is its cover and how the words stand on it, as the program's `covers` writes it: nothing that is exported.
+    pub cover: String,
 }
 
 pub const FIELDS: &[(&str, &str)] = &[

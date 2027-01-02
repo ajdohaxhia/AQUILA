@@ -197,11 +197,14 @@ fn load_native_library(dll: &Path, fl_dir: &Path) -> Result<libloading::Library,
     use libloading::os::windows::Library;
     use windows_sys::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS};
     let shared = fl_dir.join("Shared");
-    // These generators load the FL graphics/audio helpers by basename from
-    // their DLL initialization code. Preload the installed copies by full path
-    // so the process-wide library search path can stay as configured.
-    if dll.is_absolute() && shared.is_dir() && dll.file_stem().and_then(|n| n.to_str()).is_some_and(|n|
-        n.eq_ignore_ascii_case("Slicex_x64") || n.eq_ignore_ascii_case("Fruity Slicer 2_x64")) {
+    // Native effects as well as generators load QuickFontCache by basename
+    // during initialization. Resolve helpers only inside the configured FL
+    // install, without adding anything to the process-wide DLL search path.
+    let fruity = fl_dir.join("Plugins").join("Fruity");
+    let installed = dll.starts_with(fruity.join("Effects")) || dll.starts_with(fruity.join("Generators"));
+    let slicer = dll.file_stem().and_then(|n| n.to_str()).is_some_and(|n|
+        n.eq_ignore_ascii_case("Slicex_x64") || n.eq_ignore_ascii_case("Fruity Slicer 2_x64"));
+    if dll.is_absolute() && shared.is_dir() && (slicer || (installed && fl_dir == default_fl_dir())) {
         let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
         let _helpers: Vec<_> = ["freetype_x64.dll", "Blend2D.dll", "ILTools_x64.dll",
             "QuickFontCache_x64.dll", "dsp_ippv2_x64.dll"].iter().filter_map(|name| {

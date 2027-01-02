@@ -1,0 +1,1999 @@
+# English source	Spanish
+{} makes room for {}.	{} hace sitio a {}.
+Your loop is a song of {bars} bars now.	Tu loop es ahora una canción de {bars} compases.
+ already exists. Nothing was renamed.	 ya existe. No se renombró nada.
+ already exists. Nothing was saved.	 ya existe. No se guardó nada.
+ already exists. Replace it?	 ya existe. ¿Reemplazarlo?
+ before {doing}?	 ¿antes de {doing}?
+ could not be made: {e}	 no se pudo crear: {e}
+ could not be renamed: {e}	 no se pudo renombrar: {e}
+ has no notes in the tracks and channels chosen.	 no tiene notas en las pistas y canales elegidos.
+ holds other projects too: no files were deleted.	 también contiene otros proyectos: no se eliminó ningún archivo.
+(no audio inputs)	(sin entradas de audio)
+(no channels)	(sin canales)
+(no devices)	(sin dispositivos)
+(no folders)	(sin carpetas)
+(no saved states)	(sin estados guardados)
+(nothing to set it from)	(nada con lo que establecerlo)
+(Settings > General > Updates); a build from source never goes online.	(Ajustes > General > Actualizaciones); una compilación desde el código fuente nunca se conecta a internet.
++ Create New Chain	+ Crear nueva cadena
++ Hardware	+ Hardware
++ Instrument	+ Instrumento
++ One bar	+ Un compás
++ Section	+ Sección
++ Send	+ Envío
+, {rides} clips d’automation	, {rides} clips de automatización
+- nudge	- ajuste
+1. Enable AI.  2. Import the setup into your assistant.  3. Approve it here.	1. Activa la IA.  2. Importa la configuración en tu asistente.  3. Apruébala aquí.
+100MB (default)	100 MB (predeterminado)
+20 Hz	20 Hz
+20 kHz	20 kHz
+2× time	2× duración
+3036 profile settings	Ajustes del perfil 3036
+4 stems	4 stems
+5 ms fades at audio cuts	Fundidos de 5 ms en los cortes de audio
+6 stems	6 stems
+: {e}	: {e}
+: {e}.	: {e}.
+? The current workspace stays as it is.	? El espacio de trabajo actual se queda como está.
+A container holds at most {MEMBER_IDS} effects	Un contenedor admite como máximo {MEMBER_IDS} efectos
+A digital audio workstation written in Rust.	Una estación de audio digital escrita en Rust.
+A linked Playlist track is shared, locked, or frozen. Its name has not changed.	Una pista de la Lista de pistas vinculada está compartida, bloqueada o congelada. Su nombre no ha cambiado.
+A MIDI controller number must be from 0 to 127	El número de un controlador MIDI debe estar entre 0 y 127
+A MIDI controller value must be from 0 to 127	El valor de un controlador MIDI debe estar entre 0 y 127
+A project keeps at least one channel	Un proyecto debe tener al menos un canal
+A score export is already running.	Ya hay una exportación de partitura en curso.
+A score import is already running.	Ya hay una importación de partitura en curso.
+A template named 	Una plantilla llamada 
+A/B compare	Comparación A/B
+Abort	Interrumpir
+Aborting the render...	Interrumpiendo el render...
+Accent color	Color de acento
+Action	Acción
+Action sequence cancelled.	Secuencia de acciones cancelada.
+Add a linked track or drop the sample on an existing track	Añade una pista vinculada o suelta la muestra en una pista existente
+Add a note after the selection	Añadir una nota después de la selección
+Add action…	Añadir acción…
+Add an effect	Añadir un efecto
+Add clips to the Playlist before exporting a time range.	Añade clips a la Lista de pistas antes de exportar un intervalo de tiempo.
+Add custom band…	Añadir banda personalizada…
+Add filter group	Añadir grupo de filtros
+Add full band	Añadir banda completa
+Add heading	Añadir encabezado
+Add instrument (Plugin Picker)...	Añadir instrumento (selector de plugins)...
+Add LFO and link	Añadir LFO y vincular
+Add loop folder...	Añadir carpeta de loops...
+Add marker...	Añadir marcador...
+Add my sample folder	Añadir mi carpeta de muestras
+Add page	Añadir página
+Add plug-in…	Añadir plugin…
+Add rhythm section	Añadir sección rítmica
+Add scene at playhead	Añadir escena en el cursor de reproducción
+Add submenu	Añadir submenú
+Add time signature...	Añadir indicación de compás...
+Add to channel rack	Añadir al Rack de canales
+Add to collection	Añadir a la colección
+Add to selected mixer track	Añadir a la pista del mezclador seleccionada
+Add visual scene here	Añadir escena visual aquí
+Added 1 sample to {name}	Añadida 1 muestra a {name}
+Added search folder {}. Click Find new plugins to scan.	Carpeta de búsqueda {} añadida. Haz clic en Buscar plugins nuevos para escanear.
+Added {name} (hosted {format} plugin)	Añadido {name} (plugin {format} alojado)
+Added {}	Añadido {}
+Additional hardware output	Salida de hardware adicional
+Additional Options	Opciones adicionales
+Adjust latency in your audio driver's panel.	Ajusta la latencia en el panel del driver de audio.
+Adjust position of recorded audio	Ajustar la posición del audio grabado
+Advanced fill	Relleno avanzado
+Advanced looping	Bucle avanzado
+Advanced Settings…	Ajustes avanzados…
+AI assistant	Asistente de IA
+Alignment analysis is ready in Mixer Options > Align related tracks.	El análisis de alineación está listo en Opciones del mezclador > Alinear pistas relacionadas.
+All stems	Todos los stems
+Allow	Permitir
+Allow this assistant to read and change the open project?	¿Permitir que este asistente lea y modifique el proyecto abierto?
+Already checking for updates	Ya se están buscando actualizaciones
+Already in {name}	Ya está en {name}
+Already recording audio	Ya se está grabando audio
+Also create Playlist tracks	Crear también pistas en la Lista de pistas
+Always	Siempre
+Analog Console	Consola analógica
+Analyse a solo vocal to edit notes, pitch and expression here.	Analiza una voz solista para editar aquí las notas, el tono y la expresión.
+Analyse the original vocal recording again? Existing corrections for these sources will be reset. Undo restores them.	¿Volver a analizar la grabación vocal original? Las correcciones existentes para estas fuentes se restablecerán. Deshacer las restaura.
+Analysing the vocal's notes and pitch...	Analizando las notas y el tono de la voz...
+Analyze	Analizar
+Analyze guide audio	Analizar el audio de la guía
+Analyze Mixer output in ARA…	Analizar la salida del mezclador en ARA…
+Analyzing related recordings…	Analizando grabaciones relacionadas…
+Analyzing selected audio...	Analizando el audio seleccionado...
+Applies to 3036 throughout the workspace.	Se aplica a 3036 en todo el espacio de trabajo.
+Apply channel name to linked tracks	Aplicar el nombre del canal a las pistas vinculadas
+Apply current color	Aplicar el color actual
+Apply hard clippers	Aplicar clippers duros
+Apply Mix Prep	Aplicar Mix Prep
+Apply Spectral Duck	Aplicar Spectral Duck
+Apply tempo	Aplicar tempo
+Apply the four copied adjustments	Aplicar los cuatro ajustes copiados
+AQUILA	AQUILA
+AQUILA cannot find 	AQUILA no encuentra 
+AQUILA cannot open 	AQUILA no puede abrir 
+AQUILA update	Actualización de AQUILA
+AQUILA {} installs when AQUILA closes	AQUILA {} se instala al cerrar AQUILA
+ARA audio editor	Editor de audio ARA
+ARA capture is audible. Its original Playlist clips are muted. Undo restores the original mix.	La captura ARA es audible. Sus clips originales de la Lista de pistas están silenciados. Deshacer restaura la mezcla original.
+Area adjustments copied	Ajustes del área copiados
+Arm channel for recording	Armar el canal para grabar
+Arm recording	Armar la grabación
+Arpeggiator	Arpegiador
+Arrange phrases	Organizar frases
+Arrange tracks by Mixer order	Organizar las pistas según el orden del mezclador
+Arrangement · Each player's clips in its tab color	Arreglo · clips de cada intérprete en el color de su pestaña
+Articulation	Articulación
+ASIO is a registered trademark of	ASIO es una marca registrada de
+ASIO® devices	Dispositivos ASIO®
+ASIO® output: the ASIO SDK by Steinberg Media Technologies GmbH (GPL version 3).	Salida ASIO®: el ASIO SDK de Steinberg Media Technologies GmbH (GPL versión 3).
+Assign a control	Asignar un control
+Assign controller number and name…	Asignar número y nombre del controlador…
+Assign layout hotkey	Asignar atajo de teclado al diseño
+Assign the selected parameter to this macro	Asignar el parámetro seleccionado a esta macro
+Assign to free mixer track	Asignar a una pista libre del mezclador
+Assign to new Mixer tracks	Asignar a nuevas pistas del mezclador
+Assistant settings	Ajustes del asistente
+Audio clip options	Opciones del clip de audio
+Audio device and recording offset…	Dispositivo de audio y desfase de grabación…
+Audio input: {e}	Entrada de audio: {e}
+Audio input: {}	Entrada de audio: {}
+Audio keeps its private clip-effects / ARA routing. Inspect current clip outputs in the track routing menu.	El audio conserva su enrutamiento privado de efectos de clip / ARA. Revisa las salidas actuales de los clips en el menú de enrutamiento de la pista.
+Audio load	Carga de audio
+Audio recording	Grabación de audio
+Audio recording mode	Modo de grabación de audio
+Audio recording: {e}	Grabación de audio: {e}
+Audio return	Retorno de audio
+Audio tools	Herramientas de audio
+Audio track options	Opciones de la pista de audio
+Audio track output	Salida de la pista de audio
+Audio update cancelled; previous audio retained. Retry is available.	Actualización de audio cancelada; se conservó el audio anterior. Puedes volver a intentarlo.
+Audio, into the arranger as an audio clip	Audio, al arreglo como clip de audio
+Audio, into the audio editor	Audio, al editor de audio
+Audio: {e}	Audio: {e}
+Audio: {}, {} Hz	Audio: {}, {} Hz
+Auto	Automático
+Auto locate	Ubicación automática
+Auto matches the mixer template, then tries a free insert. Changes apply to new players.	Automático asigna la plantilla del mezclador y luego prueba un insert libre. Los cambios se aplican a los nuevos intérpretes.
+Auto name from contents	Nombre automático según el contenido
+Auto Vocal…	Auto Vocal…
+Automatic (single sidechain send)	Automático (un solo envío de sidechain)
+Automatic chord (bottom up)	Acorde automático (desde abajo)
+Automatic chord (top down)	Acorde automático (desde arriba)
+Automatic crossfades: {}	Fundidos cruzados automáticos: {}
+Automation	Automatización
+Automation recording	Grabación de automatización
+Back to guide	Volver a la guía
+Back to sequence	Volver a la secuencia
+Background color: #{:02X}{:02X}{:02X}	Color de fondo: #{:02X}{:02X}{:02X}
+Backup failed: {e}	Error de la copia de seguridad: {e}
+Based on ML Studio by Michael Lane and Lemon Studio by its contributors.	Basado en ML Studio de Michael Lane y Lemon Studio de sus colaboradores.
+between imported Mixer inserts.	entre los inserts importados del mezclador.
+Binding action unavailable: {id}	Acción asociada no disponible: {id}
+Both names and your theme will be public.	Tanto los nombres como tu tema serán públicos.
+Bottom	Abajo
+Bounce	Renderizar
+Bounce FX delta only	Renderizar solo el delta FX
+Bounce Master mix to Playlist	Renderizar el mix del máster en la Lista de pistas
+Browse channel states	Explorar estados de los canales
+Browse for another file...	Buscar otro archivo...
+Browse shortcut sections	Explorar secciones de atajos
+Browser folder: {}	Carpeta del navegador: {}
+Browser name of {}: {}	Nombre en el navegador de {}: {}
+Browser: added {}	Navegador: añadida la carpeta {}
+Burn to pattern	Convertir a patrón
+Bypass track latency compensation	Omitir la compensación de latencia de la pista
+Cable physics	Física de los cables
+Cable physics saved to {}	Física de los cables guardada en {}
+Cancel download	Cancelar descarga
+Cancel shortcut capture	Cancelar la captura de atajo
+Cancel this download, or open downloaded packages	Cancela esta descarga o abre los paquetes descargados
+Cancelling Playlist video setup…	Cancelando la configuración de video de la Lista de pistas…
+Cancelling visualizer video export...	Cancelando la exportación del video del visualizador...
+Cannot create render folder: {e}	No se puede crear la carpeta de render: {e}
+Cannot open preview report: {e}	No se puede abrir el informe de vistas previas: {e}
+CHAIN NAME	NOMBRE DE LA CADENA
+Change display quantization	Cambiar la cuantización mostrada
+Change this anytime in Options > Settings > AI assistant settings.	Puedes cambiarlo en cualquier momento en Opciones > Ajustes > Ajustes del asistente IA.
+Change this custom shortcut	Cambiar este atajo personalizado
+Channel inspector	Inspector del canal
+Channel instruments	Instrumentos del canal
+Channel playback delay (ms)...	Retardo de reproducción del canal (ms)...
+Channel strip could not load	No se pudo cargar la tira de canal
+Channel strips	Tiras de canal
+Checking for updates	Buscando actualizaciones
+Chokes itself	Se corta a sí mismo
+Choose a beat after the song start to warp.	Elige un pulso después del inicio de la canción para aplicar warp.
+Choose a cursor color visually	Elige visualmente un color para el cursor
+Choose a different name to save a template copy of this project	Elige otro nombre para guardar una copia de este proyecto como plantilla
+Choose a keyboard layout or manage custom controls	Elige un diseño de teclado o gestiona los controles personalizados
+Choose a library download in Loop Starter to install the samples.	Elige una descarga de biblioteca en Loop Starter para instalar las muestras.
+Choose a menu	Elige un menú
+Choose a menu. Changes are saved to this profile as you edit.	Elige un menú. Los cambios se guardan en este perfil mientras editas.
+Choose a model and the stems you want to keep.	Elige un modelo y los stems que quieres conservar.
+Choose a new project file	Elige un nuevo archivo de proyecto
+Choose a PNG or JPEG image.	Elige una imagen PNG o JPEG.
+Choose a readable PNG or JPEG wallpaper	Elige un fondo de pantalla PNG o JPEG legible
+Choose a style	Elige un estilo
+Choose a video start within the first 24 hours.	Elige un inicio de video dentro de las primeras 24 horas.
+Choose an icon color visually	Elige visualmente un color para el icono
+Choose an insert with an available effect slot	Elige un insert con un slot de efecto disponible
+Choose an open position for this video clip.	Elige una posición libre para este clip de video.
+Choose channel strip	Elegir tira de canal
+Choose colors for icons and cursors with the color wheel. Cursor size is 50–200%.	Elige los colores de iconos y cursores con la rueda de color. El tamaño del cursor es del 50–200 %.
+Choose color…	Elegir color…
+Choose each cursor independently. Default restores the original; Pack follows the cursor selector.	Elige cada cursor por separado. Predeterminado restaura el original; Paquete sigue al selector de cursor.
+Choose freehand drawing, movable points, or vibrato	Elige dibujo a mano alzada, puntos móviles o vibrato
+Choose Mixer track...	Elegir pista del mezclador...
+Choose Packs	Elegir paquetes
+Choose recording input	Elegir entrada de grabación
+Choose rhythm guide or edit the Chord Chart	Elige la guía rítmica o edita la hoja de acordes
+Choose the folder the files go to	Elige la carpeta de destino de los archivos
+Choose the interpolation for pitch curves or selected slide notes	Elige la interpolación para las curvas de tono o las notas de deslizamiento seleccionadas
+Choose the key or mouse gesture for this sequence	Elige la tecla o el gesto del ratón para esta secuencia
+Choose the reference track	Elige la pista de referencia
+Choose the same channel control lane to paste its events	Elige el mismo carril de control del canal para pegar sus eventos
+Choose this cursor's pack	Elige el paquete de este cursor
+Choose this icon's color	Elige el color de este icono
+Choose this icon's family	Elige la familia de este icono
+Choose what to show. Visibility is saved for this profile.	Elige qué mostrar. La visibilidad se guarda para este perfil.
+Choose which modifiers must be held	Elige qué modificadores deben mantenerse pulsados
+Choose which plugins to show	Elige qué plugins mostrar
+Choose your AI assistant	Elige tu asistente de IA
+Choose your headphones	Elige tus auriculares
+Chord	Acorde
+Chord quality	Calidad del acorde
+Chord root	Fundamental del acorde
+Chords added to the Playlist chord chart.	Acordes añadidos a la hoja de acordes de la Lista de pistas.
+Classic Clean, Soft, Square, Solid and Open are restrained variations of the original artwork.	Classic Clean, Soft, Square, Solid y Open son variantes sobrias de la ilustración original.
+Clean up audio in Tesla...	Limpiar el audio en Tesla...
+Clear bend	Borrar inflexión
+Clear current map	Borrar el mapa actual
+Clear pitch curves on the selected notes	Borrar las curvas de tono de las notas seleccionadas
+Clear search	Borrar búsqueda
+Clef	Clave
+Click a note in the Playlist occurrence you want to make unique.	Haz clic en una nota de la instancia de la Lista de pistas que quieras convertir en única.
+Click to copy or drag to a track	Haz clic para copiar o arrastra a una pista
+Click to insert or drag onto the map	Haz clic para insertar o arrastra sobre el mapa
+Click to place a style or paste · Drag to select clips	Haz clic para colocar un estilo o pegar · Arrastra para seleccionar clips
+Click to speak	Haz clic para hablar
+Clip everything	Recortar todo
+Clip normalization is already running	La normalización de clips ya está en curso
+Clips and takes	Clips y tomas
+Clips changed. Reopen Normalize.	Los clips cambiaron. Vuelve a abrir Normalizar.
+Clone this tab	Clonar esta pestaña
+Clone with links	Clonar con vínculos
+Cloned as {}	Clonado como {}
+Cloned {} channels	Clonados {} canales
+Close menu	Cerrar menú
+Close this tab	Cerrar esta pestaña
+closing AQUILA to reset settings	cerrar AQUILA para restablecer los ajustes
+Collapse structure	Contraer la estructura
+Collection root	Raíz de la colección
+Color…	Color…
+Common shortcuts	Atajos comunes
+Compare workspace colors with the start of this edit	Comparar los colores del espacio de trabajo con el inicio de esta edición
+Compensate for master latency	Compensar la latencia del máster
+Comping	Tomas
+Compound clips	Clips compuestos
+Confirm	Confirmar
+Confirm save as	Confirmar Guardar como
+Confirm the reassignment	Confirmar la reasignación
+Confirmation	Confirmación
+Connect	Conectar
+Connect a compatible AI assistant to read and edit your project.	Conecta un asistente de IA compatible para leer y editar tu proyecto.
+Console drive	Saturación de consola
+Consolidation cancelled because the selection or project changed.	Consolidación cancelada porque la selección o el proyecto cambiaron.
+Container	Contenedor
+Continuous scrolling	Desplazamiento continuo
+Control builder	Constructor de controles
+Controller mixer bank starts at Insert {}	El banco del mezclador del controlador empieza en el insert {}
+Controls hidden	Controles ocultos
+Copied clip effects	Efectos de clip copiados
+Copied {}	Copiado {}
+Copied {} {} events	Copiados {} eventos de {}
+Copy a clip effects chain first	Copia primero la cadena de efectos del clip
+Copy chain	Copiar cadena
+Copy chord	Copiar acorde
+Copy effect	Copiar efecto
+Copy hue, saturation, brightness and contrast	Copiar matiz, saturación, brillo y contraste
+Copy to B	Copiar a B
+Copy tone	Copiar tono
+Copy value	Copiar valor
+Copyright (C) 2026 ItsAlphaNeon and the upstream contributors.	Copyright (C) 2026 ItsAlphaNeon y los colaboradores originales.
+Correction depends on fit and individual headphones.	La corrección depende del ajuste y de los auriculares de cada persona.
+Could not export report: {e}	No se pudo exportar el informe: {e}
+Could not find the AI Assistant folder.	No se encontró la carpeta del asistente de IA.
+Could not import 	No se pudo importar 
+Could not load theme {name}: {e}	No se pudo cargar el tema {name}: {e}
+Could not open the official download page	No se pudo abrir la página oficial de descarga
+Could not open {}: {e}	No se pudo abrir {}: {e}
+Could not reset settings	No se pudieron restablecer los ajustes
+Could not save the theme: {error}	No se pudo guardar el tema: {error}
+Could not write {}: {e}	No se pudo escribir {}: {e}
+Count-in (clicks only)	Cuenta previa (solo clics)
+Count-in and pre-roll	Cuenta previa y pre-roll
+CPU	CPU
+Create a submenu in the first menu	Crear un submenú en el primer menú
+Create automation	Crear automatización
+Create automation clip	Crear clip de automatización
+Create automation: click, then move a control; click again to cancel	Crear automatización: haz clic, luego mueve un control; haz clic de nuevo para cancelar
+Create crossfade	Crear fundido cruzado
+Create from time selection...	Crear a partir de la selección de tiempo...
+Create instrument...	Crear instrumento...
+Create MIDI channels	Crear canales MIDI
+Create MIDI channels…	Crear canales MIDI…
+Create region (overlaps another region)	Crear región (se superpone a otra región)
+Create region...	Crear región...
+Credits	Créditos
+Crossfade from previous scene	Fundido cruzado desde la escena anterior
+Current Arrangement	Arreglo actual
+Custom filters	Filtros personalizados
+Custom layout saved	Diseño personalizado guardado
+Custom swatches	Muestras de color personalizadas
+Cut effect	Cortar efecto
+Data folder: {}	Carpeta de datos: {}
+Decline	Rechazar
+Decrease selected note velocity	Reducir la velocidad de las notas seleccionadas
+Default color	Color predeterminado
+Default device	Dispositivo predeterminado
+Delay audio output	Retrasar la salida de audio
+Delete all Playlist tracks	Eliminar todas las pistas de la Lista de pistas
+Delete all Playlist tracks...	Eliminar todas las pistas de la Lista de pistas...
+Delete chord	Eliminar acorde
+Delete effect chain	Eliminar cadena de efectos
+Delete filter group	Eliminar grupo de filtros
+Delete sample	Eliminar muestra
+Delete saved layout	Eliminar diseño guardado
+Delete saved map	Eliminar mapa guardado
+Delete scene	Eliminar escena
+Delete section	Eliminar sección
+Delete selected clips	Eliminar los clips seleccionados
+Delete selected notes	Eliminar las notas seleccionadas
+Delete the saved layout 	¿Eliminar el diseño guardado 
+Delete this copy	Eliminar esta copia
+Delete “{name}” from My Chains?	¿Eliminar “{name}” de Mis cadenas?
+Deleted {count} channels	Eliminados {count} canales
+Deleted {count} clip sources	Eliminadas {count} fuentes de clip
+Depth	Profundidad
+Design Full Mixer / Channel Strip controls, also used by Traditional insert knobs when selected.	Diseña los controles de Mezclador completo / tira de canal, que también usan las perillas de insert de Tradicional cuando se seleccionan.
+Detach to separate channel	Separar en un canal aparte
+Detailed table	Tabla detallada
+Detected: channel {}, controller {cc}	Detectado: canal {}, controlador {cc}
+Detecting transients...	Detectando transitorios...
+Dettato found no MIDI notes in this clip.	Dettato no encontró notas MIDI en este clip.
+Deverb in Tesla...	Quitar la reverberación en Tesla...
+Did not import {}	No se importó {}
+Direct hardware output	Salida directa de hardware
+Disarm recording	Desarmar la grabación
+Disarm the mixer input before recording from a different device	Desarma la entrada del mezclador antes de grabar desde otro dispositivo
+Disk recording: {e}	Grabación en disco: {e}
+Dismiss	Descartar
+Display preset name in preset selector	Mostrar el nombre del preajuste en el selector de preajustes
+Dock to	Acoplar a
+Don't ask again	No volver a preguntar
+Double selected note lengths	Duplicar la duración de las notas seleccionadas
+Down	Abajo
+Download and start	Descargar e iniciar
+Download MIDI extraction?	¿Descargar la extracción de MIDI?
+Download stem separation?	¿Descargar la separación de stems?
+Download the separation model (136 MB)?	¿Descargar el modelo de separación (136 MB)?
+Download the separation model (166 MB)?	¿Descargar el modelo de separación (166 MB)?
+Download the voice models to get started.	Descarga los modelos de voz para empezar.
+Downloading and verifying vocal tuning...	Descargando y verificando la afinación vocal...
+Downloading FFmpeg…	Descargando FFmpeg…
+Downloading the full Freesound library.	Descargando la biblioteca completa de Freesound.
+Downloading the Loop Starter pack. Progress appears below the waveform icon.	Descargando el paquete de Loop Starter. El progreso aparece bajo el icono de la forma de onda.
+Downloading the update	Descargando la actualización
+Downloading the update: {pct}%	Descargando la actualización: {pct} %
+Drag notes to tune. Edits survive slicing, trimming and moving clips.	Arrastra las notas para afinar. Los cambios se conservan al cortar, recortar y mover clips.
+Drag onto the graph or onto a cable; click to insert	Arrastra al gráfico o a un cable; haz clic para insertar
+Drag the canvas to pan	Arrastra el lienzo para hacer pan
+Drag the center to scroll through the song	Arrastra el centro para desplazarte por la canción
+Drag this edge to zoom the song timeline	Arrastra este borde para ampliar la línea de tiempo de la canción
+Drag to adjust the patch mix	Arrastra para ajustar la mezcla del patch
+Drag to adjust; select to assign a macro	Arrastra para ajustar; selecciona para asignar una macro
+Drag to change chord length	Arrastra para cambiar la duración del acorde
+Drag to change clip length	Arrastra para cambiar la duración del clip
+Drag to change section length	Arrastra para cambiar la duración de la sección
+Drag to scroll	Arrastra para desplazarte
+Drag to size	Arrastra para cambiar el tamaño
+Drag up or down to change follow strength	Arrastra hacia arriba o abajo para cambiar la intensidad de seguimiento
+Drag up or right to adjust the macro	Arrastra hacia arriba o a la derecha para ajustar la macro
+Drag up/down to change Mixer track	Arrastra hacia arriba/abajo para cambiar de pista del mezclador
+Drop a play style here · Scroll to move · Ctrl + wheel to zoom	Suelta aquí un estilo de ejecución · Desplázate para mover · Ctrl + rueda para ampliar
+Drop audio files on the arranger to add audio clips	Suelta archivos de audio en el arreglo para añadir clips de audio
+Drop one sample at a time on this part of the plugin	Suelta una muestra cada vez en esta parte del plugin
+Drop sample on Playlist track	Suelta la muestra en una pista de la Lista de pistas
+Drum separation	Separación de batería
+DRY	DRY
+Dry/wet preview: 0%, 50%, 100%. Set a face finish or color to replace the inherited artwork.	Vista previa dry/wet: 0 %, 50 %, 100 %. Define un acabado o un color de la cara para sustituir la ilustración heredada.
+Duck from source	Atenuar desde el origen
+Dumped {} notes to the piano roll	Volcadas {} notas en el editor de notas
+Duplicate as my theme	Duplicar como mi tema
+Duplicate scene	Duplicar escena
+Dynamics	Dinámica
+Easy · Automatic	Básico · Automático
+Echo delay / fat mode	Retardo de eco / modo fat
+Edit automation	Editar automatización
+Edit automation clip...	Editar clip de automatización...
+Edit automation in piano roll	Editar automatización en el editor de notas
+Edit cable level, mute or polarity	Editar nivel, silencio o polaridad del cable
+Edit contents	Editar contenido
+Edit current line	Editar la línea actual
+Edit in ML Arranger	Editar en ML Arranger
+Edit in Piano Roll	Editar en el editor de notas
+Edit list...	Editar lista...
+Edit MIDI	Editar MIDI
+Edit plug-in pages	Editar páginas del plugin
+Edit plug-in pages…	Editar páginas del plugin…
+Edit sample...	Editar muestra...
+Edit scene	Editar escena
+Edit selected chord	Editar el acorde seleccionado
+Edit sends and sidechains	Editar envíos y sidechains
+Edit sequence	Editar secuencia
+Edit sequence name	Editar nombre de la secuencia
+Edit shared patterns	Editar patrones compartidos
+Edit this layer's color	Editar el color de esta capa
+Edit this part	Editar esta parte
+Edit this source's pitch in its ARA editor	Editar el tono de esta fuente en su editor ARA
+Effect routing	Enrutamiento de efectos
+Effect unavailable	Efecto no disponible
+Effect: {e}	Efecto: {e}
+Enable MIDI output in Settings > MIDI	Activa la salida MIDI en Ajustes > MIDI
+Enable MPE in the instrument too; support depends on its patch.	Activa MPE también en el instrumento; la compatibilidad depende de su patch.
+Enable vocal tuning?	¿Activar la afinación vocal?
+Enter a chain name and keep at least one effect	Introduce un nombre para la cadena y conserva al menos un efecto
+Enter a color such as #E8D5A0, or clear to reset.	Introduce un color como #E8D5A0, o vacíalo para restablecer.
+Enter a controller number and name, for example 74 Filter cutoff	Introduce un número y un nombre de controlador; por ejemplo, 74 Corte del filtro
+Enter a cursor size from 50 to 200, or clear to reset.	Introduce un tamaño de cursor de 50 a 200, o vacíalo para restablecer.
+Enter a delay from -1000 to +1000 ms.	Introduce un retardo de -1000 a +1000 ms.
+Enter a delay from −{limit} to +{limit} ms	Introduce un retardo de −{limit} a +{limit} ms
+Enter a fraction up to 1 whole note, or divisions per quarter note.	Introduce una fracción de hasta 1 redonda o divisiones por negra.
+Enter a gain change from -60 to +24 dB.	Introduce un cambio de ganancia de -60 a +24 dB.
+Enter a number from {min} to {max}	Introduce un número de {min} a {max}
+Enter a pitch in semitones from -{limit} to +{limit}	Introduce un tono en semitonos de -{limit} a +{limit}
+Enter a preset name of 1–48 characters	Introduce un nombre de preajuste de 1–48 caracteres
+Enter a reference tuning between 220 and 880 Hz	Introduce una afinación de referencia entre 220 y 880 Hz
+Enter a tempo from 10 to 522 BPM.	Introduce un tempo de 10 a 522 BPM.
+Enter a tempo in BPM.	Introduce un tempo en BPM.
+Enter a timeline position in ticks.	Introduce una posición de la línea de tiempo en ticks.
+Enter grid swing from -95 to 95%.	Introduce el swing de la cuadrícula de -95 a 95 %.
+Enter the cue time in seconds.	Introduce el tiempo del cue en segundos.
+Enter the video start in seconds.	Introduce el inicio del video en segundos.
+Enter value...	Introducir valor...
+Enter volume in dB	Introduce el volumen en dB
+EQ	EQ
+Error	Error
+Event editor menu	Menú del editor de eventos
+Existing toolbar layouts and view options still apply.	Los diseños de barra de herramientas y las opciones de vista existentes siguen vigentes.
+Expand mixer	Expandir el mezclador
+Expand or collapse the submenu in this editor	Expandir o contraer el submenú en este editor
+Export all regions...	Exportar todas las regiones...
+Export audio... (Ctrl+R)	Exportar audio... (Ctrl+R)
+Export full report...	Exportar informe completo...
+Export loop...	Exportar bucle...
+Export MIDI file	Exportar archivo MIDI
+Export MP4	Exportar MP4
+Export pattern as MIDI...	Exportar patrón como MIDI...
+Export Selected…	Exportar seleccionados…
+Export this region...	Exportar esta región...
+Export video…	Exportar video…
+Export visualizer video...	Exportar video del visualizador...
+Export zipped project failed: {e}	Falló la exportación del proyecto comprimido: {e}
+Exported {}	Exportado {}
+Exported {} with {samples} samples	Exportado {} con {samples} muestras
+External clock sync	Sincronización de reloj externo
+External input	Entrada externa
+External sync offset (milliseconds)	Desfase de sincronización externa (milisegundos)
+Extract MIDI...	Extraer MIDI...
+Extracted {parts} editable MIDI tracks. Undo removes the extraction.	Extraídas {parts} pistas MIDI editables. Deshacer elimina la extracción.
+Fader gain in dB · click to enter a value	Ganancia del fader en dB · haz clic para introducir un valor
+Favourites	Favoritos
+Favourites are kept in the sample browser	Los favoritos se guardan en el navegador de muestras
+Female (higher range)	Femenina (rango más alto)
+FFmpeg could not be found after setup. Use Set up video playback in the Video track menu to retry.	No se encontró FFmpeg después de la configuración. Usa Configurar la reproducción de video en el menú de la pista Video para volver a intentarlo.
+Fill all insert channels with	Rellenar todos los canales de insert con
+Find a track by name or number...	Buscar una pista por nombre o número...
+Find an exact named host plugin and parameter; disambiguate with hosted_key or index. Returns host display units, normalized value, automation target and linked clip-local curves.	Busca un plugin host y un parámetro con nombre exacto; desambigua con hosted_key o index. Devuelve las unidades de visualización del host, el valor normalizado, el destino de automatización y las curvas vinculadas locales al clip.
+Find matches	Buscar coincidencias
+Find missing samples...	Buscar muestras que faltan...
+Fine tune	Afinación fina
+FL Studio factory content folder: {}	Carpeta de contenido de fábrica de FL Studio: {}
+Focus	Foco
+Focus the Playlist or Piano Roll to choose its snap grid	Enfoca la Lista de pistas o el editor de notas para elegir su cuadrícula de ajuste
+Follow	Seguir
+Follow a guide	Seguir una guía
+Follow audio level...	Seguir el nivel de audio...
+Follow chord root	Seguir la fundamental
+Follow console	Seguir la consola
+Follow guide hits	Seguir los golpes de la guía
+Follow Piano Roll typing snap	Seguir el ajuste de escritura del editor de notas
+Follow selection	Seguir la selección
+Follow source	Seguir el origen
+Follow the cursor pack	Seguir el paquete de cursores
+Follow the icon pack	Seguir el paquete de iconos
+Follow the song playhead across pages	Seguir el cursor de reproducción de la canción entre páginas
+Fonts: Cuprum, Barlow and Noto Sans Symbols (SIL Open Font License).	Fuentes: Cuprum, Barlow y Noto Sans Symbols (SIL Open Font License).
+For MCU, use the DAW input and MCU hardware mode. Keep keys on Generic MIDI.	Para MCU, usa la entrada DAW y el modo hardware MCU. Mantén las teclas en Generic MIDI.
+Forget assistant	Olvidar asistente
+FPS	FPS
+Free arrangement track / Unlink	Liberar pista de arreglo / Desvincular
+From this insert	Desde este insert
+Full mix (isolate drums)	Mezcla completa (aislar batería)
+Full Original mixer — vintage	Mezclador original completo — vintage
+FX	FX
+FX delta added below the source clip.	Delta FX añadido debajo del clip de origen.
+FX ENABLE	ACTIVAR FX
+Generate from folder	Generar desde carpeta
+Generate progression	Generar progresión
+Global pitch	Tono global
+Gradient color...	Color de degradado...
+Grid line style	Estilo de líneas de la cuadrícula
+Group Playlist tracks	Agrupar pistas de la Lista de pistas
+Halve selected note lengths	Reducir a la mitad la duración de las notas seleccionadas
+Headphone profile credits	Créditos de los perfiles de auriculares
+Hear chord	Escuchar acorde
+Hear previous take	Escuchar la toma anterior
+Hex	Hex
+Hide Visuals lane	Ocultar el carril Visuales
+Highest signal peak in dBFS · click to reset all peaks	Pico de señal más alto en dBFS · haz clic para restablecer todos los picos
+Highlight scale	Resaltar escala
+I could not map that request. Try one specific AQUILA action.	No pude relacionar esa solicitud. Prueba con una acción concreta de AQUILA.
+Icons: Tabler Icons (MIT), Lucide (ISC) and IconOven Stroke (MIT).	Iconos: Tabler Icons (MIT), Lucide (ISC) e IconOven Stroke (MIT).
+Import Chain…	Importar cadena…
+Import every track, or only this one	Importar todas las pistas o solo esta
+Import fonts you have permission to share. Export includes the font file.	Importa fuentes que tengas permiso para compartir. La exportación incluye el archivo de la fuente.
+Import Preview	Vista previa de importación
+Import profile...	Importar perfil...
+Imported {} as a new arrangement · {tracks} staves{omitted}	Importado {} como nuevo arreglo · {tracks} pentagramas{omitted}
+Imported {} into {destination} ({} notes)	Importado {} en {destination} ({} notas)
+importing a MIDI file	importar un archivo MIDI
+Include upper chord notes	Incluir las notas altas del acorde
+Includes required items.	Incluye los elementos necesarios.
+Increase project PPQ to use a grid finer than one tick.	Aumenta el PPQ del proyecto para usar una cuadrícula más fina que un tick.
+Increase selected note velocity	Aumentar la velocidad de las notas seleccionadas
+Information	Información
+Input delay compensation…	Compensación del retardo de entrada…
+Insert an audio effect	Insertar un efecto de audio
+Insert an effect into the selected Mixer track	Insertar un efecto en la pista del mezclador seleccionada
+Insert audio track above	Insertar una pista de audio encima
+Insert chord after this one	Insertar un acorde después de este
+Insert current controller value	Insertar el valor actual del controlador
+Insert from state	Insertar desde estado
+Insert passing chord	Insertar acorde de paso
+Insert track above	Insertar una pista encima
+Inspect current clip outputs	Revisar las salidas actuales del clip
+Inspector	Inspector
+Install FFmpeg on your system PATH to enable Playlist video on this platform.	Instala FFmpeg en el PATH del sistema para activar el video en la Lista de pistas en esta plataforma.
+Installing Melli	Instalando Melli
+Installing ML Audio Visualizer	Instalando ML Audio Visualizer
+Instrument tracks creates separate linked lanes.	Las pistas de instrumento crean carriles vinculados separados.
+Inversion	Inversión
+It comes with ABSOLUTELY NO WARRANTY. Licence: https://www.gnu.org/licenses/	Se ofrece SIN NINGUNA GARANTÍA. Licencia: https://www.gnu.org/licenses/
+It is free software: you can redistribute it and/or modify it under the terms	Es software libre: puedes redistribuirlo y/o modificarlo según los términos
+joining the shared project	unirse al proyecto compartido
+Just move your MIDI controller	Solo mueve tu controlador MIDI
+Keep current shortcuts	Conservar los atajos actuales
+Keep my beat exact	Mantener mi pulso exacto
+Keep take	Conservar la toma
+Keep the displayed color through palette and tone adjustments	Mantener el color mostrado durante los ajustes de paleta y tono
+Key	Tonalidad
+Key signature	Armadura de clave
+Keyboard	Teclado
+Keyboard layout	Diseño de teclado
+Knobs use Link to controller. MCU covers basic mixer and transport input.	Las perillas usan Vincular al controlador. MCU cubre la entrada básica de mezclador y transporte.
+Layouts	Diseños
+Leave this theme online	Dejar este tema en línea
+Left button	Botón izquierdo
+Legacy	Legacy
+Lemon live monitor	Monitor en vivo de Lemon
+Lemon MIDI Out	Lemon MIDI Out
+LFO	LFO
+LFO...	LFO...
+Licence: GNU General Public License, version 3 (the ASIO SDK it includes is version 3 only).	Licencia: GNU General Public License, versión 3 (el ASIO SDK que incluye es solo de versión 3).
+Licence: GNU General Public License, version 3 or later.	Licencia: GNU General Public License, versión 3 o posterior.
+License	Licencia
+Limit CPU usage	Limitar el uso de CPU
+Limit how far a note can bend in Pitch Draw	Limitar cuánto puede desviarse una nota en Pitch Draw
+Limit the score to selected Playlist track headers	Limitar la partitura a las cabeceras de las pistas seleccionadas en la Lista de pistas
+Linear (seconds)	Lineal (segundos)
+Link removed	Vínculo eliminado
+Link to parameter	Vincular al parámetro
+Link tracks using existing routing	Vincular pistas con el enrutamiento existente
+Linked channel {}, controller {cc} to {}	Canal {}, controlador {cc} vinculados a {}
+Linked channel {}, controller {} to {}	Canal {}, controlador {} vinculados a {}
+Linked {} parameters of {} to channel {}, controllers {} to {}	Vinculados {} parámetros de {} al canal {}, controladores {} a {}
+Listen	Escuchar
+Load mapped channel strip	Cargar tira de canal mapeada
+Load saved draft	Cargar borrador guardado
+Loaded {} in ML Arcade	Cargado {} en ML Arcade
+Local AI is currently available on Windows x64.	La IA local está disponible actualmente en Windows x64.
+Lock	Bloquear
+Lock active/mute state	Bloquear estado activo/silenciado
+Lock bar	Bloquear el compás
+Lock chord	Bloquear acorde
+Lock clip position	Bloquear la posición del clip
+Looking for plugins...	Buscando plugins...
+Loop all channels	Bucle de todos los canales
+Loop Starter	Loop Starter
+Loop Starter could not find the sample library folder.	Loop Starter no encontró la carpeta de la biblioteca de muestras.
+Loop step channels	Bucle de pasos por canal
+Loop type	Tipo de bucle
+Lower inversion	Bajar la inversión
+Make compound unique	Hacer único el compuesto
+Make room after the last master effect to add Master Assistant. No existing effects were replaced.	Haz sitio después del último efecto del máster para añadir Master Assistant. No se sustituyó ningún efecto existente.
+Make the selected Playlist occurrence unique	Hacer única la instancia seleccionada de la Lista de pistas
+Male (lower range)	Masculina (rango más bajo)
+Manual	Manual
+Marker timebase	Base de tiempo del marcador
+Master Assistant could not load. Check the application log and reinstall this release if needed.	No se pudo cargar Master Assistant. Revisa el registro de la aplicación y reinstala esta versión si es necesario.
+Master sync offset (milliseconds)	Desfase de sincronización del máster (milisegundos)
+Match existing melody	Adaptar a la melodía existente
+Measure the stopped song over [start_tick,end_tick), with Master and up to 32 mixer insert IDs. Start returns a job ID; poll status. Reports rendered audio, integrated LUFS, true peak, samples at/above full scale, and silence.	Mide la canción detenida en [start_tick,end_tick), con el máster y hasta 32 ID de insert del mezclador. Start devuelve un ID de trabajo; consulta el estado. Informa del audio renderizado, LUFS integrados, pico real, muestras en el fondo de escala o por encima y silencio.
+Measuring {} audio clips...	Midiendo {} clips de audio...
+Melodic - chords	Melódico - acordes
+Melodic - scales	Melódico - escalas
+Memory	Memoria
+Merge	Combinar
+Merge project...	Combinar proyecto...
+Metronome (Ctrl+M) - right-click for the sound and volume	Metrónomo (Ctrl+M) - clic derecho para el sonido y el volumen
+Metronome sound	Sonido del metrónomo
+Metronome volume	Volumen del metrónomo
+Mid	Medios
+Middle button	Botón central
+MIDI	MIDI
+MIDI controllers	Controladores MIDI
+MIDI extraction cancelled.	Extracción de MIDI cancelada.
+MIDI from	MIDI desde
+MIDI In	Entrada MIDI
+MIDI learn {n}: {}	Aprendizaje MIDI {n}: {}
+MIDI learn...	Aprendizaje MIDI...
+MIDI Out	Salida MIDI
+MIDI parts	Partes MIDI
+MIDI routing…	Enrutamiento MIDI…
+MIDI to	MIDI hacia
+MIDI Warp	Warp MIDI
+MIDI warp markers	Marcadores de warp MIDI
+Mini preview height	Altura de la mini vista previa
+Mix any pack, even with Default. Arrows choose; Default restores; Pack inherits. Color is optional.	Mezcla cualquier paquete, incluso con Predeterminado. Las flechas eligen; Predeterminado restaura; Paquete hereda. El color es opcional.
+Mix Lens applied Spectral Duck.	Mix Lens aplicó Spectral Duck.
+Mix Lens…	Mix Lens…
+Mix Prep applied. Undo restores the previous clips and routing.	Mix Prep aplicado. Deshacer restaura los clips y el enrutamiento anteriores.
+Mix Prep…	Mix Prep…
+Mixer cables hang still: the mixer is too slow to redraw them swinging (they try again with a new route or another current track)	Los cables del mezclador se quedan quietos: el mezclador es demasiado lento para redibujarlos balanceándose (lo reintentan con una nueva ruta o con otra pista actual)
+Mixer desk	Mesa del mezclador
+Mixer Options	Opciones del mezclador
+Mixer preset	Preajuste del mezclador
+ML Aero	ML Aero
+ML Arcade could not open this channel. {error}	ML Arcade no pudo abrir este canal. {error}
+ML Arranger	ML Arranger
+ML Arranger applied to the Playlist	ML Arranger aplicado a la Lista de pistas
+ML Audio Visualizer	ML Audio Visualizer
+ML Audio Visualizer files are missing. Try the download again. {SOURCE}	Faltan archivos de ML Audio Visualizer. Vuelve a intentar la descarga. {SOURCE}
+ML Audio Visualizer installed. Open an available Mixer slot to add it.	ML Audio Visualizer instalado. Abre un slot libre del mezclador para añadirlo.
+ML Audio Visualizer is installed	ML Audio Visualizer está instalado
+ML Pure Player is unavailable.	ML Pure Player no está disponible.
+ML Sampler did not take {path}	ML Sampler no aceptó {path}
+ML Sampler: {e}	ML Sampler: {e}
+ML STUDIO	ML STUDIO
+MOD	MOD
+Model	Modelo
+Modulation	Modulación
+MONITOR	MONITOR
+Monitor debug	Depuración del monitor
+Monitor external input	Monitorizar la entrada externa
+Monitor only — never applied to exports, stems or bounced tracks.	Solo monitorización — nunca se aplica a exportaciones, stems ni pistas renderizadas.
+Monitor settings saved to {}	Ajustes del monitor guardados en {}
+Monitoring off: mixer pickups exclude external input	Monitorización desactivada: las tomas del mezclador excluyen la entrada externa
+Mouse gestures need a click or drag binding.	Los gestos del ratón necesitan una acción asignada a clic o arrastre.
+Mouse wheel	Rueda del ratón
+Move 1 bar left	Mover 1 compás a la izquierda
+Move 1 bar right	Mover 1 compás a la derecha
+Move chord earlier	Mover el acorde antes
+Move chord later	Mover el acorde después
+Move content left	Mover el contenido a la izquierda
+Move content right	Mover el contenido a la derecha
+Move down within this menu	Mover hacia abajo en este menú
+Move earlier	Mover antes
+Move hint bar in toolbar	Mover la barra de ayuda a la barra de herramientas
+Move later	Mover después
+Move the MIDI controller for the first parameter	Mueve el controlador MIDI para el primer parámetro
+Move the MIDI controller for the track's volume	Mueve el controlador MIDI para el volumen de la pista
+Move this entry to the first menu or another submenu	Mover esta entrada al primer menú o a otro submenú
+Move this step down	Mover este paso hacia abajo
+Move this step up	Mover este paso hacia arriba
+Move to folder	Mover a la carpeta
+Move up within this menu	Mover hacia arriba en este menú
+Move {} to the system trash?	¿Mover {} a la papelera del sistema?
+Moved {} audio clips to separate tracks	Movidos {} clips de audio a pistas separadas
+MP4 encoder download: {}%	Descarga del codificador MP4: {} %
+Musical (bars and beats)	Musical (compases y pulsos)
+MusicXML import failed: {error}	Falló la importación de MusicXML: {error}
+Mute channel	Silenciar canal
+My bands	Mis bandas
+NAM / JSON capture…	Captura NAM / JSON…
+Neo-soul / R&B	Neo-soul / R&B
+Never	Nunca
+New folder...	Nueva carpeta...
+New project from the template {name}	Nuevo proyecto a partir de la plantilla {name}
+Next bars	Compases siguientes
+Next four instruments	Siguientes cuatro instrumentos
+Next four measures	Siguientes cuatro compases
+Next loop	Bucle siguiente
+Next page	Página siguiente
+Next section ›	Sección siguiente ›
+No ARA editors found in the plugin list	No se encontraron editores ARA en la lista de plugins
+No ARA pitch editors found	No se encontraron editores ARA de tono
+No audio inputs found: check Settings > Audio	No se encontraron entradas de audio: revisa Ajustes > Audio
+No automatable parameters	No hay parámetros automatizables
+No clips yet	Todavía no hay clips
+No confident chords were found in the selected clips.	No se encontraron acordes fiables en los clips seleccionados.
+No controller: nothing linked	Sin controlador: no se vinculó nada
+No controls match your search.	Ningún control coincide con tu búsqueda.
+No empty pattern is available.	No hay ningún patrón vacío disponible.
+No free effect slot on this track	No hay ningún slot de efecto libre en esta pista
+No items	No hay elementos
+No matches. Reset filters or search.	Sin coincidencias. Restablece los filtros o la búsqueda.
+No matching chains	No hay cadenas que coincidan
+No matching instruments	No hay instrumentos que coincidan
+No measured profile found. Try the brand or model number.	No se encontró ningún perfil medido. Prueba con la marca o el número de modelo.
+No MIDI controllers connected	No hay controladores MIDI conectados
+No missing samples found in {}	No se encontraron muestras faltantes en {}
+No pattern number is available	No hay ningún número de patrón disponible
+No receives	Sin recepciones
+No registration and no usage data. Release builds ask GitHub for updates	Sin registro ni datos de uso. Las versiones publicadas preguntan a GitHub por las actualizaciones
+No settings match. Try an area or control name.	Ningún ajuste coincide. Prueba con un área o el nombre de un control.
+No spare pattern number is available.	No hay ningún número de patrón libre disponible.
+No text colour reads on these surfaces: try the Brightness or Contrast knob	Ningún color de texto se lee bien sobre estas superficies: prueba la perilla Brillo o Contraste
+No tracks match. Try another name or number.	Ninguna pista coincide. Prueba con otro nombre o número.
+No visible commands	No hay comandos visibles
+Normal notes	Notas normales
+Normalize selection as a group	Normalizar la selección como grupo
+Normalize selection individually	Normalizar la selección individualmente
+Not Now · Use bundled sounds	Ahora no · Usar los sonidos incluidos
+Note color group	Grupo de color de notas
+Note recording	Grabación de notas
+Notes are recorded in the pattern. No free Playlist lane below has room for the full take.	Las notas se graban en el patrón. Ningún carril libre de la Lista de pistas debajo tiene espacio para la toma completa.
+nudge +	ajuste +
+of the GNU General Public License, version 3 or (at your option) any later version.	de la GNU General Public License, versión 3 o (a tu elección) cualquier versión posterior.
+Off by default. No model downloads or background AI processing.	Desactivado por defecto. No descarga modelos ni procesa IA en segundo plano.
+One-time download. Speech stays on this computer.	Descarga única. La voz se queda en este equipo.
+Only audio and automation channels go on the playlist; drop a pattern instead	En la Lista de pistas solo van canales de audio y de automatización; suelta un patrón en su lugar
+Only one	Solo uno
+Open audio file	Abrir archivo de audio
+Open chord workspace	Abrir editor de acordes
+Open current editor	Abrir editor actual
+Open editor	Abrir editor
+Open independent editor	Abrir editor independiente
+Open instrument	Abrir instrumento
+Open mixer track state	Abrir estado de la pista del mezclador
+Open ML Audio Visualizer	Abrir ML Audio Visualizer
+Open original plug-in window	Abrir ventana original del plugin
+Open synth	Abrir sintetizador
+Open the compound clip's contents to slice or slip its members.	Abre el contenido del clip compuesto para cortar o deslizar sus elementos.
+Open the full insert chain	Abrir la cadena de insert completa
+Open your audio device to detect its outputs	Abre tu dispositivo de audio para detectar sus salidas
+Opened {} · restore {name} in Playlist → Arranger → Studio sounds	Abierto {} · restaura {name} en la Lista de pistas → Arreglista → Sonidos de estudio
+opening an unnamed draft	abrir un borrador sin nombre
+opening another project	abrir otro proyecto
+Opening {url}	Abriendo {url}
+or drag samples here	o arrastra muestras aquí
+OS	OS
+Other MIDI CC	Otros CC MIDI
+Others	Otros
+Override global mapping...	Sobrescribir la asignación global...
+Override temporary mapping...	Sobrescribir la asignación temporal...
+Pack	Paquete
+Pack color	Color del paquete
+Pads	Pads
+Paint linked copies	Pintar copias vinculadas
+PAN	PAN
+Parameter options	Opciones del parámetro
+Params	Parámetros
+Part colors	Colores de las partes
+Parts ›	Partes ›
+Paste chain	Pegar cadena
+Paste chord	Pegar acorde
+Paste effect	Pegar efecto
+Paste tone	Pegar tono
+Paste value	Pegar valor
+PAT	PAT
+PATTERN	PATRÓN
+Peak dBFS · click to reset peaks	Pico dBFS · haz clic para restablecer los picos
+Percussions	Percusiones
+Performance and scale options	Opciones de interpretación y escala
+Performance monitor style	Estilo del monitor de rendimiento
+Performance recorded: {n} clip{}	Interpretación grabada: {n} clip{}
+Performances	Interpretaciones
+Piano roll - arpeggiator	Editor de notas - arpegiador
+Piano roll - strumizer	Editor de notas - strumizer
+Piano roll: no channel selected	Editor de notas: ningún canal seleccionado
+Pitch	Tono
+Pitch Draw wheel range	Rango de rueda de Pitch Draw
+Pitch labels inside notes	Etiquetas de tono dentro de las notas
+Pitch spelling	Ortografía de las alturas
+Place in Playlist sequence	Colocar en la secuencia de la Lista de pistas
+Play truncated notes in clips: {}	Reproducir notas truncadas en los clips: {}
+Player volume · Drag vertically or scroll	Volumen del intérprete · Arrastra en vertical o desplázate
+Players & sounds	Intérpretes y sonidos
+Playlist regions cannot overlap.	Las regiones de la Lista de pistas no pueden superponerse.
+Playlist selection	Selección de la Lista de pistas
+Playlist video is ready. Use Tracks > Import video to add a file.	El video de la Lista de pistas está listo. Usa Pistas > Importar video para añadir un archivo.
+Playlist video setup cancelled.	Configuración del video de la Lista de pistas cancelada.
+Plugin discovery	Búsqueda de plugins
+Plugin picker - insert instrument...	Selector de plugins - insertar instrumento...
+Plugin: {e}	Plugin: {e}
+Plugin: {message}	Plugin: {message}
+POLY	POLY
+Port	Puerto
+Positive offset places recorded audio later.	Un desfase positivo coloca el audio grabado más tarde.
+Pre-roll (play before recording)	Pre-roll (reproducir antes de grabar)
+Pre-roll duration	Duración del pre-roll
+Precount duration	Duración de la cuenta previa
+Preferred format	Formato preferido
+Prepare stems…	Preparar stems…
+Preparing audio for the current tempo before export...	Preparando el audio para el tempo actual antes de exportar...
+Preparing audio for the current tempo...	Preparando el audio para el tempo actual...
+Preparing current audio edits and samples before rendering...	Preparando las ediciones de audio y las muestras actuales antes de renderizar...
+Preparing MIDI extraction...	Preparando la extracción de MIDI...
+Preparing score export…	Preparando la exportación de la partitura…
+Preparing stem separation...	Preparando la separación de stems...
+Preserve sends and sidechains	Conservar envíos y sidechains
+Press the key and any modifiers together	Pulsa la tecla y los modificadores juntos
+Prev	Ant.
+Preview bundled sounds	Escuchar los sonidos incluidos
+Preview this saved theme	Previsualizar este tema guardado
+Preview · Change the colors at the bottom and top of each level band.	Vista previa · Cambia los colores de la parte inferior y superior de cada banda de nivel.
+Previous	Anterior
+Previous bars	Compases anteriores
+Previous four instruments	Cuatro instrumentos anteriores
+Previous four measures	Cuatro compases anteriores
+Previous loop	Bucle anterior
+Previous page	Página anterior
+Profile…	Perfil…
+Project clean-up	Limpieza del proyecto
+Project import report	Informe de importación del proyecto
+Project key and scale	Tonalidad y escala del proyecto
+Project loading was interrupted	La carga del proyecto se interrumpió
+Project not found	Proyecto no encontrado
+Project not supported	Proyecto no compatible
+Project numerator...	Numerador del proyecto...
+Project saved with plugin settings warning	Proyecto guardado con una advertencia sobre los ajustes de plugins
+Proposal	Propuesta
+Quick Sidechain	Sidechain rápido
+Quick slots	Slots rápidos
+Raise inversion	Subir la inversión
+Randomize Channels	Aleatorizar canales
+Reading MusicXML…	Leyendo MusicXML…
+Reading reference video...	Leyendo el video de referencia...
+Ready. Pitch and timing edits remain independently editable.	Listo. Los cambios de tono y de tiempo siguen siendo editables por separado.
+Reanalyse vocal?	¿Volver a analizar la voz?
+REC	REC
+Recall saved map	Recuperar el mapa guardado
+Recent parameters	Parámetros recientes
+Record from	Grabar desde
+Recording and monitoring	Grabación y monitorización
+Recording filter	Filtro de grabación
+Recording into the pattern. No free Playlist lane below has room for the take.	Grabando en el patrón. Ningún carril libre de la Lista de pistas debajo tiene espacio para la toma.
+Recording lead-in	Pre-roll de grabación
+Recording mode	Modo de grabación
+Recover project	Recuperar proyecto
+Recovered autosave. Use Save As to choose a project filename.	Se recuperó el autoguardado. Usa Guardar como para elegir un nombre de archivo de proyecto.
+Redo chord edit	Rehacer la edición del acorde
+Refresh Browser	Actualizar el navegador
+Refresh shared themes	Actualizar los temas compartidos
+Region	Región
+Relocate events	Reubicar eventos
+Remove	Quitar
+Remove ARA edits (use original audio)	Quitar las ediciones ARA (usar el audio original)
+Remove audio-level link	Quitar el vínculo de nivel de audio
+Remove collection	Quitar colección
+Remove collection...	Quitar colección...
+Remove copied favorite	Quitar favorito copiado
+Remove divider	Quitar divisor
+Remove folder	Quitar carpeta
+Remove folder...	Quitar carpeta...
+Remove from Loop Starter	Quitar de Loop Starter
+Remove from map	Quitar del mapa
+Remove from this collection	Quitar de esta colección
+Remove grid or swing preset	Quitar preajuste de cuadrícula o swing
+Remove instrument...	Quitar instrumento...
+Remove link	Quitar vínculo
+Remove Melli's downloaded model and runtime files? You can download them again from Help. Your saved notes stay in the data folder; use Memory > Forget everything to erase them.	¿Quitar el modelo y los archivos de ejecución descargados de Melli? Puedes volver a descargarlos desde Ayuda. Tus notas guardadas permanecen en la carpeta de datos; usa Memoria > Olvidar todo para borrarlas.
+Remove only the online copy	Quitar solo la copia en línea
+Remove region (keep clips)	Quitar región (conservar clips)
+Remove swing preset	Quitar preajuste de swing
+Remove the submenu and keep its entries	Quitar el submenú y conservar sus entradas
+Remove this override and restore inherited behavior	Quitar esta sobrescritura y restaurar el comportamiento heredado
+Remove this step	Quitar este paso
+Removed from the shared library	Quitado de la biblioteca compartida
+Removed search folder {}	Carpeta de búsqueda {} quitada
+Removed {} from the browser	Se quitó {} del navegador
+Rename collection...	Renombrar colección...
+Rename compound clip...	Renombrar clip compuesto...
+Rename filter group	Renombrar grupo de filtros
+Rename folder...	Renombrar carpeta...
+Rename section	Renombrar sección
+Rename separator...	Renombrar separador...
+Rename…	Renombrar…
+Render armed tracks to wave file(s)...	Renderizar las pistas armadas en archivo(s) wave...
+Render failed: {}: {e}	Error al renderizar: {}: {e}
+Render selected tracks to wave file(s)...	Renderizar las pistas seleccionadas en archivo(s) wave...
+Render the clip's sampler trim or reverse processing to audio before tuning	Renderizar en audio el recorte o la inversión del muestreador del clip antes de afinar
+Rendering and encoding video...	Renderizando y codificando el video...
+Rendering the Master mix...	Renderizando el mix del máster...
+Reopen the project to apply external plug-in recovery mode.	Vuelve a abrir el proyecto para aplicar el modo de recuperación de plugins externos.
+Repeat last…	Repetir la última…
+Replace existing export?	¿Reemplazar la exportación existente?
+Replace shortcut	Reemplazar atajo
+Replace source playback	Reemplazar la reproducción de la fuente
+Replace template	Reemplazar plantilla
+Reset 	Restablecer 
+Reset all artwork	Restablecer todos los gráficos
+Reset all icon and cursor choices and colors; Apply or Cancel in the header	Restablece todas las opciones y colores de iconos y cursores; Aplica o Cancela en el encabezado
+Reset all settings	Restablecer todos los ajustes
+Reset colors	Restablecer colores
+Reset fades	Restablecer fundidos
+Reset filters and search	Restablecer filtros y búsqueda
+Reset inversion	Restablecer la inversión
+Reset Mixer tracks	Restablecer las pistas del mezclador
+Reset section	Restablecer sección
+Reset strength to 0%	Restablecer la intensidad a 0 %
+Reset strip sections	Restablecer secciones de la tira
+Reset tension	Restablecer tensión
+Reset this menu	Restablecer este menú
+Reset to automatic	Restablecer a automático
+Reset to green	Volver al verde
+Reset to stock layout	Restablecer el diseño original
+Resize notes from left edge	Redimensionar notas desde el borde izquierdo
+restarting to update	reiniciar para actualizar
+Restore the cursor pack's color	Restaurar el color del paquete de cursores
+Restore the inherited icon color	Restaurar el color heredado del icono
+Restore the original layout and visibility of this menu	Restaurar el diseño y la visibilidad originales de este menú
+Restore this icon's inherited color	Restaurar el color heredado de este icono
+Restore this section's colors, styles and area adjustments	Restaurar los colores, estilos y ajustes de área de esta sección
+Retro audio capture on: keeps the last {} minute(s) of what plays	Captura de audio retrospectiva activada: conserva los últimos {} minuto(s) de lo que suena
+Retry	Reintentar
+Retrying vocal correction...	Reintentando la corrección vocal...
+Return to pattern editing	Volver a la edición de patrones
+Revert	Revertir
+Reverted to {n}	Restaurado a {n}
+reverting to the last backup	volver a la última copia de seguridad
+Right button	Botón derecho
+Route a source track to this insert first	Enruta primero una pista de origen a este insert
+Route selected channels to consecutive mixer tracks...	Enrutar los canales seleccionados a pistas consecutivas del mezclador...
+Route to free mixer track	Enrutar a una pista libre del mezclador
+Route to Master	Enrutar al máster
+ROW	FILA
+Run the previous action several times	Ejecutar la acción anterior varias veces
+Safe mode	Modo seguro
+Sample file unavailable: {}	Archivo de muestra no disponible: {}
+Samples not zipped	Muestras no incluidas en el ZIP
+Save a local copy and apply this theme	Guardar una copia local y aplicar este tema
+Save as template failed: {e}	Error al guardar como plantilla: {e}
+Save as template: no user folder	Guardar como plantilla: falta la carpeta de usuario
+Save channel state as...	Guardar el estado del canal como...
+Save current swing...	Guardar el swing actual...
+Save failed: {e}	Error al guardar: {e}
+Save grid preset...	Guardar preajuste de cuadrícula...
+Save layout	Guardar diseño
+Save map as…	Guardar mapa como…
+Save named progression...	Guardar progresión con nombre...
+Save preset	Guardar preajuste
+Save sequence name	Guardar nombre de secuencia
+Save setup on Desktop	Guardar configuración en el Escritorio
+Save the changes to 	Guardar los cambios en 
+Save the changes to the new project before {doing}?	¿Guardar los cambios en el proyecto nuevo antes de {doing}?
+Save this appearance in a local slot	Guardar este aspecto en un slot local
+Save this draft	Guardar este borrador
+Saved backup snapshot for background writing	Instantánea de copia de seguridad guardada para escribir en segundo plano
+Saved output pair unavailable	Par de salidas guardado no disponible
+Saved project, but original automation values could not be saved: {e}	Proyecto guardado, pero no se han podido guardar los valores de automatización originales: {e}
+Saved slot {}. Apply to keep it.	Slot {} guardado. Aplica para conservarlo.
+Saved {name}	Guardado {name}
+Saved {}	Guardado {}
+Scale	Escala
+Scale degree	Grado de escala
+Scale levels: show a note property in the Control lane first	Niveles de escala: muestra primero una propiedad de nota en el carril de control
+Scale Notes Only	Solo notas de la escala
+Scales	Escalas
+Scaling	Escalado
+Scan after completing the plugin installation	Escanear al completar la instalación del plugin
+Scan effects or add a plug-in first	Escanea efectos o añade primero un plugin
+Scan for ARA editors...	Buscar editores ARA...
+Scan for ARA editors…	Buscar editores ARA…
+Scan Plugins	Escanear plugins
+Scene controls	Controles de escena
+Scene controls…	Controles de escena…
+Score Editor	Editor de partitura
+Scroll down	Desplazar hacia abajo
+Scroll through the timeline · Ctrl + wheel to zoom	Desplazar por la línea de tiempo · Ctrl + rueda para el zoom
+Scroll to move · Ctrl + wheel to zoom	Desplazar para mover · Ctrl + rueda para el zoom
+Scroll up	Desplazar hacia arriba
+Search for a compatible action	Buscar una acción compatible
+Search headphone models...	Buscar modelos de auriculares...
+Search plugins	Buscar plugins
+Sections & chords	Secciones y acordes
+Select a channel to receive these MIDI notes	Selecciona un canal que reciba estas notas MIDI
+Select a note, or open Arrangement mode for staff settings	Selecciona una nota o abre el modo Arreglo para ajustar el pentagrama
+Select an audio clip to normalize	Selecciona un clip de audio para normalizar
+Select an instrument channel to type chords.	Selecciona un canal de instrumento para escribir acordes.
+Select audio input	Seleccionar entrada de audio
+Select editable audio clips with their sample files linked. Locked, frozen, comp and ARA clips are skipped.	Selecciona clips de audio editables con sus archivos de muestra vinculados. Se omiten los clips bloqueados, congelados, de comp y ARA.
+Select effects with Ctrl/Cmd-click, then choose Save as chain	Selecciona los efectos con Ctrl/Cmd+clic y luego elige Guardar como cadena
+Select module · drag to move · double-click for its editor	Selecciona un módulo · arrastra para moverlo · doble clic para abrir su editor
+Select next	Seleccionar siguiente
+Select one or more effects in the plugin list, then choose Save as chain	Selecciona uno o más efectos en la lista de plugins y luego elige Guardar como cadena
+Select previous	Seleccionar anterior
+Select region	Seleccionar región
+Select two or more Mixer inserts playing audio clips in the same Playlist passage	Selecciona dos o más inserts del mezclador que reproduzcan clips de audio en el mismo pasaje de la Lista de pistas
+Select what to import	Selecciona qué importar
+Selected clip gains reset to 0 dB	Ganancias de los clips seleccionados restablecidas a 0 dB
+Selected notes	Notas seleccionadas
+Send to this channel	Enviar a este canal
+Send VST3 output notes to	Enviar notas de salida VST3 a
+Sent sample selection to the plugin	Selección de muestra enviada al plugin
+Separator arrow style	Estilo de flecha del separador
+Sequence	Secuencia
+Set cue time in seconds...	Establecer tiempo de cue en segundos...
+Set dynamic wallpaper / HTML document...	Establecer fondo de pantalla dinámico / documento HTML...
+Set from	Establecer desde
+Set pattern time signature...	Establecer compás del patrón...
+Set starting value…	Establecer valor inicial…
+Set the console character for your channels and mix bus.	Ajusta el carácter de consola para tus canales y el bus mix.
+Set to	Establecer en
+Set up a shortcut or gesture	Configura un atajo o un gesto
+Set value…	Establecer valor…
+Set...	Establecer...
+Settings > General > Display can override the theme's cursor size. Individual choices override the selected pack.	Ajustes > General > Pantalla puede anular el tamaño del cursor del tema. Las elecciones individuales anulan el paquete seleccionado.
+Several patterns overlap here. Select a note in the intended clip, then enter the note.	Aquí se superponen varios patrones. Selecciona una nota en el clip deseado y luego introduce la nota.
+Shared chord chart · Drop chords or click to set the insertion bar	Hoja de acordes compartida · Arrastra acordes o haz clic para fijar la barra de inserción
+Shortcuts applied	Atajos aplicados
+Shorter buffers respond faster. Larger buffers help with clicks during playback.	Los búferes más cortos responden más rápido. Los búferes más grandes ayudan con los clics durante la reproducción.
+Show a named group of commands together in this menu	Mostrar juntas en este menú un grupo de comandos con nombre
+Show all	Mostrar todo
+Show all inserts	Mostrar todos los inserts
+Show assigned shortcuts only	Mostrar solo los atajos asignados
+Show clip picker panel	Mostrar el panel del selector de clips
+Show current Mixer track	Mostrar la pista actual del mezclador
+Show effects panel	Mostrar panel de efectos
+Show help in a web browser	Mostrar la ayuda en un navegador web
+Show import report	Mostrar informe de importación
+Show in folder	Mostrar en la carpeta
+Show info on opening: {}	Mostrar información al abrir: {}
+Show mixer inputs	Mostrar entradas del mezclador
+Show none	Mostrar ninguno
+Show notes	Mostrar notas
+Show or hide this entry	Mostrar u ocultar esta entrada
+Show original MIDI archive	Mostrar archivo MIDI original
+Show original waveform	Mostrar forma de onda original
+Show processed waveform	Mostrar forma de onda procesada
+Show Roman numerals	Mostrar números romanos
+Show same-instrument notes as solid	Mostrar como sólidas las notas del mismo instrumento
+Showing processed Mixer output. Choose Show processed waveform again to refresh after edits.	Se muestra la salida procesada del mezclador. Elige de nuevo Mostrar forma de onda procesada para actualizar tras los cambios.
+Sidechain input...	Entrada de sidechain...
+Sidechain send added. Choose the input in the effect if it supports one.	Envío de sidechain añadido. Elige la entrada en el efecto si lo admite.
+Sidechain sources are selected on mixer effects	Las fuentes de sidechain se eligen en los efectos del mezclador
+Silence stripped. Undo restores the original clips.	Silencio eliminado. Deshacer restaura los clips originales.
+Skin: {}	Skin: {}
+Slice at transients…	Cortar en transitorios…
+Sliced at {} transients	Cortado en {} transitorios
+SNAP	AJUSTE
+Snap drawn / moved notes	Ajustar notas dibujadas / movidas
+Snap MIDI keyboard	Ajustar teclado MIDI
+Snap relative to grid	Ajustar a la cuadrícula
+Snap selected notes	Ajustar notas seleccionadas
+Snap selected notes now	Ajustar ahora las notas seleccionadas
+Snap typing keyboard	Ajustar teclado de escritura
+Snap: {}	Ajuste: {}
+Solo channel	Canal en solo
+Solo player	Intérprete en solo
+Some commands only appear when they apply to the current selection.	Algunos comandos solo aparecen cuando se aplican a la selección actual.
+SONG	SONG
+Song marker jump: in SONG mode	Salto a marcador de canción: en modo SONG
+Song part	Parte de canción
+Sort files by	Ordenar archivos por
+Sound and performance	Sonido e interpretación
+Source Project	Proyecto de origen
+Space	Espacio
+Special	Especial
+Split plugin outputs to consecutive inserts	Separar las salidas del plugin en inserts consecutivos
+Stamp chord on grid	Colocar acorde en la cuadrícula
+Start AQUILA and new projects with 	Iniciar AQUILA y los proyectos nuevos con 
+Start independent ARA editing	Iniciar edición ARA independiente
+Start on input options	Opciones de inicio al recibir señal
+starting a new project	iniciar un proyecto nuevo
+Steinberg Media Technologies GmbH.	Steinberg Media Technologies GmbH.
+Stem separation	Separación de stems
+Stems to extract	Stems que extraer
+Step properties -	Propiedades del paso -
+Step Sequencer	Secuenciador de pasos
+Steps	Pasos
+STEREO	ESTÉREO
+Stereo	Estéreo
+Stock note lengths	Duraciones de nota estándar
+Stop a clip preview before starting another (8 active previews).	Detén la vista previa de un clip antes de iniciar otra (8 vistas previas activas).
+Stop playback and recording before using Time Warp.	Detén la reproducción y la grabación antes de usar Time Warp.
+Stop playback before generating plugin pictures.	Detén la reproducción antes de generar las imágenes de los plugins.
+Stop playback or recording before restarting to update.	Detén la reproducción o la grabación antes de reiniciar para actualizar.
+Stop playback to preview a pattern in the Clip Picker.	Detén la reproducción para escuchar un patrón en el selector de clips.
+Stop recording before jumping the playhead.	Detén la grabación antes de mover el cursor de reproducción.
+Stop recording before resetting settings.	Detén la grabación antes de restablecer los ajustes.
+Stopping MIDI extraction...	Deteniendo la extracción MIDI...
+Stopping stem separation...	Deteniendo la separación de stems...
+STR	STR
+Strip sections	Secciones de la tira
+Strip silence	Quitar los silencios
+Studio sounds	Sonidos de estudio
+Subgenre	Subgénero
+Summing	Suma
+Summing Simulation	Simulación de suma
+Swap A / B	Intercambiar A / B
+SWING	SWING
+Swing	Swing
+Swing presets	Preajustes de swing
+Switch between the active pattern and the Playlist arrangement	Cambiar entre el patrón activo y el arreglo de la Lista de pistas
+Switch category / alphabetical sorting	Cambiar orden por categoría / alfabético
+Switch pitch editing tool	Cambiar herramienta de edición de tono
+Sync	Sync
+Tablet (alternate)	Tableta (alternativa)
+Tablet (default)	Tableta (predeterminada)
+Tags	Etiquetas
+Tags:	Etiquetas:
+TAP	TAP
+Target	Objetivo
+Target links	Enlaces de destino
+TEMPO	TEMPO
+Tempo-synced LFO	LFO sincronizado con el tempo
+Text colour changed so the text reads (Ctrl+Z undoes)	Color del texto cambiado para que se lea (Ctrl+Z lo deshace)
+Text is hard to read on some surfaces with these colours.	El texto es difícil de leer en algunas superficies con estos colores.
+That cue would put tempo outside 10 to 522 BPM or before the previous anchor.	Ese cue pondría el tempo fuera de 10 a 522 BPM o antes del ancla anterior.
+That feedback output is already paired with another MIDI input.	Esa salida de feedback ya está emparejada con otra entrada MIDI.
+The arrangement changed. Select the notes and try again.	El arreglo ha cambiado. Selecciona las notas y vuelve a intentarlo.
+The arranger is empty: nothing to play as a song	El arreglista está vacío: no hay nada que reproducir como canción
+The clipboard holds no audio	El portapapeles no contiene audio
+The clips changed. Reopen Strip silence.	Los clips han cambiado. Vuelve a abrir Quitar los silencios.
+The data folder 	La carpeta de datos 
+The featured appearance supplies these colors and styles.	La apariencia destacada proporciona estos colores y estilos.
+The featured appearance supplies this area's other colors and styles.	La apariencia destacada proporciona los demás colores y estilos de esta área.
+The file goes from your themes folder.	El archivo proviene de tu carpeta de temas.
+The guide or timing changed. Add the player again.	La guía o los tiempos han cambiado. Añade de nuevo el intérprete.
+The instrument the new channels play	El instrumento que tocan los canales nuevos
+The pattern isn't empty:	El patrón no está vacío:
+The plugin could not restore this undo step	El plugin no ha podido restaurar este paso de deshacer
+The plugin did not take the value	El plugin no ha aceptado el valor
+The project changed during alignment analysis. Run the analysis again.	El proyecto ha cambiado durante el análisis de alineación. Vuelve a ejecutar el análisis.
+The selected clips or chord chart changed. Extract again on the current selection.	Los clips o la hoja de acordes seleccionados han cambiado. Vuelve a extraer sobre la selección actual.
+The toolbar preset could not be read	No se ha podido leer el preajuste de la barra de herramientas
+The visible part of this sample is silent. Choose Stretch clip edges to stretch it manually, or choose a bar length under Stretch / fit options.	La parte visible de esta muestra está en silencio. Elige Estirar por los bordes del clip para estirarla a mano, o elige una longitud en compases en las opciones de estirar / ajustar.
+The visualizer download is unavailable for this platform	La descarga del visualizador no está disponible en esta plataforma
+Theme changes applied	Cambios del tema aplicados
+Theme exported to {} with its wallpaper. Keep both files together.	Tema exportado a {} con su fondo de pantalla. Mantén juntos los dos archivos.
+Theme files store the standard appearance.	Los archivos de tema guardan la apariencia estándar.
+Theme name	Nombre del tema
+Theme shared in Browser › Themes	Tema compartido en Navegador › Temas
+Theme: {name}	Tema: {name}
+Theme: {name} ({} skin)	Tema: {name} (skin {})
+Theme: {} (the skin's own colours)	Tema: {} (colores propios de la skin)
+There is no backup of 	No hay copia de seguridad de 
+This action requires its editor context.	Esta acción requiere el contexto de su editor.
+This device exposes no additional stereo pairs	Este dispositivo no ofrece más pares estéreo
+This effect is not loaded (its plugin was not found)	Este efecto no está cargado (no se encontró su plugin)
+This file is the original imported project. Use Save As to save your AQUILA copy under a different name.	Este archivo es el proyecto original importado. Usa Guardar como para guardar tu copia de AQUILA con otro nombre.
+This part of the plugin does not accept files	Esta parte del plugin no acepta archivos
+This plugin does not take dropped files	Este plugin no acepta archivos arrastrados
+This plugin has no parameters to link	Este plugin no tiene parámetros que vincular
+This slot's plugin is not hosted (no AQUILA version of it yet)	El plugin de este slot no está alojado (aún no hay una versión de AQUILA)
+Time signature conflict	Conflicto de compás
+To try it again without external plug-ins, turn on Open projects with external plug-ins disabled in Settings > Plugins, then open the project or a backup.	Para volver a intentarlo sin plugins externos, activa Abrir proyectos con los plugins externos desactivados en Ajustes > Plugins y luego abre el proyecto o una copia de seguridad.
+Toggle channel effects	Activar o desactivar los efectos del canal
+Toggle custom components on the Mixer	Activar o desactivar los componentes personalizados en el mezclador
+Toggle staff note entry	Activar o desactivar la entrada de notas
+Toolbar preset deleted: {}	Preajuste de la barra de herramientas eliminado: {}
+Toolbar preset saved: {}	Preajuste de la barra de herramientas guardado: {}
+Toolbar preset: {}	Preajuste de la barra de herramientas: {}
+Toolbar presets need a user folder	Los preajustes de la barra de herramientas necesitan una carpeta de usuario
+Top	Arriba
+Trace a channel row or Mixer track downstream through sends to Master. Reports mute, zero gain, disconnected outputs and sidechain-only sends. Optional completed measurement job adds signal levels from that render.	Rastrea una fila de canal o una pista del mezclador aguas abajo a través de los envíos hasta el máster. Informa de pistas silenciadas, ganancia cero, salidas desconectadas y envíos solo de sidechain. Opcionalmente, un trabajo de medición completado añade los niveles de señal de ese render.
+Track cleanup	Limpieza de pistas
+Track type and routing	Tipo de pista y enrutamiento
+Tracking	Seguimiento
+Try again with a local project open.	Vuelve a intentarlo con un proyecto local abierto.
+Tune to this reference vocal…	Afinar a esta voz de referencia…
+Tuned {n} takes. Open Vocal Tuning to edit the notes	{n} tomas afinadas. Abre Afinación vocal para editar las notas
+Tuplets	Grupos irregulares
+Turn into automation clip	Convertir en clip de automatización
+Turning this off immediately revokes access. Audio keeps running.	Desactivarlo revoca el acceso de inmediato. El audio sigue funcionando.
+Type a name for the theme	Escribe un nombre para el tema
+Type a progression...	Escribe una progresión...
+Type in input level…	Escribe el nivel de entrada…
+Type in value...	Escribe un valor...
+Typing keyboard base octave {}	Octava base del teclado de escritura {}
+UI font imported	Fuente de la interfaz importada
+Unavailable	No disponible
+Undo chord edit	Deshacer edición de acorde
+Undo draft edit	Deshacer edición del borrador
+Undo last edit	Deshacer última edición
+Undo the most recent change to this menu	Deshacer el último cambio en este menú
+Unique	Único
+Unlock or unfreeze the compound clip before deleting it.	Desbloquea o descongela el clip compuesto antes de eliminarlo.
+Unlock or unfreeze the compound clip before moving it.	Desbloquea o descongela el clip compuesto antes de moverlo.
+Unlock or unfreeze the instrument track before dropping MIDI.	Desbloquea o descongela la pista de instrumento antes de soltar MIDI.
+Unlock or unfreeze the linked Playlist track before renaming it	Desbloquea o descongela la pista vinculada de la Lista de pistas antes de cambiarle el nombre
+Unlock or unfreeze the track before renaming it	Desbloquea o descongela la pista antes de cambiarle el nombre
+Unlock or unfreeze this Playlist track to edit its score.	Desbloquea o descongela esta pista de la Lista de pistas para editar su partitura.
+Unlock the Playlist track before deleting it.	Desbloquea la pista de la Lista de pistas antes de eliminarla.
+Unlock the Playlist track before moving it.	Desbloquea la pista de la Lista de pistas antes de moverla.
+Unlock the selected Playlist tracks first.	Desbloquea primero las pistas seleccionadas de la Lista de pistas.
+Unlock the selected tracks before applying a group color	Desbloquea las pistas seleccionadas antes de aplicar un color de grupo
+Unpack this copy	Desempaquetar esta copia
+Unshare this theme	Dejar de compartir este tema
+Unsorted	Sin ordenar
+Up	Arriba
+Update	Actualizar
+Update available	Actualización disponible
+Update could not start	No se ha podido iniciar la actualización
+Updating audio edits...	Actualizando ediciones de audio...
+Updating score…	Actualizando partitura…
+Use an existing effect	Usar un efecto existente
+Use as startup template?	¿Usar como plantilla de inicio?
+Use available plugin substitutes (default presets)	Usar sustitutos de plugin disponibles (preajustes predeterminados)
+Use current bar	Usar compás actual
+Use direct editing steps. Open Mix Assistant must be the last step.	Usa pasos de edición directa. Abrir el asistente de mezcla debe ser el último paso.
+Use guide hits	Usar golpes de la guía
+Use in section	Usar en la sección
+Use the inherited color	Usar el color heredado
+Use the inherited style	Usar el estilo heredado
+Use the inherited value	Usar el valor heredado
+Use the original cursor	Usar el cursor original
+Use this icon's original design	Usar el diseño original de este icono
+Using the recording on mixer insert {}	Usando la grabación en el insert {} del mezclador
+Vary selected chord	Variar acorde seleccionado
+Vary take	Variar toma
+Vel +	Vel +
+Vel −	Vel −
+Vertical strips belong to insert channels	Las tiras verticales pertenecen a los canales de insert
+View FPS	Mostrar FPS
+View or edit the steps for this input	Ver o editar los pasos de esta entrada
+View voice count	Mostrar número de voces
+Vintage compact mixer	Mezclador compacto vintage
+Vocal tuning: the original recording changed before the render was ready. Previous audio retained.	Afinación vocal: la grabación original cambió antes de que el render estuviera listo. Se conserva el audio anterior.
+Vocal tuning: the verified vocal engine is required. Open Vocal Tuning to install it, then Retry. Previous audio retained.	Afinación vocal: se necesita el motor vocal verificado. Abre Afinación vocal para instalarlo y luego pulsa Reintentar. Se conserva el audio anterior.
+Voice leading	Conducción de voces
+Voicing	Disposición
+VOL	VOL
+VU	VU
+Wait before the next step	Esperar antes del paso siguiente
+Wait for audio timing to finish applying	Espera a que termine de aplicarse el tiempo del audio
+Wait for Playlist video setup to finish.	Espera a que termine la configuración de video de la Lista de pistas.
+Wait for the current video import to finish.	Espera a que termine la importación de video actual.
+Waiting for messages on this input…	Esperando mensajes en esta entrada…
+Wait…	Espera…
+Wallpaper: {}	Fondo de pantalla: {}
+Waveform colors	Colores de la forma de onda
+WET	WET
+What would you like to record?	¿Qué quieres grabar?
+When done	Al terminar
+When inserting notes	Al insertar notas
+When recording or not playing	Al grabar o cuando no se reproduce
+Windows devices	Dispositivos de Windows
+Working	Trabajando
+Working time reset	Tiempo de trabajo restablecido
+Your chosen assistant may send project data to its AI provider.	Tu asistente elegido puede enviar datos del proyecto a su proveedor de IA.
+Your sample library	Tu biblioteca de muestras
+Your studio. Your assistant.	Tu estudio. Tu asistente.
+Zoom	Zoom
+{label}: the mouse wheel changes it	{label}: la rueda del ratón cambia el valor
+{label}: the program's own path is not known	{label}: no se conoce la ruta del propio programa
+{label}: Windows did not allow the change	{label}: Windows no permitió el cambio
+{label}: {}	{label}: {}
+{m}. {note}	{m}. {note}
+{name} (locked to {})	{name} (bloqueado en {})
+{name} and {other}{extra} share Mixer insert {insert}. Its name has not changed.	{name} y {other}{extra} comparten el insert {insert} del mezclador. Su nombre no ha cambiado.
+{name} {}	{name} {}
+{name}: in use by another program	{name}: en uso por otro programa
+{name}: {e}	{name}: {e}
+{stem} loaded in {} ({n} slices)	{stem} cargado en {} ({n} cortes)
+{TESLA} is not available	{TESLA} no está disponible
+{text} is not a folder	{text} no es una carpeta
+{title} failed: {e}	Error en {title}: {e}
+{what}. {m}	{what}. {m}
+{} - {what}: {}	{} - {what}: {}
+{} - {} latency: {}	{} - {} latencia: {}
+{} artwork imported	{}: ilustración importada
+{} is in the list already	{} ya está en la lista
+{} learned from {} ({})	{} aprendido de {} ({})
+{} loaded in ML Sampler	{} cargado en ML Sampler
+{} loaded in the plugin	{} cargado en el plugin
+{}. This version doesn't play: {}	{}. Esta versión no reproduce: {}
+{}. {m}	{}. {m}
+{}: back to how it was	{}: de nuevo como estaba
+{}: kept	{}: conservado
+{}: not available yet	{}: aún no disponible
+{}: stopping	{}: deteniendo
+{}: {e}	{}: {e}
+½ time	½ tiempo
+‹ Parts	‹ Partes
+− One bar	− Un compás
+Split clips at silence	Dividir clips en los silencios
+Styles	Estilos
+Original	Original
+Nightcore	Nightcore
+Sped up	Sped up
+Daycore	Daycore
+Slowed + reverb	Slowed + reverb
+Super slowed + reverb	Super slowed + reverb
+8D	8D
+Styles need an audio clip	Los estilos necesitan un clip de audio
+Finish recording before changing a clip's style	Termina la grabación antes de cambiar el estilo de un clip
+Bounce this ARA clip before giving it a style	Renderiza este clip ARA antes de darle un estilo
+Unlock or unfreeze the track before changing this clip's style	Desbloquea o descongela la pista antes de cambiar el estilo de este clip
+Flatten the comp before giving one of its takes a style	Aplana el comp antes de dar un estilo a una de sus tomas
+Add an empty mixer insert first: this style needs one for its effect	Añade primero un insert libre al mezclador: este estilo necesita uno para su efecto
+This clip is already pitched too far for a style	El tono de este clip ya está demasiado desplazado para un estilo
+Fill gaps with this clip	Rellenar huecos con este clip
+Check audio clips	Comprobar clips de audio
+Audio clips to check	Clips de audio a comprobar
+All audio clips are in order	Todos los clips de audio están correctos
+Unlock or unfreeze the track before filling its gaps	Desbloquea o descongela la pista antes de rellenar sus huecos
+This track has no gap to fill	Esta pista no tiene huecos que rellenar
+Room tone must be a plain audio clip, without stretching or a changed pitch	El tono de sala debe ser un clip de audio normal, sin estiramiento ni tono cambiado
+The tempo changes in this passage: fill it one tempo at a time	El tempo cambia en este pasaje: rellénalo un tempo cada vez
+This room tone is too short for the gaps: use a longer one	Este tono de sala es demasiado corto para los huecos: usa uno más largo
+Immersive mix...	Mezcla inmersiva...
+Immersive mix	Mezcla inmersiva
+Export master	Exportar máster
+Export for headphones	Exportar para auriculares
+Height	Altura
+Drag an insert around the listener	Arrastra un insert alrededor del oyente
+Height of the selected insert	Altura del insert seleccionado
+Size of the selected insert	Tamaño del insert seleccionado
+Select this insert	Selecciona este insert
+In the room, or in the stereo front	En la sala o en el frente estéreo
+Send a channel to a mixer insert first: the room holds the inserts that feed the Master	Envía primero un canal a un insert del mezclador: la sala contiene los inserts que alimentan al máster
+Use the customizable toolbar in Studio	Usa la barra de herramientas personalizable en Studio
+Close AQUILA	Cerrar AQUILA
+Restore / maximize	Restaurar / maximizar
+Minimize	Minimizar
+Untitled	Sin título
+AI assistant: manage or disconnect	Asistente IA: gestionar o desconectar
+AI assistant: connect one	Asistente IA: conectar uno
+Library: sounds, instruments, effects and files	Biblioteca: sonidos, instrumentos, efectos y archivos
+Inspector: the channel of the selected track	Inspector: el canal de la pista seleccionada
+Mixer (F9)	Mezclador (F9)
+Piano roll (F7)	Editor de notas (F7)
+Step sequencer (F6)	Secuenciador de pasos (F6)
+Go to the beginning	Ir al principio
+Stop (Space)	Detener (Espacio)
+Play / pause (Space plays / stops)	Reproducir / pausar (Espacio reproduce y detiene)
+Repeat the marked part of the song	Repetir la parte marcada de la canción
+New pattern (find first / next empty)	Nuevo patrón (buscar el primero / el siguiente vacío)
+Song mode: play the playlist	Modo canción: reproducir la Lista de pistas
+Pattern mode: play the current pattern	Modo patrón: reproducir el patrón actual
+Tempo (drag up/down: the whole number, or the decimal place the drag starts on)	Tempo (arrastra arriba o abajo: el número entero o la cifra decimal donde empieces)
+Time signature	Compás
+BPM	BPM
+TIME	TIEMPO
+BAR	COMPÁS
+BEAT	PULSO
+STEP	PASO
+TICK	TICK
+MIN	MIN
+SEC	SEC
+FRAME	FRAME
+Stretch (Shift+M): drag a clip edge to stretch its contents	Estirar (Mayús+M): arrastra el borde de un clip para estirar su contenido
+Open Arranger generator	Abrir el generador del arreglista
+Takes	Tomas
+Comping mode: on (G); click to exit	Modo comp: activado (G); haz clic para salir
+Comping mode: off (G); click to enable	Modo comp: desactivado (G); haz clic para activarlo
+Solo selected Playlist tracks	Solo de las pistas seleccionadas de la Lista de pistas
+New track	Nueva pista
+Another track like this one	Otra pista como esta
+Show or hide timeline tracks	Mostrar u ocultar las pistas de la línea de tiempo
+Song position · Ctrl-drag, right-drag or double-click and drag to mark a part of the song	Posición de la canción · arrastra con Ctrl, con el botón derecho, o haz doble clic y arrastra para marcar una parte de la canción
+Open the track's instrument; right-click to choose one	Abre el instrumento de la pista; haz clic derecho para elegir uno
+Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)	Silenciar pista (clic derecho / Ctrl+clic: solo; con Alt: todo el grupo)
+Solo track (with Alt: the whole group)	Solo de la pista (con Alt: todo el grupo)
+Arm this track for recording, then press Play. Right-click to choose an audio input.	Arma esta pista para grabar y luego pulsa Reproducir. Haz clic derecho para elegir una entrada de audio.
+Track automation: choose a parameter	Automatización de la pista: elige un parámetro
+Show / hide automation overlay	Mostrar / ocultar la superposición de automatización
+Piano Roll; right-click to insert an instrument on this channel	Editor de notas; haz clic derecho para insertar un instrumento en este canal
+Collapse / expand the group	Contraer / expandir el grupo
+Add more tracks	Añadir más pistas
+Mixer options	Opciones del mezclador
+Add a track after the selected one	Añadir una pista después de la seleccionada
+Setting	Preajuste
+Output	Salida
+Ready-made chains of effects for this channel	Cadenas de efectos listas para este canal
+Equaliser: click to open it	Ecualizador: haz clic para abrirlo
+Stereo Out	Salida estéreo
+Audio output	Salida de audio
+No output	Sin salida
+All effects of the mixer on or off	Todos los efectos del mezclador activados o desactivados
+Headphone correction	Corrección de auriculares
+Select channel	Seleccionar canal
+Send	Envío
+Stereo level meter	Medidor de nivel estéreo
+Instruments and effects	Instrumentos y efectos
+More	Más
+New collection...	Nueva colección...
+Instrument	Instrumento
+Audio file	Archivo de audio
+The arrangement has no room for another track	El arreglo no tiene sitio para otra pista
+New audio track	Nueva pista de audio
+Add an audio or MIDI file	Añadir un archivo de audio o MIDI
+Audio and MIDI	Audio y MIDI
+How do you want to start?	¿Cómo quieres empezar?
+Inspector in the piano roll	Inspector en el editor de notas
+Show or hide the inspector of the notes	Mostrar u ocultar el inspector de las notas
+Functions	Funciones
+Stretch: drag the notes' ends to stretch what is selected	Estirar: arrastra los extremos de las notas para estirar lo seleccionado
+Target channel (wheel: channels with notes; right-click: settings)	Canal de destino (rueda: canales con notas; clic derecho: ajustes)
+Velocity of the selected notes, or of the next one	Velocidad de las notas seleccionadas, o de la siguiente
+How far the notes move to the grid	Cuánto se acercan las notas a la cuadrícula
+Move the selected notes, or all of them, to the grid (Ctrl+Q)	Llevar a la cuadrícula las notas seleccionadas, o todas (Ctrl+Q)
+Quantize... (Alt+Q)	Cuantizar... (Alt+Q)
+Choose piano roll key	Elegir tonalidad del editor de notas
+Choose piano roll scale	Elegir escala del editor de notas
+Highlight it	Resaltarlo
+Shows which rows belong to the scale	Muestra qué filas pertenecen a la escala
+Keep notes in it	Mantener las notas dentro de la escala
+Notes you draw or move go to the nearest note of the scale	Las notas que dibujas o mueves van a la nota más cercana de la escala
+Hide other keys	Ocultar las demás teclas
+Scale Notes Only: hide out-of-scale keys	Solo notas de la escala: oculta las teclas fuera de la escala
+Note color: choose a color group; apply color/type to selected notes	Color de nota: elige un grupo de color; aplica color/tipo a las notas seleccionadas
+Portamento notes: toggle glide into newly drawn notes	Notas con portamento: activa o desactiva el deslizamiento hacia las notas recién dibujadas
+Slide / glide notes: the note length sets the slide duration	Notas con deslizamiento: la duración de la nota fija la duración del deslizamiento
+Play start · Ctrl-drag, right-drag or double-click and drag to select time	Inicio de reproducción · arrastra con Ctrl, con el botón derecho, o haz doble clic y arrastra para seleccionar un intervalo de tiempo
+Right-click for marker options	Haz clic derecho para las opciones del marcador
+Event panel: drag to resize, double-click to hide or show	Panel de eventos: arrastra para redimensionarlo, doble clic para ocultarlo o mostrarlo
+Event panel: choose which note property to edit	Panel de eventos: elige qué propiedad de nota editar
+Channel options	Opciones de canales
+Channel display filter (PgUp/PgDn)	Filtro de canales visibles (PgUp/PgDn)
+Play or stop the pattern	Reproducir o detener el patrón
+Steps or notes in every row	Pasos o notas en cada fila
+The steps' values: velocity, pan, pitch...	Los valores de los pasos: velocidad, pan, tono...
+Each row repeats its own number of steps	Cada fila repite su propio número de pasos
+Pattern length: drag or right-click	Longitud del patrón: arrastra o haz clic derecho
+Add an instrument	Añadir un instrumento
+Drag to resize channel buttons	Arrastra para cambiar el tamaño de los botones de canal
+Zipped channel - Alt+U unzips all	Canal comprimido: Alt+U descomprime todos
+Open the instrument; Ctrl+drag moves the row	Abre el instrumento; Ctrl+arrastrar mueve la fila
+Solo selected channels when this row is selected	Solo de los canales seleccionados cuando esta fila está seleccionada
+Mute selected channels when this row is selected (Shift: lock, Ctrl/Alt: solo)	Silencia los canales seleccionados cuando esta fila está seleccionada (Mayús: bloquea, Ctrl/Alt: solo)
+Audio waveform: click for sample settings	Forma de onda de audio: haz clic para los ajustes de la muestra
+Loop waveform - click to open the Piano roll	Forma de onda del bucle: haz clic para abrir el editor de notas
+Piano roll preview - click to open the Piano roll	Vista previa del editor de notas: haz clic para abrirlo
+Drag between steps to select channels	Arrastra entre pasos para seleccionar canales
+Set loop point	Definir el punto de bucle
+Choose the graph editor parameter	Elige el parámetro del editor de gráficos
+Thick lines: from 200 % scaling	Líneas gruesas: con escala desde el 200 %
+Type the numerator	Escribe el numerador
+Brightens Playlist clips in this theme	Aclara los clips de la Lista de pistas en este tema
+Hidden	Ocultos
+Filter	Filtro
+Distortion	Distorsión
+Delay	Delay
+Reverb	Reverberación
+Analyzer	Analizador
+New chain	Nueva cadena
+Add to favorites	Añadir a favoritos
+Remove from favorites	Quitar de favoritos
+Show again	Mostrar de nuevo
+Choose picture...	Elegir imagen...
+Close (Esc)	Cerrar (Esc)
+Preparing download...	Preparando descarga...
+Tags with what controls do	Etiquetas que explican qué hacen los controles
+Editors in one window	Editores en una sola ventana
+About AQUILA	Acerca de AQUILA
+Settings…	Ajustes…
+Services	Servicios
+Hide AQUILA	Ocultar AQUILA
+Hide Others	Ocultar otros
+Show All	Mostrar todo
+Quit AQUILA	Salir de AQUILA
+Data folder	Carpeta de datos
+Files of the project	Archivos del proyecto
+Star on GitHub	Dar una estrella en GitHub
+Star on GitHub button	Botón de estrella en GitHub
+Loops	Bucles
+Loop Starter: choose a genre or download the pack	Loop Starter: elige un género o descarga el paquete
+Reroll all Loop Starter samples	Cambiar todas las muestras de Loop Starter
+All Chains	Todas las cadenas
+Mix Bus	Bus mix
+Mastering	Masterización
+My Chains	Mis cadenas
+Customize	Personalizar
+Save the changes to {name} before closing?	¿Guardar los cambios en {name} antes de cerrar?
+Don't save	No guardar
+Audio setup	Configuración de audio
+Editor size	Tamaño de los editores
+Featured appearance	Apariencia destacada
+Enabled step colors	Colores de pasos activados
+Channel Rack steps	Pasos del Rack de canales
+Playlist display	Visualización de la Lista de pistas
+Mixer separators	Separadores del mezclador
+Mixer buttons	Botones del mezclador
+Skins	Skins
+Customize Standard	Personalizar Standard
+Mixer and Playlist	Mezclador y Lista de pistas
+Adjustments	Ajustes
+Interface	Interfaz
+Standard theme settings	Ajustes del tema estándar
+Common changes	Cambios comunes
+Standard themes	Temas estándar
+Clip color options	Opciones de color de clips
+Theme files	Archivos de tema
+(empty)	(vacío)
+Personal loop folders...	Carpetas de tus bucles...
+Cancel library download	Cancelar la descarga de la biblioteca
+Reroll loaded samples	Cambiar las muestras cargadas
+Send to Playlist	Enviar a la Lista de pistas
+Delete channel	Eliminar canal
+Delete pattern	Eliminar patrón
+Reset Mixer tracks to default	Restablecer las pistas del mezclador a los valores predeterminados
+Full Mixer activity style	Estilo de actividad del mezclador completo
+Traditional Mixer activity style	Estilo de actividad del mezclador tradicional
+Track presets	Preajustes de pista
+Channel strip and console	Tira de canal y consola
+Manage tracks	Gestionar pistas
+Mixer presets	Preajustes del mezclador
+Layout and windows	Diseño y ventanas
+Maintenance	Mantenimiento
+Selected track	Pista seleccionada
+Automatic size	Tamaño automático
+Playlist grid style	Estilo de la cuadrícula de la Lista de pistas
+Bar line thickness	Grosor de las líneas de compás
+Beat line thickness	Grosor de las líneas de pulso
+Track separator thickness	Grosor del separador entre pistas
+Attach to Playlist button	Botón Acoplar a la Lista de pistas
+Mix Assistant button	Botón Asistente de mezcla
+Console button	Botón Consola
+Full Mixer channel strip	Tira de canal del mezclador completo
+Piano Roll grid contrast	Contraste de la cuadrícula del editor de notas
+Separator width	Ancho de los separadores
+Additional separator width	Ancho adicional de los separadores
+Auto-collapse empty channels	Contraer canales vacíos automáticamente
+Select linked controls automatically	Seleccionar automáticamente los controles vinculados
+Hide plugin window strip by default	Ocultar por defecto la barra de ventanas de plugins
+Name channels after their sample or plugin	Nombrar los canales según su muestra o plugin
+Name effect slots after their plugin	Nombrar los slots de efectos según su plugin
+Open new plugin windows floating	Abrir las ventanas nuevas de plugins como flotantes
+Disable computer keyboard priority by default	Desactivar por defecto la prioridad del teclado del equipo
+Automatically download program updates	Descargar automáticamente las actualizaciones del programa
+Right button clears steps	El botón derecho borra los pasos
+Click-and-hold gestures	Gestos de pulsación mantenida
+Move undone recordings to the trash	Mover a la papelera las grabaciones deshechas
+Set start values automatically	Establecer automáticamente los valores iniciales
+Cursor size	Tamaño del cursor
+Swap mouse buttons for drawing	Intercambiar los botones del ratón al dibujar
+Multithreaded instrument processing	Procesamiento de instrumentos multihilo
+Extra cores only when needed	Núcleos adicionales solo cuando hagan falta
+Multithreaded mixer tracks	Pistas del mezclador multihilo
+Soft takeover	Toma de control suave
+Sustain pedal releases notes	El pedal de sostenido libera las notas
+Instrument muting MIDI channel	Canal MIDI para silenciar instrumentos
+Notes	Notas
+Audio (armed mixer tracks)	Audio (pistas del mezclador armadas)
+Smart recording	Grabación inteligente
+Ask what to record	Preguntar qué grabar
+Recording starts playback	La grabación inicia la reproducción
+Disarm on stop	Desarmar al detener
+Note start time	Inicio de nota
+Note end time	Fin de nota
+Respect recording filter	Respetar el filtro de grabación
+Only when recording	Solo durante la grabación
+Auto-arm new instruments	Armar automáticamente los instrumentos nuevos
+Capture notes held at count-in end	Capturar las notas mantenidas al final de la cuenta previa
+Count-in length	Duración de la cuenta previa
+Group loop recorded takes	Agrupar las tomas grabadas en bucle
+Auto-unarm	Desarmar automáticamente
+Latency compensation	Compensación de latencia
+Auto name playlist tracks	Nombrar automáticamente las pistas de la Lista de pistas
+External input question	Pregunta sobre la entrada externa
+Use legacy browser	Usar el navegador antiguo
+Bounce to next free Mixer insert	Renderizar en el siguiente insert libre del mezclador
+Link track names while attached	Vincular los nombres de las pistas mientras están acopladas
+Route dropped samples to the attached insert	Enviar las muestras soltadas al insert acoplado
+Mirror added and deleted tracks while attached	Reflejar las pistas añadidas y eliminadas mientras están acopladas
+Use attached insert colors for pattern clips	Usar los colores del insert acoplado para los clips de patrón
+Link unassigned track names by number while detached	Vincular por número los nombres de pistas sin asignar mientras están separadas
+Route samples by track number while detached	Enviar las muestras por número de pista mientras están separadas
+Fit dropped Playlist samples to project tempo	Ajustar al tempo del proyecto las muestras soltadas en la Lista de pistas
+Synthwave	Synthwave
+Global glow	Resplandor general
+Synthwave sensitivity	Sensibilidad de Synthwave
+Glow spread	Extensión del resplandor
+Background brightness	Brillo del fondo
+Extra header brightness	Brillo adicional de los encabezados
+Control drag speed	Velocidad de arrastre de los controles
+Control wheel speed	Velocidad de la rueda sobre los controles
+Use the high-performance power plan	Usar el plan de energía de alto rendimiento
+Resampling quality	Calidad de remuestreo
+1 bar	1 compás
+Selected tracks to this track	Pistas seleccionadas a esta pista
+Route selected to this track	Enrutar las seleccionadas a esta pista
+Route selected to this track only	Enrutar las seleccionadas solo a esta pista
+Sidechain selected to this track	Sidechain de las seleccionadas a esta pista
+Sidechain selected to this track only	Sidechain de las seleccionadas solo a esta pista
+Create submix...	Crear submezcla...
+This track to selected tracks	Esta pista a las pistas seleccionadas
+Route this track to selected	Enrutar esta pista a las seleccionadas
+Route this track to selected only	Enrutar esta pista solo a las seleccionadas
+Sidechain this track to selected	Sidechain de esta pista a las seleccionadas
+Sidechain this track to selected only	Sidechain de esta pista solo a las seleccionadas
+Recordings go to the project's data folder's Recorded folder, else the user folder's:	Las grabaciones van a la carpeta Recorded de la carpeta de datos del proyecto o, si no, a la carpeta Recorded de la carpeta de datos del usuario:
+The input device is chosen on the Audio page.	El dispositivo de entrada se elige en la página Audio.
+Fast fade for choke groups	Fundido rápido para grupos choke
+Comments	Comentarios
+AQUILA needs no account.	AQUILA no necesita cuenta.
+Mouse and keyboard	Ratón y teclado
+Control sensitivity	Sensibilidad de los controles
+Customize menus	Personalizar menús
+Menu structure	Estructura del menú
+External sync	Sincronización externa
+Input / output	Entrada / salida
+Playlist and Mixer linking	Vinculación entre la Lista de pistas y el mezclador
+Backup	Copia de seguridad
+User data folder	Carpeta de datos del usuario
+Browser extra search folders	Carpetas de búsqueda adicionales del navegador
+External tools	Herramientas externas
+Icons & Fonts	Iconos y fuentes
+Icon pack — controls and toolbar symbols	Paquete de iconos — controles y símbolos de la barra de herramientas
+Cursor pack — independent of icons	Paquete de cursores — independiente de los iconos
+Custom icon and cursor appearance	Apariencia personalizada de iconos y cursores
+Individual icons — family and color	Iconos individuales — familia y color
+Individual cursors — mix tool, hand and resize designs	Cursores individuales — diseños de herramienta de mezcla, mano y redimensionado
+Interface font	Fuente de la interfaz
+Mixer Skin Designer	Diseñador de skins del mezclador
+Noto Symbols font licence	Licencia de la fuente Noto Symbols
+Tabler Icons licence	Licencia de Tabler Icons
+Lucide guitar icon licence	Licencia del icono de guitarra de Lucide
+IconOven instrument icons licence	Licencia de los iconos de instrumentos de IconOven
+Licence	Licencia
+Toggle browser	Mostrar u ocultar el navegador
+Toggle plugin picker	Mostrar u ocultar el selector de plugins
+Toggle project picker	Mostrar u ocultar el selector de proyecto
+Show plugin library	Mostrar la biblioteca de plugins
+Show when necessary	Mostrar cuando sea necesario
+Show every time	Mostrar siempre
+Don't show	No mostrar
+Show clip properties	Mostrar las propiedades del clip
+Show channel settings	Mostrar los ajustes del canal
+Text	Texto
+Names at top	Nombres arriba
+Routing cables	Cables de enrutamiento
+Compact plugin list	Lista de plugins compacta
+Lines between tracks	Líneas entre pistas
+Colorful mixer	Mezclador colorido
+Open projects with external plug-ins disabled	Abrir proyectos con los plugins externos desactivados
+Scan for new plugins	Buscar plugins nuevos
+Don't use a data folder	No usar una carpeta de datos
+FL Studio factory content folder	Carpeta de contenido de fábrica de FL Studio
+Browser name	Nombre en el navegador
+Clip snap animation	Animación de ajuste del clip
+Save the changes to {name} before opening another project?	¿Guardar los cambios en {name} antes de abrir otro proyecto?
+Save the changes to {name} before starting a new project?	¿Guardar los cambios en {name} antes de iniciar un proyecto nuevo?
+Save the changes to {name} before updating?	¿Guardar los cambios en {name} antes de actualizar?
+Save the changes to {name} before restarting to update?	¿Guardar los cambios en {name} antes de reiniciar para actualizar?
+Save the changes to {name} before importing a MIDI file?	¿Guardar los cambios en {name} antes de importar un archivo MIDI?
+Save the changes to {name} before reverting to the last backup?	¿Guardar los cambios en {name} antes de volver a la última copia de seguridad?
+Save the changes to {name} before opening an unnamed draft?	¿Guardar los cambios en {name} antes de abrir un borrador sin nombre?
+Save the changes to {name} before closing AQUILA to reset settings?	¿Guardar los cambios en {name} antes de cerrar AQUILA para restablecer los ajustes?
+Audio Editing	Edición de audio
+Channel Strips	Tiras de canal
+EQ and Filters	EQ y filtros
+Metering and Reference	Medición y referencia
+Pitch and Tuning	Tono y afinación
+Reverb and Delay	Reverberación y delay
+Stereo and Utility	Estéreo y utilidades
+Drums and Percussion	Batería y percusión
+Synths	Sintetizadores
+Sampling	Muestreo
+Invert polarity	Invertir polaridad
+Swap left and right	Intercambiar izquierda y derecha
+Mix level	Nivel de mezcla
+Place pattern in the song	Colocar el patrón en la canción
+Draw pitch curves	Dibujar curvas de tono
+Pitch Points	Puntos de tono
+Turn the effect on	Activar el efecto
+Turn the effect off	Desactivar el efecto
+Replace, presets and more	Reemplazar, preajustes y más
+Stop pattern	Detener patrón
+Play pattern	Reproducir patrón
+AQUILA closed before {name} was saved. Open the copy it kept at {time}?	AQUILA se cerró antes de que se guardara {name}. ¿Abrir la copia que guardó a las {time}?
+Open the copy	Abrir la copia
+Don't open	No abrir
+Chord Workspace	Editor de acordes
+Progression	Progresión
+Stop draft	Detener borrador
+Play draft	Reproducir borrador
+Insert notes	Insertar notas
+Insert	Insertar
+Cancel typing	Cancelar escritura
+Type progression	Escribir progresión
+Progression presets	Preajustes de progresión
+Edit chord	Editar acorde
+Edit the selected chord and its performance	Editar el acorde seleccionado y su interpretación
+Scroll through the progression	Desplazar por la progresión
+Add chord	Añadir acorde
+Add a chord to the end of the progression	Añadir un acorde al final de la progresión
+Type a chord progression	Escribe una progresión de acordes
+Use draft	Usar borrador
+Root position	Posición fundamental
+Follow root	Seguir la fundamental
+Bass note	Nota de bajo
+Quarter notes	Negras
+Eighth notes	Corcheas
+Extra tones	Tonos adicionales
+Upper chord notes	Notas superiores del acorde
+Match melody	Ajustar a la melodía
+Chord actions	Acciones del acorde
+Snap drawn notes	Ajustar notas dibujadas
+Existing notes	Notas existentes
+Chord draft	Borrador de acorde
+STRENGTH	INTENSIDAD
+TENSION	TENSIÓN
+Preserve end	Conservar el final
+Trigger ahead	Adelantar el disparo
+Chop chords	Trocear acordes
+Alternate direction	Alternar dirección
+Rhythm	Ritmo
+Performance	Interpretación
+Scale input	Escala
+Close voicing	Disposición cerrada
+Open voicing	Disposición abierta
+Stacked	Apilada
+Scale & Input	Escala y entrada
+Root	Fundamental
+Reset on transport	Restablecer con el transporte
+Freeze	Congelar
+Peak	Pico
+Total	Total
+Voices	Voces
+Tap	Toca
+Draw here	Dibuja aquí
+Direction	Dirección
+Add effect	Añadir efecto
+Add plugin	Añadir plugin
+Slide to	Deslizar a
+Glide to	Glissando a
+Generator	Generador
+Sample	Muestra
+AMOUNT	CANTIDAD
+SPEED	VELOCIDAD
+SKEW	SESGO
+PULSE	PULSO
+MAX	MÁX
+Points	Puntos
+No plugins are hosted	No hay plugins alojados
+No plugin matches	Ningún plugin coincide
+Reset on transport: Play and Stop clear the peaks	Restablecer con el transporte: Reproducir y Detener borran los picos
+Freeze: stop updating the readings	Congelar: detener la actualización de las lecturas
+Tap me, or press any key on your MIDI keyboard	Toca aquí o pulsa cualquier tecla de tu teclado MIDI
+Nudge tempo to align time (Left / pitch bend)	Ajustar el tempo para alinear el tiempo (Izquierda / pitch bend)
+Nudge tempo to align time (Right / pitch bend)	Ajustar el tempo para alinear el tiempo (Derecha / pitch bend)
+Apply tempo: tapped tempos set the project tempo	Aplicar tempo: los tempos marcados fijan el tempo del proyecto
+Draw (left: freehand, right: line)	Dibujar (izquierdo: a mano alzada, derecho: línea)
+Paint (draw ignoring the snap)	Pintar (dibujar sin el ajuste)
+Erase events	Borrar eventos
+Interpolate (left: straight, right: smooth)	Interpolar (izquierdo: recta, derecho: curva suave)
+Select a stretch of time	Seleccionar un intervalo de tiempo
+Zoom (Z; click: in, drag: on the stretch, right-click: out)	Zoom (Z; clic: acercar, arrastrar: sobre el intervalo, clic derecho: alejar)
+The container is full (15 plugins)	El contenedor está lleno (15 plugins)
+Add an instrument or an effect at the end of the chain	Añadir un instrumento o un efecto al final de la cadena
+Add an effect at the end of the chain	Añadir un efecto al final de la cadena
+{time} long, about {size}	{time} de duración, unos {size}
+regions	regiones
+sounds	sonidos
+Vol	Vol
+Attach plugin window	Acoplar la ventana del plugin
+Detach plugin window	Separar la ventana del plugin
+Level offsets	Niveles
+Polyphony	Polifonía
+Cut self	Autocorte
+Always glide	Siempre portamento
+Enable main pitch	Activar tono principal
+Add to key	Sumar a la tecla
+Thicken	Engrosar
+Echoes	Ecos
+Repeat	Repetir
+By	Por
+Held notes	Notas mantenidas
+Slide	Deslizar
+Choose…	Elegir…
+MIDI From	MIDI de
+MIDI To	MIDI a
+Overview	Resumen
+Toolbar	Barra de herramientas
+Search appearance settings...	Buscar ajustes de apariencia...
+Delete (D) - click or drag deletes clips	Eliminar (D): haz clic o arrastra para eliminar clips
+Recording options	Opciones de grabación
+MIDI input / output devices	Dispositivos de entrada / salida MIDI
+Save as new theme...	Guardar como tema nuevo...
+Share theme	Compartir tema
+Show label	Mostrar etiqueta
+Mixer meters	Medidores del mezclador
+Full Mixer fader peak meters	Medidores de pico de los faders del mezclador completo
+Console activity indicators	Indicadores de actividad de la consola
+Playlist grid lines	Líneas de la cuadrícula de la Lista de pistas
+Playlist clip brightness	Brillo de los clips de la Lista de pistas
+Playlist keyboard & activity	Teclado y actividad de la Lista de pistas
+Playlist record light	Luz de grabación de la Lista de pistas
+Piano Roll note groups	Grupos de notas del editor de notas
+Toolbar & shared controls	Barra de herramientas y controles compartidos
+Icons & Fonts...	Iconos y fuentes...
+Window styles	Estilos de ventana
+Mix window details without changing your layout. Inherit keeps your existing style.	Detalles de las ventanas de mezcla sin cambiar tu diseño. Heredar conserva tu estilo actual.
+Load theme...	Cargar tema...
+Mixer Skin Designer...	Diseñador de skins del mezclador...
+Mixer labels and buttons...	Etiquetas y botones del mezclador...
+Playlist bar colors...	Colores de la barra de la Lista de pistas...
+Settings colors...	Colores de los ajustes...
+Customize peak meters...	Personalizar medidores de pico...
+Customize Playlist record light...	Personalizar luz de grabación de la Lista de pistas...
+Customize Traditional Mixer record button...	Personalizar botón de grabación del mezclador tradicional...
+Fonts & text size	Fuentes y tamaño del texto
+Featured colors	Colores destacados
+Standard details	Detalles estándar
+Theme tools	Herramientas de temas
+Choose color...	Elegir color...
+{i} instruments, {e} effects	{i} instrumentos, {e} efectos
+Transpose	Transponer
+Note properties...	Propiedades de nota...
+drag	arrastra
+Separate	Separar
+Keep	Mantener
+Mute clip	Silenciar clip
+Mute track	Silenciar pista
+Do nothing	No hacer nada
+Mute source clip	Silenciar clip de origen
+Mute source track	Silenciar pista de origen
+Separating...	Separando...
+Downloading the separation model...	Descargando el modelo de separación...
+Remove the old separation engine?	¿Quitar el antiguo motor de separación?
+The stems it made are kept.	Los stems que creó se conservan.
+Removing the old separation engine	Quitando el antiguo motor de separación
+Your original sample is unchanged.	Tu muestra original no ha cambiado.
+The separation model is missing. Choose Stem separation again to download it.	Falta el modelo de separación. Elige Separación de stems de nuevo para descargarlo.
+The separation model was damaged. Choose Stem separation again to download it.	El modelo de separación estaba dañado. Elige Separación de stems de nuevo para descargarlo.
+The downloaded model failed verification. Please try again.	El modelo descargado no superó la verificación. Inténtalo de nuevo.
+Stem separation is already running	La separación de stems ya está en curso
+Resolve...	Resolver...
+No files were deleted.	No se ha eliminado ningún archivo.
+The recording ended early. What was recorded until then is kept.	La grabación terminó antes de tiempo. Se conserva lo que se grabó hasta ese momento.
+Finish recording before cleaning up	Termina la grabación antes de limpiar
+Drag samples or folders here	Arrastra muestras o carpetas aquí
+Free CC0	CC0 gratuito
+Drums, loops, keys, mallets, vocals and effects.	Batería, bucles, teclados, mallets, voces y efectos.
+Shown	Visible
+In hidden group	En grupo oculto
+Submenu or heading name…	Nombre de submenú o encabezado…
+Search visibility controls...	Buscar controles de visibilidad...
+Restore default visibility	Restaurar visibilidad predeterminada
+Copy build and system details	Copiar detalles de compilación y sistema
+Website	Sitio web
+Wiki	Wiki
+Source code	Código fuente
+Bar color	Color de compás
+Beat color	Color de pulso
+Track color	Color de pista
+Could not save layout: {e}	No se pudo guardar el diseño: {e}
+Could not load layout: {e}	No se pudo cargar el diseño: {e}
+Imported {} (1 channel)	{} importado (1 canal)
+Imported {} ({parts} channels)	{} importado ({parts} canales)
+Sustained	Sostenido
+Held	Pulsado
+Load dashboard	Panel de carga
+Add some songs first	Añade primero algunas canciones
+Add songs	Añadir canciones
+Any MIDI console: touch each control once as it lights up here	Cualquier consola MIDI: toca cada control una vez cuando se ilumine aquí
+Back to its beginning. While it stands still, this sets the place	Vuelve al principio. Parado, marca aquí el principio
+Bringing the record…	Llega el disco…
+Cues	Puntos
+Drag a song here	Arrastra aquí una canción
+Drag your songs here	Arrastra aquí tus canciones
+Everything you played goes into the Playlist, each record where you played it	Todo lo que has tocado va a la Lista de pistas, cada disco donde lo tocaste
+Four beats back	Cuatro tiempos atrás
+Four beats on	Cuatro tiempos adelante
+From one record to the other	De un disco al otro
+Go to another place of the song	Ir a otro punto de la canción
+Goes on by itself, one song into the next	Sigue solo, una canción tras otra
+Goes round over so many beats. Once more to go on	Da vueltas sobre estos tiempos. Otra vez para seguir
+Goes well first	Primero las que encajan
+Half as fast	La mitad de rápido
+Hear it in the headphones first	Escúchalo antes en los auriculares
+How loud it is	Su volumen
+It has none	No tiene
+It starts in time with the other record, at the same tempo	Entra a tiempo con el otro disco, al mismo tempo
+Its tempo changes and its key does not	Cambia el tempo y no la tonalidad
+Its tempo faders go the other way round	Sus deslizadores de tempo van al revés
+Its tempo. Twice to put it back	Su tempo. Dos veces para reponerlo
+Keep the key	Mantener el tono
+Keep the set	Guardar el set
+Listening…	Escuchando…
+Loop	Loop
+Low	Graves
+Mix	Mezclar
+Mixes the other record in, in time and at the right moment	Mete el otro disco, a tiempo y en el momento justo
+Move this on your console, from one end to the other	Mueve esto en tu consola, de un extremo al otro
+No song is called that	Ninguna canción se llama así
+Nothing was heard in this set.	En este set no ha sonado nada.
+Parts	Partes
+Play a song first	Pon primero una canción
+Plays from here. The other mouse button takes it away	Suena desde aquí. El otro botón del ratón lo quita
+Press this on your console	Púlsalo en tu consola
+Put it on deck 1	Ponla en el plato 1
+Put it on deck 2	Ponla en el plato 2
+Put its beats right	Corregir sus tiempos
+Put the next song on the other deck	Pon la siguiente canción en el otro plato
+Remembers this place of the song	Recuerda este punto de la canción
+Set it up by hand…	Configurarla a mano…
+Set up your console	Configura tu consola
+Songs	Canciones
+Songs from your disk. You can drag whole folders here too	Canciones de tu disco. También puedes arrastrar aquí carpetas enteras
+Take it off the list	Quitarla de la lista
+Take it out of the song, or bring it back	Quítala de la canción o vuelve a ponerla
+Take the song apart	Separar la canción en partes
+The bar begins a beat earlier	El compás empieza un tiempo antes
+The bar begins a beat later	El compás empieza un tiempo después
+The output of the headphones	La salida de los auriculares
+The songs whose tempo and key suit the one that plays come first	Primero las canciones cuyo tempo y tono van con la que suena
+The voice, the drums, the bass and the rest, each with a button of its own	La voz, la batería, el bajo y el resto, cada uno con su botón
+There is no room for the set in this song.	No hay sitio para el set en esta canción.
+This record is playing. Stop it first, or use the other deck.	Este disco está sonando. Páralo primero o usa el otro plato.
+This song could not be read.	No se ha podido leer esta canción.
+This song is too short to be mixed.	Esta canción es demasiado corta para mezclarla.
+To the left only the lows are left, to the right only the highs	A la izquierda solo quedan los graves, a la derecha solo los agudos
+Turn this wheel on your console	Gira este jog en tu consola
+Twice as fast	El doble de rápido
+Twice to put it back, twice more to silence it	Dos veces para reponerlo, otras dos para silenciarlo
+Your set is in the Playlist, every record where you played it.	Tu set está en la Lista de pistas, cada disco donde lo tocaste.
+{} is connected.	{} está conectada.
+DJ...	DJ...
+Flanger	Flanger
+Gate	Gate
+Roll ½	Roll ½
+Roll ¼	Roll ¼
+Brake	Freno
+Spin back	Spinback
+Stays on the record until you press it again	Se queda en el disco hasta que lo pulses otra vez
+Hold it: the song goes on underneath	Mantenlo pulsado: la canción sigue por debajo
+The record runs slower and slower until it stands	El disco se frena poco a poco hasta pararse
+The record is thrown back, and stands	El disco sale hacia atrás de golpe y se para
+Shows which key does what	Muestra qué hace cada tecla
+A different one for each song	Una distinta para cada canción
+No picture	Sin imagen
+The picture behind the words	La imagen detrás de la letra
+Curtain	Telón
+Concert	Concierto
+Mirror ball	Bola de espejos
+Terrace	Terraza
+Moonlight	Luz de luna
+Harbour	Puertecito
+Woods	Bosque
+Snow	Nieve
+Rain	Lluvia
+Cinema	Cine
+Title	Título
+Artist	Artista
+Choose a picture	Elige una imagen
+Big	Grande
+Film	Película
+Small	Pequeño
+No words	Sin texto
+How the words stand	Cómo van las palabras
+How many pixels it has	Cuántos píxeles tiene
+Saves the cover as a PNG	Guarda la portada en PNG
+Saves the cover as a JPEG	Guarda la portada en JPEG
+A smaller JPEG	Un JPEG más ligero
+A better JPEG	Un JPEG mejor
+Working...	Un momento...
+This picture	Esta imagen
+Your own picture...	Tu propia imagen...
+A PNG or a JPEG from this computer	Un PNG o un JPEG de este ordenador

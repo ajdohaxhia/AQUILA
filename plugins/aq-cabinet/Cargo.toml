@@ -1,0 +1,13 @@
+[package]
+name = "aq-cabinet"
+description = "AQ Cabinet: Dual-microphone guitar and bass cabinet loader with phase, distance and axis controls, room blend and original built-in impulse responses."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

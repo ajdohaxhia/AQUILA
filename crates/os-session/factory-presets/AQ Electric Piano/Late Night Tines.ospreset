@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=AQ Electric Piano	id=clap:com.aquila.studio.aq-electric-piano	format=clap	body=params
+Tone = 76
+Bark = 22
+Bell = 32
+Tremolo = 26
+Decay = 70
+Damper = 397
+Trem Rate = 34
+Space = 36
+Room Size = 402
+Level = 205

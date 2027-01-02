@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::path::{Path, PathBuf};
 
 use crate::engine::kit::{BANK_PADS, LEGACY_PADS, LayerControls, MAX_LAYERS, Performance, SampleCategory, SampleLayer, NUM_PADS};
+use crate::engine::folder_kit::FolderKit;
 use crate::plugin::AutokitParams;
 #[path = "pad_workspace.rs"]
 mod pad_workspace;
@@ -54,6 +55,7 @@ struct DisplaySnapshot {
     can_undo: bool,
     can_redo: bool,
     has_library: bool,
+    sample_rate: f32,
 }
 
 impl DisplaySnapshot {
@@ -92,6 +94,7 @@ impl DisplaySnapshot {
             can_undo: shared.history.can_undo(),
             can_redo: shared.history.can_redo(),
             has_library: shared.library.is_some(),
+            sample_rate: shared.sample_rate,
         }
     }
 }
@@ -209,6 +212,9 @@ pub struct EditorState {
     pub file_dialog_rx: Option<crossbeam_channel::Receiver<(usize, Option<usize>, Vec<PathBuf>)>>,
     pad_workspace: pad_workspace::State,
     external_file_rx: Option<crossbeam_channel::Receiver<(ExternalFile, PathBuf)>>,
+    /// The folder the last kit was made from, and the kit on its way.
+    pub kit_folder: Option<PathBuf>,
+    kit_rx: Option<crossbeam_channel::Receiver<Option<(PathBuf, Result<FolderKit, String>)>>>,
     /// Whether we've loaded last_browse_dir from disk yet.
     pub config_loaded: bool,
     /// Single-step clipboard for copy/paste of plocks. In-memory only.
@@ -240,6 +246,8 @@ impl Default for EditorState {
             file_dialog_rx: None,
             pad_workspace: pad_workspace::State::default(),
             external_file_rx: None,
+            kit_folder: None,
+            kit_rx: None,
             config_loaded: false,
             step_clipboard: None,
         }
@@ -466,6 +474,20 @@ pub fn create(
                 }
             }
 
+            if let Some(rx) = state.kit_rx.as_ref() {
+                match rx.try_recv() {
+                    Ok(answer) => {
+                        state.kit_rx = None;
+                        if let Some((folder, kit)) = answer {
+                            state.kit_folder = Some(folder);
+                            pending_actions.push(GuiAction::FolderKit(kit));
+                        }
+                    }
+                    Err(crossbeam_channel::TryRecvError::Disconnected) => state.kit_rx = None,
+                    Err(crossbeam_channel::TryRecvError::Empty) => ctx.request_repaint(),
+                }
+            }
+
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(theme::BG_MAIN).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 0 }))
                 .show(ctx, |ui| {
@@ -495,7 +517,10 @@ pub fn create(
                         ToolbarAction::Undo => pending_actions.push(GuiAction::Undo),
                         ToolbarAction::Redo => pending_actions.push(GuiAction::Redo),
                         ToolbarAction::DiceAll => {
-                            if snap.has_library {
+                            // A kit from a folder is followed by another one from it.
+                            if let Some(folder) = state.kit_folder.clone() {
+                                make_folder_kit(state, Some(folder), snap.sample_rate);
+                            } else if snap.has_library {
                                 pending_actions.push(GuiAction::DiceAll);
                             }
                         }
@@ -865,12 +890,16 @@ pub fn create(
                     }
                 } else if let Some((pad_index, path)) = dropped_sample(&state.pad_rects, cursor, &dropped) {
                     let paths = dropped.iter().filter_map(|file| file.path.clone()).collect::<Vec<_>>();
+                    if path.is_dir() {
+                        make_folder_kit(state, Some(path), snap.sample_rate);
+                    } else {
                     state.selected_pad = Some(pad_index);
                     state.pad_workspace.layer = 0;
                     if paths.len() == 1 {
                         pending_actions.push(GuiAction::LoadSampleFromPath { pad_index, path });
                     } else {
                         pending_actions.push(GuiAction::LoadLayers(pad_index, None, paths));
+                    }
                     }
                 }
             }
@@ -902,6 +931,31 @@ pub fn create(
                         }
                         needs_waveform_update = true;
                     }
+                    GuiAction::FolderKit(kit) => {
+                        state.status_message = Some(match kit {
+                            Ok(kit) => {
+                                let snap = HistorySnapshot { pads: shared.kit.snapshot(), sequencer: shared.pattern_bank.snapshot() };
+                                shared.history.push(snap);
+                                for (pad, new) in shared.kit.pads.iter_mut().zip(kit.pads) {
+                                    if !pad.locked { *pad = new; }
+                                }
+                                needs_waveform_update = true;
+                                format!("A kit from {} ({} sounds). DICE makes another", kit.name, kit.sounds)
+                            }
+                            Err(e) => { changes_kit = false; e }
+                        });
+                        state.status_message_frame = state.frame_count;
+                    }
+                    GuiAction::StockKit(name) => if let Some(kit) = crate::engine::stock_kits::make(name, shared.sample_rate) {
+                        let snap = HistorySnapshot { pads: shared.kit.snapshot(), sequencer: shared.pattern_bank.snapshot() };
+                        shared.history.push(snap);
+                        for (pad, new) in shared.kit.pads.iter_mut().zip(kit.pads) {
+                            if !pad.locked { *pad = new; }
+                        }
+                        needs_waveform_update = true;
+                        state.status_message = Some(format!("The {name} kit"));
+                        state.status_message_frame = state.frame_count;
+                    } else { changes_kit = false; },
                     GuiAction::PreviewLayer(index, layer) => {
                         let pad = &shared.kit.pads[index];
                         if layer <= pad.layers.len() {
@@ -1555,6 +1609,25 @@ fn spawn_layer_dialog(state: &mut EditorState, pad_index: usize, target: Option<
         .ok();
 }
 
+/// Makes a kit from the sounds of a folder, on a thread of its own; asks for the folder when none is given.
+fn make_folder_kit(state: &mut EditorState, folder: Option<PathBuf>, rate: f32) {
+    if state.kit_rx.is_some() { return; }
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    state.kit_rx = Some(rx);
+    let start = state.kit_folder.clone().or_else(|| state.last_browse_dir.clone());
+    std::thread::spawn(move || {
+        let ask = || {
+            let dialog = rfd::FileDialog::new();
+            if let Some(dir) = start { dialog.set_directory(dir) } else { dialog }.pick_folder()
+        };
+        let answer = folder.or_else(ask).map(|folder| {
+            let kit = crate::engine::folder_kit::make(&folder, rate, &mut rand::rng());
+            (folder, kit)
+        });
+        let _ = tx.send(answer);
+    });
+}
+
 #[derive(Clone, Copy)]
 enum ExternalFile { Kit, Groove, LoadMap, SaveMap, Sfz }
 
@@ -1624,6 +1697,8 @@ enum GuiAction {
     None,
     PadEdit(usize, pad_workspace::Edit),
     ClearKit,
+    FolderKit(Result<FolderKit, String>),
+    StockKit(&'static str),
     LoadLayers(usize, Option<usize>, Vec<PathBuf>),
     ExternalFile(ExternalFile, PathBuf),
     PreviewLayer(usize, usize),

@@ -25,16 +25,16 @@ const READING_WIDTH: f32 = 792.;
 
 /// What the guide is drawn in: its own colours, or in the Studio skin those of the rest of the program.
 #[derive(Clone, Copy)]
-struct Look {
+pub(super) struct Look {
     studio: bool,
     bg: Color,
     sidebar: Color,
-    panel: Color,
+    pub(super) panel: Color,
     hover: Color,
     selected: Color,
-    text: Color,
-    copy: Color,
-    muted: Color,
+    pub(super) text: Color,
+    pub(super) copy: Color,
+    pub(super) muted: Color,
     link: Color,
     rule: Color,
 }
@@ -181,6 +181,8 @@ pub(super) fn paint(ui: &mut Ui, s: &State, detached: bool) {
         } else {
             match view.page {
                 Page::Home => reader.home(),
+                Page::Tours => reader.tours(),
+                Page::Story => reader.story(s),
                 Page::Chapter(index) => reader.chapter(index),
                 Page::Topic(index) => reader.article(index),
             }
@@ -349,6 +351,12 @@ fn navigation(ui: &mut Ui, view: &View, rail: Rect, look: Look) {
         view.page == Page::Home && !view.searching(),
         look,
     );
+    row.y += 28.;
+    nav_row(ui, row, tr("Tutorials"), Hit::Tours, view.page == Page::Tours && !view.searching(), look);
+    if crate::journey::on() {
+        row.y += 28.;
+        nav_row(ui, row, crate::story::text().word("story"), Hit::Story(crate::story::Do::Here), view.page == Page::Story && !view.searching(), look);
+    }
     row.y += 38.;
     if !look.studio {
         ui.c.text_clip(
@@ -362,7 +370,7 @@ fn navigation(ui: &mut Ui, view: &View, rail: Rect, look: Look) {
         row.y += 19.;
     }
     let current = match view.page {
-        Page::Home => None,
+        Page::Home | Page::Tours | Page::Story => None,
         Page::Chapter(index) => Some(index),
         Page::Topic(index) => Some(topics()[index].chapter),
     };
@@ -406,15 +414,15 @@ fn nav_row(ui: &mut Ui, r: Rect, title: &'static str, action: Hit, active: bool,
     );
 }
 
-struct Reader<'a, 'ui> {
-    ui: &'a mut Ui<'ui>,
-    look: Look,
-    body: Rect,
-    y: f32,
+pub(super) struct Reader<'a, 'ui> {
+    pub(super) ui: &'a mut Ui<'ui>,
+    pub(super) look: Look,
+    pub(super) body: Rect,
+    pub(super) y: f32,
 }
 
 impl Reader<'_, '_> {
-    fn text(&mut self, value: &str, font: Font, color: Color, indent: f32, leading: f32) {
+    pub(super) fn text(&mut self, value: &str, font: Font, color: Color, indent: f32, leading: f32) {
         let width = (self.body.w - indent).max(1.);
         for line in wrap_lines(self.ui, font, value, width) {
             if self.y + leading > self.body.y && self.y < self.body.bottom() {
@@ -517,6 +525,53 @@ impl Reader<'_, '_> {
         self.y += chapters().len().div_ceil(columns) as f32 * 84.;
     }
 
+    /// The tutorials: a click on one begins it over the window.
+    fn tours(&mut self) {
+        self.title(tr("Tutorials"));
+        if crate::journey::on() {
+            let r = Rect::new(self.body.x, self.y + 2., self.body.w, 168.);
+            if r.bottom() > self.body.y && r.y < self.body.bottom() { crate::journey::banner(self.ui, r); super::story::door(self.ui, r); }
+            self.y += 188.;
+        }
+        let columns = if self.body.w >= 555. { 2 } else { 1 };
+        let width = (self.body.w - 10. * (columns - 1) as f32) / columns as f32;
+        let mut index = 0;
+        for group in super::tour::groups() {
+            self.text(group.title, Font::new(17).bold(), self.look.text, 0., 24.);
+            self.y += 6.;
+            for (k, tour) in group.tours.iter().enumerate() {
+                let r = Rect::new(self.body.x + (k % columns) as f32 * (width + 10.), self.y + (k / columns) as f32 * 50., width, 42.);
+                self.tour(r, tour, index);
+                index += 1;
+            }
+            self.y += group.tours.len().div_ceil(columns) as f32 * 50. + 14.;
+        }
+    }
+
+    fn tour(&mut self, r: Rect, tour: &super::tour::Tour, index: usize) {
+        if r.bottom() <= self.body.y || r.y >= self.body.bottom() { return; }
+        let hover = self.ui.hit(r, hit(Hit::Tour(index)), tour.title);
+        let look = self.look;
+        let face = if hover { look.hover } else { look.panel };
+        if look.studio { sheet::card_in(self.ui, r, Some(face), None); } else { self.ui.c.fill_rrect(r, 6., face); }
+        let main = self.ui.t.main();
+        let dot = (r.x + 22., r.cy());
+        if super::tour::finished(tour.id) {
+            self.ui.c.fill_circle(dot.0, dot.1, 9., Color::rgb(0x34b36a));
+            self.ui.c.polyline(&[(dot.0 - 4., dot.1), (dot.0 - 1., dot.1 + 3.2), (dot.0 + 4.2, dot.1 - 3.4)], 1.8, Color::rgb(0xffffff));
+        } else {
+            self.ui.c.fill_circle(dot.0, dot.1, 9., main);
+            self.ui.c.fill_polygon(&[(dot.0 - 2.6, dot.1 - 4.2), (dot.0 + 4.4, dot.1), (dot.0 - 2.6, dot.1 + 4.2)], os_theme::design::ink_on(main));
+        }
+        let time = format!("{}′", tour.minutes);
+        let tw = self.ui.c.text_width(Font::new(12), &time);
+        let font = Font::new(15);
+        let y = r.cy() - self.ui.c.line_height(font) / 2.;
+        self.ui.c.text_clip(font, r.x + 42., y, r.w - 42. - tw - 22., look.text, tour.title);
+        let y = r.cy() - self.ui.c.line_height(Font::new(12)) / 2.;
+        self.ui.c.text(Font::new(12), r.right() - tw - 12., y, look.muted, &time);
+    }
+
     fn chapter(&mut self, index: usize) {
         let chapter = &chapters()[index];
         self.toolbar(&[("‹ Home", Hit::Home)]);
@@ -524,7 +579,7 @@ impl Reader<'_, '_> {
         self.copy(chapter.intro);
         for index in chapter.topics.clone() {
             let topic = &topics()[index];
-            let description = if crate::prefs::language::Language::current().french() {
+            let description = if super::content::translated() {
                 topic.blocks.iter().find_map(|block| match block { Block::Paragraph(s) => Some(*s), _ => None })
             } else { None };
             self.row(index, description.unwrap_or(topic.keywords));

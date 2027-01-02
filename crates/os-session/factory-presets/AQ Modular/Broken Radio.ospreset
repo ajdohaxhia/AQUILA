@@ -1,0 +1,16 @@
+OSPRESET 1
+plugin=AQ Modular	id=clap:com.aquila.studio.aq-modular	format=clap	body=params
+FM = 40
+Cutoff = 368
+Resonance = 50
+Drive = 60
+Space = 8
+Tune B = 43
+Noise = 36
+Filter = 2
+Random = 121
+Random Slide = 0
+FM from = 5
+To FM = 160
+Width = 40
+Level = 255

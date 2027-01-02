@@ -234,7 +234,7 @@ The first build compiles the ML Plasma engine natively. Before it starts, it che
 
 ### Icons
 
-The eagle mark is `crates/os-app/assets/logo/aquila-mark.png`. `python tools/logo/aquila.py` (Pillow and numpy) draws the logo from it, then `python tools/logo/gen.py` makes the `.ico` and `.png` icons and `tools/logo/macos-icon.sh`, on macOS, the `.icns`.
+The eagle mark is `crates/os-app/assets/logo/aquila-mark.png`. `python tools/logo/aquila.py` (Pillow and numpy) draws the logo from it, then `python tools/logo/gen.py` makes the `.ico` and `.png` icons and `tools/logo/macos-icon.sh`, on macOS, the `.icns`. `python tools/logo/mark_path.py` writes the mark as the path that the program draws in its own windows.
 
 ### Tests
 

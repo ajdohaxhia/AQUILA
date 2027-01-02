@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Sidechain Duck	id=clap:com.aquila.studio.aq-sidechain-duck	format=clap	body=params
+Sync = 5
+Depth = 100
+Mid = 80
+High = 60

@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Brass	id=clap:com.aquila.studio.aq-brass	format=clap	body=params
+Vibrato = 38
+Bite = 16
+Scoop = 12
+Space = 36
+Human = 40
+Vibrato Delay = 445
+Room Size = 450
+Level = 212

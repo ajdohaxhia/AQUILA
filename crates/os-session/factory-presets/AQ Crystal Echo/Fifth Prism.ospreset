@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Crystal Echo	id=clap:com.aquila.studio.aq-crystal-echo	format=clap	body=params
+Sync = 5
+Splice = 80
+Pitch = 19
+Recycle = 38
+Tone = 70
+Mix = 45
+Output = 145

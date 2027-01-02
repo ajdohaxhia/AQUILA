@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Sidechain Duck	id=clap:com.aquila.studio.aq-sidechain-duck	format=clap	body=params
+Length = 344
+Trigger = 0
+Depth = 180
+Low / Mid = 240
+Mid = 70
+High = 40

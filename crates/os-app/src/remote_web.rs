@@ -52,6 +52,8 @@ pub struct WebUi {
     pub ack: Option<Ack>,
     /// Where the audio take seen by Remote started (ticks): "Record again" returns there.
     pub last_pass_start: Option<u32>,
+    /// A microphone is open: no phone plays the mix.
+    hush: bool,
 }
 
 /// Outcome of one remote command, keyed by the command id the phone sent.
@@ -81,6 +83,7 @@ impl Default for WebUi {
             commands_run: 0,
             ack: None,
             last_pass_start: None,
+            hush: false,
         }
     }
 }
@@ -128,6 +131,7 @@ pub fn open(app: &mut App) {
 
 fn stop(app: &mut App) {
     app.state.remote.server = None;
+    crate::device::keep_played(false);
     app.state.remote.devices.clear();
     app.state.remote.pending.clear();
 }
@@ -145,7 +149,11 @@ fn start_server(app: &mut App) -> bool {
     match os_remote::start(&host, port) {
         Ok(server) => {
             r.error = None;
+            // A paired phone can be a loudspeaker.
+            crate::device::keep_played(true);
+            server.set_source(Some(std::sync::Arc::new(crate::device::played)));
             r.server = Some(server);
+            r.hush = false;
             r.devices.clear();
             r.pending.clear();
             r.last_publish = None;
@@ -224,8 +232,7 @@ pub fn act(app: &mut App, a: WebAct) {
             app.invalidate();
         }
         WebAct::Permission(device, perm) => {
-            let names = ["transport", "record", "mixer", "vocals", "lyrics"];
-            if let (Some(s), Some(d), Some(name)) = (&app.state.remote.server, app.state.remote.devices.get(device), names.get(perm)) {
+            if let (Some(s), Some(d), Some(name)) = (&app.state.remote.server, app.state.remote.devices.get(device), os_remote::ALL_PERMISSIONS.get(perm)) {
                 let on = !d.permissions.iter().any(|p| p == name);
                 s.set_permission(&d.token, name, on);
                 if let Some(x) = app.state.remote.devices.get_mut(device) {
@@ -246,7 +253,7 @@ pub fn act(app: &mut App, a: WebAct) {
                     Ok(_) => {
                         app.state.remote.pending.remove(i);
                         app.state.remote.last_devices = None;
-                        app.state.message = Some(format!("Device {} confirmed: transport and lyrics. Allow more permissions below.", p.name));
+                        app.state.message = Some(format!("Device {} confirmed: transport, lyrics and hearing the mix. Allow more permissions below.", p.name));
                     }
                     Err(e) => app.state.remote.error = Some(format!("Could not confirm device: {e}")),
                 }
@@ -589,6 +596,7 @@ fn snapshot(app: &App) -> String {
         "level": level,
         "peak_db": peak_db,
         "clipping": clipping,
+        "microphone": s.remote.hush,
         "tracks": tracks,
         "armed_tracks": armed_tracks,
         "master": master,
@@ -859,6 +867,14 @@ fn handle(app: &mut App, cmd: os_remote::Command) {
     app.invalidate();
 }
 
+/// Somebody sings or plays into a microphone that is heard. A phone that played the mix beside it would be picked up, a moment
+/// late, and go round and round.
+fn microphone(s: &State) -> bool {
+    use os_session::input_monitor::{extra_monitors, monitor};
+    let heard = |m: &os_session::input_monitor::Monitor| m.on() && m.audible.load(std::sync::atomic::Ordering::Relaxed);
+    s.stage.is_some() || s.live.open || heard(monitor()) || extra_monitors().any(heard)
+}
+
 /// Called from `App::tick` on the application thread: drains remote commands and publishes state at a throttled rate.
 pub fn tick(app: &mut App) {
     let Some(server) = app.state.remote.server.as_ref() else { return };
@@ -867,6 +883,12 @@ pub fn tick(app: &mut App) {
         app.state.remote.last_pass_start = Some(start);
     }
     server.live_mode(app.state.live.open);
+    let hush = microphone(&app.state);
+    if app.state.remote.hush != hush {
+        server.set_source((!hush).then(|| std::sync::Arc::new(crate::device::played) as os_remote::Source));
+        app.state.remote.hush = hush;
+    }
+    let Some(server) = app.state.remote.server.as_ref() else { return };
     let commands = server.poll();
     for cmd in commands {
         if app.state.live.open {
@@ -1222,7 +1244,24 @@ mod tests {
         assert_eq!(app.state.remote.devices.len(), 1, "confirmed device is connected");
         let mut perms = app.state.remote.devices[0].permissions.clone();
         perms.sort();
-        assert_eq!(perms, vec!["lyrics".to_string(), "transport".to_string()], "new device gets transport and lyrics only");
+        assert_eq!(perms, ["listen", "lyrics", "transport"], "a new device plays and stops, reads the words and hears the mix, and no more");
+        // Beside an open microphone no phone plays: it would be heard twice.
+        let token = app.state.remote.devices[0].token.clone();
+        let told = |app: &App, what: &str| {
+            let port = app.state.remote.server.as_ref().unwrap().port();
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(s, "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n").unwrap();
+            let mut raw = String::new();
+            s.read_to_string(&mut raw).unwrap();
+            serde_json::from_str::<serde_json::Value>(raw.split_once("\r\n\r\n").unwrap().1).unwrap()[what] == true
+        };
+        assert!(told(&app, "can_listen"));
+        app.act(crate::app::Action::Stage(crate::stage::Act::Open));
+        tick(&mut app);
+        assert!(app.state.stage.is_some() && !told(&app, "can_listen"), "karaoke is a microphone beside the loudspeakers");
+        app.state.stage = None;
+        tick(&mut app);
+        assert!(told(&app, "can_listen"));
         // The owner allows recording and the mixer in the panel.
         act(&mut app, WebAct::Permission(0, 1));
         act(&mut app, WebAct::Permission(0, 2));

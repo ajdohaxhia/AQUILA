@@ -543,7 +543,7 @@ impl Compressor {
         // RMS at the output = noise_dbfs with Output at 24 (the preamp adds
         // G_PRE_DB, the output pot takes it away, the line amp gives it
         // back); √3 for the uniform generator, √os for the decimator's band.
-        self.noise_gain = 10f32.powf((circ.noise_dbfs - G_PRE_DB) / 20.0) * 3f32.sqrt() * os.sqrt();
+        self.noise_gain = if s.noise { 10f32.powf((circ.noise_dbfs - G_PRE_DB) / 20.0) * 3f32.sqrt() * os.sqrt() } else { 0.0 };
         if snap || self.circuit_rev != Some(s.revision) {
             self.circuit_rev = Some(s.revision);
             let fs = self.fs_p / os;

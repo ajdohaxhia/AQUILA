@@ -1,0 +1,13 @@
+[package]
+name = "aq-console-eq"
+description = "AQ Console EQ: Four-band proportional-Q channel equalizer with dual topology and switchable high-pass and low-pass filters."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Acoustic Guitar	id=clap:com.aquila.studio.aq-acoustic-guitar	format=clap	body=params
+Chord = 2
+Rhythm = 3
+Tone = 92
+Pick = 58
+Fingers = 52
+Human = 60
+Space = 10
+Level = 189

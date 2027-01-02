@@ -289,9 +289,12 @@ fn work_time_bytes(w: WorkTime) -> Vec<u8> {
 
 /// A project started now: the local time in days since 1899-12-30 00:00, nothing spent yet (spec:
 /// flp/events/project-info.md, event 237 and "Writer notes").
-pub fn work_time_now() -> WorkTime {
+pub fn work_time_now() -> WorkTime { work_time_at(std::time::SystemTime::now()) }
+
+/// The same for another moment, such as when a file was written.
+pub fn work_time_at(at: std::time::SystemTime) -> WorkTime {
     let epoch = chrono::NaiveDate::from_ymd_opt(1899, 12, 30).and_then(|d| d.and_hms_opt(0, 0, 0)).expect("valid date");
-    let ms = (chrono::Local::now().naive_local() - epoch).num_milliseconds();
+    let ms = (chrono::DateTime::<chrono::Local>::from(at).naive_local() - epoch).num_milliseconds();
     WorkTime { started: ms as f64 / 86_400_000.0, spent: 0.0 }
 }
 

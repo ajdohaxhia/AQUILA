@@ -1,0 +1,13 @@
+[package]
+name = "aq-micro-width"
+description = "AQ Micro Width: Stereo widener using micro-pitch detune with three algorithms, tight or loose timing, focus high-pass and safe mono centre."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

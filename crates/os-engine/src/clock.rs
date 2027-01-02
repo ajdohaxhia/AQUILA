@@ -16,6 +16,8 @@ pub fn samples_per_tick(rate: u32, ppq: u16, bpm: f64) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clock {
     spt: f64,
+    // True only when the running sum matches a fresh constant-tempo clock from tick zero.
+    uniform: bool,
     /// The running sum `T`: where the current tick ends, before rounding.
     sum: f64,
     /// First sample of the current tick and the first sample after it.
@@ -28,15 +30,16 @@ pub struct Clock {
 impl Clock {
     /// A clock before its first tick.
     pub fn new(rate: u32, ppq: u16, bpm: f64) -> Self {
-        Clock { spt: samples_per_tick(rate, ppq, bpm), sum: 0.0, start: 0, end: 0, ticks: 0 }
+        Clock { spt: samples_per_tick(rate, ppq, bpm), uniform: true, sum: 0.0, start: 0, end: 0, ticks: 0 }
     }
 
     pub(crate) fn at_position(ticks: u64, samples: f64, spt: f64) -> Self {
         let position = samples.round_ties_even() as u64;
-        Self { spt, sum: samples, start: position, end: position, ticks }
+        Self { spt, uniform: false, sum: samples, start: position, end: position, ticks }
     }
 
     pub(crate) fn set_samples_per_tick(&mut self, spt: f64) {
+        self.uniform &= self.spt == spt || self.ticks == 0;
         self.spt = spt;
     }
 
@@ -52,11 +55,12 @@ impl Clock {
 
     /// The tempo for the ticks that start after this call.
     pub fn set_tempo(&mut self, rate: u32, ppq: u16, bpm: f64) {
-        self.spt = samples_per_tick(rate, ppq, bpm);
+        self.set_samples_per_tick(samples_per_tick(rate, ppq, bpm));
     }
 
     /// Back to before the first tick (a loop starting again).
     pub fn restart(&mut self) {
+        self.uniform = true;
         (self.sum, self.start, self.end, self.ticks) = (0.0, 0, 0, 0);
     }
 
@@ -82,6 +86,14 @@ impl Clock {
     /// First sample of the current tick.
     pub fn start(&self) -> u64 {
         self.start
+    }
+
+    /// Reuse an exact boundary instead of replaying every earlier tick for each instrument.
+    /// After a tempo change, nudge, or mapped seek, defer to the normal song-time lookup.
+    pub(crate) fn known_frame(&self, rate: u32, ppq: u16, bpm: f64, tick: u64) -> Option<u64> {
+        if !self.uniform || self.spt != samples_per_tick(rate, ppq, bpm) { return None; }
+        if tick == self.ticks { return Some(self.end); }
+        (self.ticks.checked_sub(1) == Some(tick)).then_some(self.start)
     }
 
     /// A clock that has started `n` ticks at a constant tempo (the state after playing up to tick `n`).
@@ -149,6 +161,29 @@ mod tests {
         let b = 48000.0 * 60.0 / (f64::from(123.456f32) * 96.0);
         assert_eq!(a, b);
         assert_ne!(a, 48000.0 * 60.0 / (123.456 * 96.0));
+    }
+
+    #[test]
+    fn current_boundaries_keep_running_sum_rounding_and_reject_mixed_tempos() {
+        let mut c = Clock::new(44100, 96, 185.);
+        for tick in 0..100_000 {
+            c.advance();
+            if matches!(tick, 0 | 1 | 777 | 99_999) {
+                for n in tick..=tick+1 {
+                    assert_eq!(c.known_frame(44100, 96, 185., n), Some(Clock::frame_of_tick(44100, 96, 185., n)));
+                }
+            }
+        }
+        assert_eq!(c.known_frame(44100, 96, 185., 0), None);
+        assert_eq!(c.known_frame(48000, 96, 185., c.ticks()), None);
+        c.set_tempo(44100, 96, 184.);
+        c.advance();
+        c.set_tempo(44100, 96, 185.);
+        assert_eq!(c.known_frame(44100, 96, 185., c.ticks()), None);
+        c.restart();
+        assert_eq!(c.known_frame(44100, 96, 185., 0), Some(0));
+        let mapped = Clock::at_position(5, 1234., c.samples_per_tick());
+        assert_eq!(mapped.known_frame(44100, 96, 185., 5), None);
     }
 
     /// A new tempo sizes the ticks after the one in progress.

@@ -74,6 +74,7 @@ pub fn chroma_profile(left:&[f32],right:&[f32],rate:u32)->[f64;12] {
  if frames<window*step || rate==0 {return chroma;}
  let sample_rate=rate as f64/step as f64;
  let span=frames.saturating_sub(window*step);
+ let hann:Vec<_>=(0..window).map(|i|0.5-0.5*(std::f64::consts::TAU*i as f64/window as f64).cos()).collect();
  for section in 0..8 {
   let start=section*span/8;
   for midi in 36..84 {
@@ -83,7 +84,7 @@ pub fn chroma_profile(left:&[f32],right:&[f32],rate:u32)->[f64;12] {
    for i in 0..window {
     let idx=start+i*step;
     let mono=0.5*(left[idx] as f64+right[idx] as f64);
-    let x=mono*(0.5-0.5*(std::f64::consts::TAU*i as f64/window as f64).cos());
+    let x=mono*hann[i];
     let v=x+coeff*a-b;
     b=a;a=v;
    }

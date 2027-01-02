@@ -1,0 +1,13 @@
+[package]
+name = "aq-reverse-reverb"
+description = "AQ Reverse Reverb: Tempo-synced reverse reverb swell with quantized pre-delay, envelope shaping and ducking for dramatic transitions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

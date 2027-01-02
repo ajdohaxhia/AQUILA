@@ -1,0 +1,22 @@
+OSPRESET 1
+plugin=AQ Club Synth	id=clap:com.aquila.studio.aq-club-synth	format=clap	body=params
+Filter = 38
+Space = 30
+Width = 55
+Punch = 35
+Tone = 75
+Release = 373
+Supersaw = 35
+Brass = 0
+Lead = 0
+Pluck = 70
+Sub = 45
+Cutoff = 375
+Attack = 109
+Decay = 412
+Sustain = 35
+Octave = 1
+Chorus = 25
+Delay = 10
+Reverb = 30
+Reverb Mode = 2

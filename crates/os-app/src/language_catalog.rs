@@ -5,16 +5,23 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 pub(super) const RUSSIAN: usize = 9;
+#[cfg(any(test, feature = "shots"))]
 pub(super) const ITALIAN: usize = 5;
 
-/// Italian has its own two-column table for the labels missing from the older
-/// multilingual tables. `Language::text` calls this only after those tables.
-pub(super) fn italian(source: &str) -> &str {
-    static ITALIAN_LABELS: OnceLock<Catalog<1>> = OnceLock::new();
-    ITALIAN_LABELS
-        .get_or_init(|| read([include_str!("language_italian.tsv")]))
-        .get(source)
-        .map_or(source, |row| row[0])
+/// French, Spanish, German, Brazilian Portuguese and Italian have a table of their own, for what the tables with all
+/// languages don't have. `Language::text` asks here only after those.
+const OWN: [&str; 5] = [
+    include_str!("language_french.tsv"),
+    include_str!("language_spanish.tsv"),
+    include_str!("language_german.tsv"),
+    include_str!("language_portuguese.tsv"),
+    include_str!("language_italian.tsv"),
+];
+
+pub(super) fn own(language: usize, source: &str) -> &str {
+    static LABELS: [OnceLock<Catalog<1>>; 5] = [const { OnceLock::new() }; 5];
+    let Some(k) = language.checked_sub(1).filter(|k| *k < OWN.len()) else { return source };
+    LABELS[k].get_or_init(|| read([OWN[k]])).get(source).map_or(source, |row| row[0])
 }
 
 pub(super) fn text(language: usize, source: &str) -> &str {
@@ -188,15 +195,7 @@ pub(super) fn format(language: usize, source: &str) -> Option<String> {
         static RUSSIAN_TPLS: OnceLock<Vec<Template>> = OnceLock::new();
         return apply_templates(RUSSIAN_TPLS.get_or_init(|| compile_templates([include_str!("language_russian.tsv")], 0)), source);
     }
-    if !(1..=8).contains(&language) {
-        return None;
-    }
-    if language == ITALIAN {
-        static ITALIAN_TPLS: OnceLock<Vec<Template>> = OnceLock::new();
-        if let Some(text) = apply_templates(ITALIAN_TPLS.get_or_init(|| compile_templates([include_str!("language_italian.tsv")], 0)), source) {
-            return Some(text);
-        }
-    }
-    let _ = language;
-    None
+    static TEMPLATES: [OnceLock<Vec<Template>>; 5] = [const { OnceLock::new() }; 5];
+    let k = language.checked_sub(1).filter(|k| *k < OWN.len())?;
+    apply_templates(TEMPLATES[k].get_or_init(|| compile_templates([OWN[k]], 0)), source)
 }

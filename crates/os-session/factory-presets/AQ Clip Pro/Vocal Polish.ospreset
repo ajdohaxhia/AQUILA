@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Clip Pro	id=clap:com.aquila.studio.aq-clip-pro	format=clap	body=params
+Drive = 60
+Split = 1
+Crossover = 230
+Low Trim = 70
+High Trim = 130
+Mix = 85

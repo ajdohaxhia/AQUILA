@@ -1,0 +1,13 @@
+[package]
+name = "aq-workstation"
+description = "AQ Workstation: Four-slot layered workstation and rompler-style instrument: bell, pluck, keys, pad, brass, strings, choir, lead and ethnic voices with split, layer, velocity and ready Trap, Hip-Hop, R&B, Pop and Lo-Fi banks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

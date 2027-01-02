@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Multiband Comp	id=clap:com.aquila.studio.aq-multiband-comp	format=clap	body=params
+Crossover 1 = 191
+Band 1 Threshold = 320
+Band 1 Ratio = 40
+Band 1 Attack = 346
+Band 1 Release = 304
+Band 1 Gain = 210
+Band 2 Threshold = 600
+Band 3 Threshold = 600
+Band 4 Threshold = 600

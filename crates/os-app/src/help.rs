@@ -12,11 +12,14 @@ use winit::keyboard::{Key, NamedKey};
 mod changelog;
 mod content;
 mod spotlight;
+mod story;
+pub(crate) mod tour;
 mod wiki;
 
 use content::{chapters, results, topics};
 pub(crate) use content::helper_text;
 pub(crate) use spotlight::{active, paint as paint_spotlight};
+pub(crate) use tour::paint as paint_tour;
 
 pub const LABEL: &str = "User Guide";
 pub const VISIBILITY: &str = "visible_help-guide";
@@ -38,6 +41,16 @@ pub enum Hit {
     ShowWhere,
     ReturnToGuide,
     DismissSpotlight,
+    /// The list of tutorials, and one of them.
+    Tours,
+    Tour(usize),
+    TourNext,
+    TourBack,
+    TourSkip,
+    /// The key of a step that opens what it speaks of.
+    TourRun,
+    /// The page of the story, and what is done on it.
+    Story(crate::story::Do),
     Close,
 }
 
@@ -52,6 +65,8 @@ pub struct Search {
 enum Page {
     #[default]
     Home,
+    Tours,
+    Story,
     Chapter(usize),
     Topic(usize),
 }
@@ -66,6 +81,10 @@ pub struct View {
     detached_open: bool,
     pub focus_window: bool,
     spotlight: Option<spotlight::Visit>,
+    /// The tutorial under way.
+    pub(crate) walk: Option<tour::Walk>,
+    /// Whether the last picture lit the control of the step.
+    lit: Cell<bool>,
 }
 
 impl View {
@@ -151,6 +170,38 @@ pub fn close_detached(app: &mut App) {
     app.invalidate();
 }
 
+/// Articles that HELP's entries open.
+pub(crate) const SHORTCUTS: &str = "Keyboard and mouse shortcuts";
+pub(crate) const TROUBLESHOOTING: &str = "Find the next troubleshooting check";
+
+/// The guide on its tutorials' page.
+/// Every tutorial for a list of them: its title, how many minutes, whether it has been done.
+pub(crate) fn tour_list() -> Vec<(&'static str, u32, bool)> { tour::groups().iter().flat_map(|g| &g.tours).map(|t| (t.title, t.minutes, tour::finished(t.id))).collect() }
+
+/// Begins one of them by its place on that list.
+pub(crate) fn begin_tour(app: &mut App, k: usize) { tour::start(app, k); }
+
+pub(crate) fn open_tours(app: &mut App) {
+    if !crate::workspace_visibility::shown(VISIBILITY) { return; }
+    open(app);
+    app.state.guide.navigate(Page::Tours);
+    app.invalidate();
+}
+
+#[cfg(test)]
+pub(crate) fn on_tours(s: &State) -> bool { s.guide.page == Page::Tours }
+
+/// Whether the page of the story is the one that is seen.
+pub(crate) fn on_story(s: &State) -> bool { is_open(s) && s.guide.page == Page::Story }
+
+pub(crate) fn open_story(app: &mut App) {
+    open(app);
+    app.state.guide.navigate(Page::Story);
+    app.state.guide.scroll = 0.;
+    app.state.story.forget();
+    { let g = &mut app.state.story; (g.at, g.board, g.record) = (None, false, false); }
+}
+
 pub(crate) fn open_topic(app: &mut App, title: &str) {
     if !crate::workspace_visibility::shown(VISIBILITY) { return; }
     if let Some(index) = content::topic_index(title) {
@@ -178,6 +229,10 @@ pub fn act(app: &mut App, action: Hit) {
         Hit::ShowWhere => spotlight::show(app),
         Hit::ReturnToGuide => spotlight::return_to_guide(app),
         Hit::DismissSpotlight => spotlight::dismiss(app),
+        Hit::TourNext | Hit::TourBack | Hit::TourSkip | Hit::TourRun => tour::act(app, action),
+        Hit::Tour(index) => tour::start(app, index),
+        Hit::Story(_) if !is_open(&app.state) => open_story(app),
+        Hit::Tours if !is_open(&app.state) => open_tours(app),
         _ if app.state.settings.open && app.state.settings.tab == crate::change_log::PAGE => {
             let st = &mut app.state.settings;
             match action {
@@ -219,6 +274,13 @@ pub fn guide_act(app: &mut App, action: Hit, detached: bool) {
             app.state.guide.search.focused = true;
         }
         Hit::Home => app.state.guide.home(),
+        Hit::Tours => app.state.guide.navigate(Page::Tours),
+        Hit::Story(what) => {
+            // Another page begins at its top; an example, a sale or another note leaves one where one is.
+            if matches!(what, crate::story::Do::Here | crate::story::Do::Part(..) | crate::story::Do::Board | crate::story::Do::Record | crate::story::Do::Take) { app.state.guide.navigate(Page::Story); app.state.guide.scroll = 0.; }
+            return crate::story::act(app, what);
+        }
+        Hit::Tour(index) => return tour::start(app, index),
         Hit::Section(index) if index < chapters().len() => {
             let view = &mut app.state.guide;
             view.search.text.set("");
@@ -283,6 +345,11 @@ pub fn guide_key(app: &mut App, key: &Key, ctrl: bool, alt: bool, detached: bool
 
 pub fn key(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
     if !is_open(&app.state) {
+        let free = app.state.menu_open.is_none() && app.state.playlist.popup.is_none() && app.drag.is_none();
+        if tour::active(&app.state) && *key == Key::Named(NamedKey::Escape) && free {
+            tour::act(app, Hit::TourSkip);
+            return true;
+        }
         if active(&app.state)
             && *key == Key::Named(NamedKey::Escape)
             && app.state.menu_open.is_none()
@@ -366,9 +433,14 @@ pub fn wheel(app: &mut App, amount: f32) -> bool {
     true
 }
 
-fn hit(action: Hit) -> Action {
+pub(crate) fn hit(action: Hit) -> Action {
     Action::Settings(SAct::Help(action))
 }
+
+pub(crate) fn story_pixels(p: tiny_skia::Pixmap, radius: f32) -> Vec<u8> { story::pixels(p, radius, story::Words::Below) }
+
+/// A picture with round corners, as it is.
+pub(crate) fn round_pixels(p: tiny_skia::Pixmap, radius: f32) -> Vec<u8> { story::pixels(p, radius, story::Words::Nowhere) }
 
 fn button(ui: &mut Ui, r: Rect, label: &str, action: Hit) {
     let hover = ui.hit(r, hit(action), label.to_owned());

@@ -182,15 +182,21 @@ fn button(ui:&mut Ui,r:Rect,label:&str,action:Action,tip:&str,enabled:bool) {
     ui.c.fill_rrect(r,3.,if hov {ui.t.browser_row_hi} else {ui.t.sunken});
     ui.c.text_clip(Font::new(13),r.x+5.,r.y+3.,r.w-10.,if enabled {ui.t.text}else{ui.t.text_faint},label);
 }
-fn wrapped(ui:&mut Ui,text:&str,r:Rect,color:os_ui::Color) {
-    let f=Font::new(12);let mut y=r.y;let mut line=String::new();
-    for word in text.split_whitespace() {
-        let next=if line.is_empty(){word.to_string()}else{format!("{line} {word}")};
-        if !line.is_empty() && ui.c.text_width(f,&next)>r.w {
-            if y+15.>r.bottom(){return} ui.c.text_clip(f,r.x,y,r.w,color,&line);y+=15.;line=word.into();
-        } else {line=next;}
+/// Text in lines of `r`. What the last of them has no room for is not left out in silence: the line ends in dots.
+fn wrapped(ui: &mut Ui, text: &str, r: Rect, color: os_ui::Color) {
+    let font = Font::new(12);
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let (mut y, mut from) = (r.y, 0);
+    while from < words.len() && y + 15.0 <= r.bottom() {
+        let mut to = from + 1;
+        while to < words.len() && ui.c.text_width(font, &words[from..=to].join(" ")) <= r.w { to += 1; }
+        let last = y + 30.0 > r.bottom();
+        let line = if last { words[from..].join(" ") } else { words[from..to].join(" ") };
+        let line = ui.c.shorten(font, &line, r.w).into_owned();
+        ui.c.text_clip(font, r.x, y, r.w, color, &line);
+        (y, from) = (y + 15.0, to);
+        if last { break; }
     }
-    if y+15.<=r.bottom(){ui.c.text_clip(f,r.x,y,r.w,color,&line);}
 }
 pub fn paint(ui:&mut Ui,s:&State,r:Rect) {
     let dh=detail_height(s).min((r.h-46.).max(0.));let list=Rect::new(r.x,r.y,r.w,(r.h-dh).max(0.));

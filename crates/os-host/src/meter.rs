@@ -32,6 +32,7 @@ impl Attention {
 pub struct Meter {
     /// Nanoseconds spent in the instance's processing calls since it was created.
     busy: AtomicU64,
+    effect_delay: AtomicU32,
     /// Its voices after the last processed block (instruments).
     voices: AtomicU32,
     /// When its last processing call ended, ns after `epoch` (0: never): the UI times its long calls by it
@@ -80,6 +81,16 @@ impl Meter {
             0 => None,
             t => Some(epoch().elapsed().saturating_sub(Duration::from_nanos(t))),
         }
+    }
+
+    // Mirror the engine's existing latency query. The UI never needs to
+    // lock a running effect or call plug-in code to display the result.
+    pub(crate) fn set_effect_delay(&self, frames: u32) {
+        self.effect_delay.store(frames, Ordering::Relaxed);
+    }
+
+    pub fn effect_delay(&self) -> u32 {
+        self.effect_delay.load(Ordering::Relaxed)
     }
 
     pub fn set_voices(&self, n: usize) {

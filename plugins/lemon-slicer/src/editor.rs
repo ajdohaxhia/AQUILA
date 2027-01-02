@@ -402,6 +402,7 @@ impl Logic {
 
     /// Wheel: a knob moves a step (10 cents / 1 ms; ctrl: 1), a switch flips, the tempo and length move by one.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
+        if !os_plugkit::control_input::turns(m.ctrl) { return vec![]; }
         let Some(t) = self.hit(x, y) else { return vec![] };
         let d = notches.signum();
         match &t {

@@ -343,9 +343,9 @@ fn guarded_at(addr: *const c_void) -> Option<Arc<Module>> {
     MODULES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|m| m.base == base).cloned()
 }
 
-/// Puts the windows of guarded plugin files under the guard (UI thread). Every window of this process whose window
-/// procedure is a guarded plugin file's gets its messages through [`call`]; once that file crashed, its windows only
-/// get the system's default handling. Looks at most every 250 ms unless `now` (after an editor opened).
+/// Puts the calling UI thread's plugin windows under the guard. Their messages go through [`call`]; once the file
+/// crashed, its windows only get the system's default handling. Looks at most every 250 ms unless `now` (after an
+/// editor opened). Each thread that owns plugin windows calls this while servicing its message queue.
 pub fn watch_windows(now: bool) {
     #[cfg(all(plugin_guard, windows))]
     windows::watch(now);
@@ -360,7 +360,7 @@ mod windows {
     use std::time::{Duration, Instant};
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     /// Window properties of a guarded window: its own window procedure, and the `Module` it belongs to.
@@ -379,9 +379,15 @@ mod windows {
         if MODULES.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
             return;
         }
+        let thread_id = unsafe { GetCurrentThreadId() };
         for h in windows() {
-            // SAFETY: a window of this process; a destroyed one fails the calls harmlessly.
-            unsafe { guard(h) };
+            // A child can be owned by a different STA from its parent. Only its owning thread
+            // can install the properties and subclass without racing another scan or destruction.
+            unsafe {
+                if GetWindowThreadProcessId(h, std::ptr::null_mut()) == thread_id {
+                    guard(h);
+                }
+            }
         }
     }
 

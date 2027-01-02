@@ -1,0 +1,16 @@
+OSPRESET 1
+plugin=AQ Electric Bass	id=clap:com.aquila.studio.aq-electric-bass	format=clap	body=params
+Tone = 115
+Pickup = 75
+Body = 45
+Drive = 65
+Artic = 2
+Voicing = 1
+Decay = 45
+Damp = 32
+Pluck = 75
+Sub = 15
+Space = 10
+Comp = 32
+Punch = 55
+Level = 188

@@ -1,0 +1,13 @@
+[package]
+name = "aq-harmonizer"
+description = "AQ Harmonizer: Four-voice diatonic harmonizer with formant preservation, scale selection, per-voice pan and delay."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

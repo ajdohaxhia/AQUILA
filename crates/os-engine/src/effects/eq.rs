@@ -14,6 +14,7 @@ pub mod spectral;
 pub mod routed;
 mod equalizer;
 mod fft;
+pub use fft::Fft;
 pub(crate) mod hq;
 pub use hq::HalfBand;
 pub mod lin;

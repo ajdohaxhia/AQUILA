@@ -84,6 +84,9 @@ pub(crate) struct Shell {
     /// The main window's restored frame and whether it is maximized, kept for the next start as the app closes
     /// (`layout`): the last run's at first, then followed as the window moves and resizes (`follow_frame`).
     pub(crate) main_win: Option<layout::MainWin>,
+    /// The opening window has been left: since when the window has been on its way to the studio's size, and the size it
+    /// had (`grow`).
+    growing: Option<(Instant, winit::dpi::PhysicalSize<u32>)>,
     /// The detached windows' native windows (Options ▸ Detached, `detached_win`).
     pub(crate) det_wins: Vec<detached_win::DetWin>,
     /// The key event being handled came to this detached window: it goes to the app on that window's surface.
@@ -529,6 +532,15 @@ pub(crate) fn frame_of(window: &Window) -> Option<((i32, i32), (u32, u32))> {
     Some(((at(p.x), at(p.y)), (len(s.width), len(s.height))))
 }
 
+/// Puts the main window where `m` says, in those units; its maximizing is left to the caller.
+fn place_main(window: &Window, m: layout::MainWin) {
+    let k = place_k(window.scale_factor());
+    let at = |v: i32| (f64::from(v) * k).round() as i32;
+    let len = |v: u32| (f64::from(v) * k).round() as u32;
+    window.set_outer_position(winit::dpi::PhysicalPosition::new(at(m.pos.0), at(m.pos.1)));
+    let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(len(m.size.0), len(m.size.1)));
+}
+
 /// The screens ([left, top, right, bottom]) in the window system's own units (`place_k`).
 pub(crate) fn screens(el: &ActiveEventLoop) -> Vec<[i32; 4]> {
     el.available_monitors()
@@ -769,6 +781,8 @@ impl Shell {
     /// Follows the main window for `layout`: its frame while it is neither maximized, minimized nor full screen, and
     /// whether it is maximized (as it was while minimized).
     fn follow_frame(&mut self, window: &Window) {
+        // The opening window's own place is not the studio's.
+        if start_page::alone(&self.app.state) { return; }
         if window.is_minimized() == Some(true) || window.fullscreen().is_some() {
             return;
         }
@@ -780,6 +794,35 @@ impl Shell {
                     m.max = max;
                 }
             }
+        }
+    }
+
+    /// The opening window has been left: the window takes the studio's place on the screen, where the last run left it or
+    /// as large as the screen, and the studio is painted once it is there. Some window systems answer later, some never.
+    fn grow(&mut self, el: &ActiveEventLoop) {
+        if !start_page::alone(&self.app.state) || self.app.state.start.open { return; }
+        let Some(window) = self.window.clone() else { return };
+        if self.growing.is_none() {
+            self.growing = Some((Instant::now(), window.inner_size()));
+            let monitor = window.current_monitor().or_else(|| el.primary_monitor());
+            let frame = self.main_win.map(|m| layout::on_screens(m, &screens(el))).or_else(|| {
+                let m = monitor?;
+                let (at, size, k) = (m.position(), m.size(), place_k(m.scale_factor()));
+                let (w, h) = (f64::from(size.width) / k, f64::from(size.height) / k);
+                let (wide, high) = ((0.9 * w).clamp(1024.0, 1920.0), (0.85 * h).clamp(600.0, 1080.0));
+                let place = |at: i32, all: f64, part: f64| (f64::from(at) / k + (all - part) / 2.0).round() as i32;
+                Some(layout::MainWin { pos: (place(at.x, w, wide), place(at.y, h, high)), size: (wide as u32, high as u32), max: true })
+            });
+            if let Some(m) = frame {
+                place_main(&window, m);
+                if m.max { set_maximized(&window, true); }
+            } else { set_maximized(&window, true); }
+        }
+        if self.growing.is_some_and(|(since, was)| window.inner_size() != was || since.elapsed() > Duration::from_millis(600)) {
+            self.growing = None;
+            start_page::grown(&mut self.app);
+            self.follow_frame(&window);
+            window.request_redraw();
         }
     }
 
@@ -867,7 +910,9 @@ impl Shell {
                 self.display_layout = current;
             }
         }
-        self.detached.sync(&mut self.app, el, &mut self.tool_cursors, &self.display_layout);
+        self.grow(el);
+        // The studio's other windows come with it.
+        if !start_page::alone(&self.app.state) { self.detached.sync(&mut self.app, el, &mut self.tool_cursors, &self.display_layout); }
         self.prepare_main();
         if let Some(main) = &self.window {
             studio_helper::heartbeat(&mut self.app,main);
@@ -964,7 +1009,7 @@ impl Shell {
         }
         self.prepare_main();
         if let Some(window)=self.window.clone() { self.sync_cursor(&window,el); }
-        self.sync_detached(el);
+        if !start_page::alone(&self.app.state) { self.sync_detached(el); }
         // The startup splash: the opened project's loading moves its gauge on; once the main window has shown and
         // nothing is loading, it finishes. It is dropped when it has faded away.
         if let Some(s) = &self.splash {
@@ -1077,6 +1122,19 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 .with_maximized(m.max),
             None => attrs,
         };
+        // The opening window is a small one in the middle of the screen; the studio's place waits in `main_win`.
+        let opening = start_page::alone(&self.app.state);
+        let attrs = match el.primary_monitor().or_else(|| el.available_monitors().next()).filter(|_| opening) {
+            Some(m) => {
+                let (at, all, k) = (m.position(), m.size(), gui_scale(m.scale_factor()));
+                let wide = ((f64::from(start_page::SIZE.0) * k) as u32).min(all.width * 92 / 100);
+                let high = ((f64::from(start_page::SIZE.1) * k) as u32).min(all.height * 84 / 100);
+                attrs.with_maximized(false)
+                    .with_position(winit::dpi::PhysicalPosition::new(at.x + (all.width - wide) as i32 / 2, at.y + (all.height - high) as i32 / 2))
+                    .with_inner_size(winit::dpi::PhysicalSize::new(wide, high))
+            }
+            None => attrs,
+        };
         // App icon: resource 1, embedded by build.rs from assets/lemonstudio.ico (a nightly's: lemonstudio-nightly.ico).
         #[cfg(windows)]
         let attrs = {
@@ -1101,7 +1159,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
         let attrs = attrs.with_visible(false);
         let window = Rc::new(el.create_window(attrs).expect("create window"));
         #[cfg(target_os = "macos")]
-        if frame.is_some_and(|m| m.max) {
+        if frame.is_some_and(|m| m.max) && !opening {
             set_maximized(&window, true);
         }
         let context = softbuffer::Context::new(window.clone()).expect("graphics context");
@@ -1666,6 +1724,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
             }
             // Audio files dropped on the playlist become audio clips (spec: ui/playlist.md §9); a dropped project opens.
             WindowEvent::DroppedFile(path) => {
+                if self.app.state.start.open { start_page::close(&mut self.app); }
                 // No mouse moves arrive during a drag and drop: take the cursor position now.
                 if !self.dropped_files.is_empty() {self.dropped_files.push(path); return;}
                 let at = screen_state(&window).map(|s| s.0);
@@ -2857,11 +2916,13 @@ pub fn run() {
     }
     let mut app = App::new(None);
     app.load_attempt_path = os_paths::user_file(loading::OpenAttempt::FILE_NAME);
+    let mut rescued = false;
     if let Some(path) = path {
         app.open(path);
     } else {
         splash::step(&splash, splash::PROJECT, "Opening project");
-        if !app.recover_interrupted_open() {
+        rescued = app.recover_interrupted_open();
+        if !rescued {
             app.startup_project();
             // Ask for data folder "On startup": the New project form over it (spec: ui/data-folder.md §7).
             app.startup_form();
@@ -2886,6 +2947,10 @@ pub fn run() {
     layout::restore(&mut app.state);
     if start { workspace_layout::restore_session(&mut app); }
     clean_preview::start_from_environment(&mut app);
+    // Not over a song that is being rescued or was asked for by itself, nor over the form of a new one.
+    if start && !rescued && control.control.is_none() && app.state.clean_preview.is_none() && app.state.dialogs.is_empty() && prefs::check(&start_page::SHOW) {
+        start_page::open_alone(&mut app);
+    }
     // Keep the real launch result available when an installed app differs from a startup check.
     if let Some(report) = os_paths::user_file("startup-report.txt") {
         let _ = std::fs::write(&report, format!(
@@ -2954,6 +3019,7 @@ pub fn run() {
         watchdog,
         ctrl_click: false,
         main_win: layout::main_win(),
+        growing: None,
         det_wins: Vec::new(),
         key_on: None,
         touch: None,

@@ -37,15 +37,30 @@ struct Guide {
 }
 
 const ENGLISH: &str = include_str!("../../../../docs/user-guide.md");
-const FRENCH: &str = include_str!("../../../../docs/user-guide-fr.md");
+/// The guide in the other languages it is written in, each by the tag of its language.
+const OTHERS: [(&str, &str); 5] = [
+    ("fr", include_str!("../../../../docs/user-guide-fr.md")),
+    ("it", include_str!("../../../../docs/user-guide-it.md")),
+    ("es", include_str!("../../../../docs/user-guide-es.md")),
+    ("de", include_str!("../../../../docs/user-guide-de.md")),
+    ("pt", include_str!("../../../../docs/user-guide-pt.md")),
+];
+
+/// Which of them is the program's; `None` where there is no translation, and the guide is in English.
+fn other() -> Option<usize> {
+    let tag = crate::prefs::language::Language::current().tag();
+    OTHERS.iter().position(|guide| guide.0 == tag)
+}
+/// The guide's text in the language of the program.
+fn source() -> &'static str { other().map_or(ENGLISH, |k| OTHERS[k].1) }
+pub(super) fn translated() -> bool { other().is_some() }
 fn english() -> &'static Guide {
     static GUIDE: OnceLock<Guide> = OnceLock::new();
     GUIDE.get_or_init(|| parse(ENGLISH))
 }
 fn guide() -> &'static Guide {
-    static FR: OnceLock<Guide> = OnceLock::new();
-    if crate::prefs::language::Language::current().french() { FR.get_or_init(|| parse(FRENCH)) }
-    else { english() }
+    static READ: [OnceLock<Guide>; OTHERS.len()] = [const { OnceLock::new() }; OTHERS.len()];
+    other().map_or_else(english, |k| READ[k].get_or_init(|| parse(OTHERS[k].1)))
 }
 // App commands and related-article links use the stable English article order.
 pub(super) fn topic_index(title: &str) -> Option<usize> {
@@ -167,8 +182,7 @@ fn parse(source: &'static str) -> Guide {
 /// reader draws these registries dynamically; raw Markdown alone omits them.
 pub(crate) fn helper_text() -> String {
     let mut result = String::new();
-    let source = if crate::prefs::language::Language::current().french() { FRENCH } else { ENGLISH };
-    for line in source.lines() {
+    for line in source().lines() {
         if let Some(menu) = line.trim().strip_prefix("<!-- menu-reference").and_then(|v| v.strip_suffix("-->")) {
             for (_, title, items) in menu_groups().filter(|(_, title, _)| menu.trim().is_empty() || menu.trim() == *title) {
                 for item in items {
@@ -270,12 +284,12 @@ pub(super) fn results(query: &str) -> Vec<usize> {
 
 #[cfg(test)]
 #[test]
-fn community_french_guide_preserves_all_topics_links_and_destinations() {
+fn the_translated_guides_preserve_all_topics_links_and_destinations() {
     let source = english();
-    let french = parse(FRENCH);
-    assert_eq!(source.chapters.len(),french.chapters.len());
-    assert_eq!(source.topics.len(),french.topics.len());
-    for (a,b) in source.topics.iter().zip(&french.topics) {
+    let others = OTHERS.map(|guide| parse(guide.1));
+    for other in &others {
+    assert_eq!(source.chapters.len(),other.chapters.len());
+    for (a,b) in source.topics.iter().zip(&other.topics) {
         assert_eq!(a.canonical,b.canonical);
         assert_eq!(a.chapter,b.chapter);
         assert_eq!(a.related,b.related);
@@ -283,6 +297,9 @@ fn community_french_guide_preserves_all_topics_links_and_destinations() {
         assert_eq!(a.destination.as_ref().map(std::mem::discriminant),b.destination.as_ref().map(std::mem::discriminant));
         assert_eq!(a.blocks.len(),b.blocks.len(),"{}",a.title);
     }
+    assert_eq!(source.topics.len(),other.topics.len());
+    }
     let i=topic_index("Draw MIDI dynamics and expression").unwrap();
-    assert_eq!(french.topics[i].title,"Dessiner les courbes de dynamique et d’expression MIDI");
+    assert_eq!(others[0].topics[i].title,"Dessiner la dynamique et l’expression MIDI");
+    for other in &others { assert_ne!(other.topics[i].title, source.topics[i].title); }
 }

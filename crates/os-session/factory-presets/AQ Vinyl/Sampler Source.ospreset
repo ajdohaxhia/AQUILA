@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Vinyl	id=clap:com.aquila.studio.aq-vinyl	format=clap	body=params
+Crackle = 15
+Phono EQ = 80
+Mono Bass = 286
+Output = 80

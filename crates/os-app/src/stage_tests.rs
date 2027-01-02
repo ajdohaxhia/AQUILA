@@ -76,6 +76,59 @@ fn a_singer_is_heard_note_by_note_and_breath_by_breath() {
     }
 }
 
+/// The voices of a song that was taken apart lie on two tracks: the singer goes and the backing voices stay, in this song and in the next.
+#[test]
+fn the_backing_voices_stay_without_the_singer() {
+    let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut app, mut canvas) = studio();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join(".ml-stems-1-voices");
+    std::fs::create_dir_all(&folder).unwrap();
+    for (row, name) in ["backing", "lead"].into_iter().enumerate() {
+        let path = folder.join(format!("{name}.wav"));
+        singer_in(&path);
+        pl::drop_audio_clip(&mut app.state, &path.to_string_lossy(), row as u16, 0).unwrap();
+        app.state.project.channels.last_mut().unwrap().mixer_track = row as u16 + 1;
+    }
+    let levels = |app: &App| [2, 1].map(|n| crate::mixer::track(&app.state, n).unwrap().volume);
+    let before = levels(&app);
+    app.act(Action::Stage(Act::Open));
+    assert_eq!(app.state.stage.as_ref().unwrap().original.as_ref().map(|(index, _)| *index), app.state.project.channels.last().map(|channel| channel.index), "the lead is the singer");
+    assert_eq!(levels(&app), [Some(0.0), Some(0.0)], "both go at first");
+    app.act(Action::Stage(Act::Singer(1)));
+    assert_eq!(levels(&app), [Some(0.0), Some(0.8)], "only the backing voices");
+    assert!(app.stem_job.is_none() && !app.state.stage.as_ref().unwrap().splitting && !app.modal_open(), "there is nothing left to take apart");
+    app.paint(&mut canvas, None);
+    shot(&canvas, "backing");
+    app.act(Action::Stage(Act::Singer(2)));
+    assert_eq!(levels(&app), [Some(0.42), Some(0.42)], "both softly");
+    app.act(Action::Stage(Act::Singer(1)));
+    app.act(Action::Stage(Act::Open));
+    assert!(app.state.stage.is_none());
+    assert_eq!(levels(&app), before, "nobody sang in his place");
+    app.act(Action::Stage(Act::Open));
+    assert_eq!((app.state.stage.as_ref().unwrap().singer, levels(&app)), (1, [Some(0.0), Some(0.8)]), "as it was chosen");
+    app.act(Action::Stage(Act::Singer(0)));
+    assert!(parts() == crate::stem_separation::practice_options(), "the next songs are taken apart as quickly as before");
+}
+
+/// Where the voices are still one, choosing the backing voices takes them apart; whoever does not want that hears none of them.
+#[test]
+fn the_backing_voices_are_taken_out_when_they_are_asked_for() {
+    use crate::dialog::{Answer, Reply, Then};
+    let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut app, _, _dir) = on_stage();
+    app.act(Action::Stage(Act::Singer(1)));
+    let question = app.state.dialogs.last().and_then(|m| match &m.body { crate::dialog::Body::Msg(msg) => Some(msg.then.clone()), _ => None });
+    assert_eq!(question, Some(Then::StemDownload(0, crate::stem_separation::voices_options())), "use a clean test profile");
+    assert!(app.state.stage.as_ref().unwrap().splitting && parts() == crate::stem_separation::two_voices_options());
+    app.answer(Reply::Button(Answer::No));
+    tick(&mut app);
+    let stage = app.state.stage.as_ref().unwrap();
+    assert!(!stage.splitting && stage.singer == 0 && stage.original.is_some(), "{}", stage.singer);
+    app.act(Action::Stage(Act::Singer(0)));
+}
+
 #[test]
 fn an_empty_song_asks_for_one_and_escape_leaves() {
     // The stage takes and gives back the one microphone that other tests listen to.
@@ -375,6 +428,33 @@ fn a_real_song_gets_on_the_stage() {
     canvas.pixmap.save_png(dir.join("stage-7-words.png")).unwrap();
 }
 
+/// What is behind the words: a place for every song, one of them for all, or none.
+#[test]
+fn the_place_behind_the_words_is_chosen_from_its_menu() {
+    let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut app, _, _dir) = on_stage();
+    let mut canvas = Canvas::new(1440, 900, 1.0).unwrap();
+    app.paint(&mut canvas, None);
+    let button = app.hits.iter().rev().find(|hit| hit.action == Action::Stage(Act::Places)).expect("its button").rect;
+    for hit in app.hits.iter().filter(|hit| matches!(hit.action, Action::Stage(_)) && hit.action != Action::Stage(Act::Places)) {
+        let r = hit.rect;
+        assert!(r.right() <= button.x || button.right() <= r.x || r.bottom() <= button.y || button.bottom() <= r.y, "{:?} lies under it", hit.action);
+    }
+    app.act(Action::Stage(Act::Places));
+    assert_eq!(app.state.playlist.popup.as_ref().map(|menu| menu.items.len()), Some(14), "ten places, one for each song, none, and two lines between them");
+    app.state.playlist.popup = None;
+    let mut edge = |k: u8| {
+        app.act(Action::Stage(Act::Scene(k)));
+        app.paint(&mut canvas, None);
+        let at = |x, y| { let p = canvas.pixmap.pixel(x, y).unwrap(); [p.red(), p.green(), p.blue()] };
+        [at(6, 300), at(20, 500), at(1430, 400), at(1400, 620)]
+    };
+    let plain = edge(1);
+    let seen: Vec<_> = (2..12).map(&mut edge).collect();
+    for (k, a) in seen.iter().enumerate() { assert!(*a != plain && seen[k + 1..].iter().all(|b| a != b), "place {k} looks like another"); }
+    edge(0);
+}
+
 /// Pictures of the stage: `OS_SHOT_DIR=<folder> cargo test -p os-app stage::tests::pictures -- --ignored`.
 #[test]
 #[ignore = "draws pictures"]
@@ -415,6 +495,14 @@ fn pictures() {
     app.tick();
     if let Some(stage) = app.state.stage.as_mut() { stage.now = Told { sung: 65.2, tuned: 65.0, level: 0.4, delay: 0.009 }; }
     save(&mut app, "stage-3-sings.png");
+    app.act(Action::Stage(Act::Places));
+    save(&mut app, "stage-3-places.png");
+    app.state.playlist.popup = None;
+    for k in 0..10 {
+        app.act(Action::Stage(Act::Scene(k + 2)));
+        save(&mut app, &format!("stage-place-{k}.png"));
+    }
+    app.act(Action::Stage(Act::Scene(0)));
     app.act(Action::Stop);
     app.tick();
     app.tick();
@@ -803,7 +891,7 @@ fn next_keeps_voice_continuous_resets_transpose_and_switches_four_4min_stems_und
     app.act(Action::Stage(Act::Open));
     app.act(Action::Stage(Act::Alone));
     app.act(Action::Stage(Act::Ears(0)));
-    let opens_before = crate::device::opens();
+    let opens_before = app.transport.device_opens();
     live_voice::voice().start(&crate::capture::Input { device: "Mic".into(), asio: false, first: 0, stereo: false }, 48_000, live_voice::Sound { tune: 0.0, echo: 0.0, heard: true, ..live_voice::Sound::default() });
     // Feed audio blocks (audible sine wave past the 85 Hz high-pass) to ensure voice is running before Next.
     let mut phase = 0usize;
@@ -850,7 +938,8 @@ fn next_keeps_voice_continuous_resets_transpose_and_switches_four_4min_stems_und
     assert!(peak > 0.01, "voice output went silent during Next (peak={peak})");
     assert!(live_voice::voice().on());
     assert_eq!(live_voice::voice().holes(), 0);
-    assert_eq!(crate::device::opens(), opens_before, "Next must never reopen the audio device");
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    assert_eq!(app.transport.device_opens(), opens_before, "Next must never reopen the audio device");
     assert!(elapsed.as_secs_f64() < 2.0, "Next took {:.3}s (> 2s)", elapsed.as_secs_f64());
 
     // Transpose from song 1 (+3) must NOT leak to song 2 (-1); song 1 remembered +3.

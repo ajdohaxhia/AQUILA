@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Percussion	id=clap:com.aquila.studio.aq-percussion	format=clap	body=params
+Drive = 40
+Space = 8
+Tone = 50
+Width = 40
+Level = 193

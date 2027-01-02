@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Electric Guitar	id=clap:com.aquila.studio.aq-electric-guitar	format=clap	body=params
+Coil = 1
+Pickup = 0
+Chord = 8
+Drive = 64
+Strum Time = 161
+Bass = 140
+Two Takes = 100
+Space = 8
+Level = 101

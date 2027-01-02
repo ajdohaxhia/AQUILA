@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=AQ Additive	id=clap:com.aquila.studio.aq-additive	format=clap	body=params
+Morph = 40
+Stretch = 184
+Bloom = 0
+Space = 30
+From = 2
+To = 7
+Attack = 0
+Decay = 422
+Sustain = 0
+Release = 404
+Damp = 60
+Spread = 90

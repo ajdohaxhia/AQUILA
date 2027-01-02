@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=AQ Lo-Fi Keys	id=clap:com.aquila.studio.aq-lo-fi-keys	format=clap	body=params
+Tone = 96
+Decay = 44
+Wobble = 52
+Vinyl = 36
+Crush = 18
+Space = 26
+Warmth = 42
+Model = 1
+Brightness = 52
+Hammer = 46
+Flutter = 45
+Drift = 40
+Reverb = 28

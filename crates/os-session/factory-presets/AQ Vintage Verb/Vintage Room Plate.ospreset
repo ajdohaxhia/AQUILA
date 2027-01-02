@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Vintage Verb	id=clap:com.aquila.studio.aq-vintage-verb	format=clap	body=params
+Space = 1
+Character = 0
+Decay = 143
+Pre-Delay = 289
+Modulation = 25
+Sync = 5
+Mix = 22

@@ -1,0 +1,19 @@
+OSPRESET 1
+plugin=AQ Mello	id=clap:com.aquila.studio.aq-mello	format=clap	body=params
+Attack = 19
+Release = 218
+Space = 26
+Tape = 70
+Layer 1 = 6
+Level 1 = 85
+Layer 2 = 4
+Level 2 = 22
+Layer 3 = 0
+Level 3 = 0
+Cutoff = 376
+Hiss = 28
+Wow = 55
+Flutter = 45
+Reverb = 24
+Drive = 35
+Comp = 25

@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=AQ Bitcrush Pro	id=clap:com.aquila.studio.aq-bitcrush-pro	format=clap	body=params
+Bits = 2
+Rate = 196
+Jitter = 25
+Dither = 1
+Filter = 390
+Resonance = 20
+Mix = 90
+Output = 110

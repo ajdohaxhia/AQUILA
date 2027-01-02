@@ -1,0 +1,13 @@
+[package]
+name = "aq-cassette"
+description = "AQ Cassette: Compact cassette degradation with Type I/II/IV curves, dropouts, azimuth drift, warble and tape hiss."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

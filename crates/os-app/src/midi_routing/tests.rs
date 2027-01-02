@@ -41,7 +41,7 @@ fn midi_routing_split_layers_record_and_release() {
     high.filter.channel = 3;
     let layer = device("Keys", 3);
     commit(&mut a, vec![low, high, layer, device("Pads", 4)]).unwrap();
-    let send = |a: &mut App, d: &str, msg: Msg| a.midi_events(vec![Ev { dev: d.into(), msg }]);
+    let send = |a: &mut App, d: &str, msg: Msg| a.midi_events(vec![Ev { arrived: None, dev: d.into(), msg }]);
     let on = |key, vel| Msg::On { ch: 2, key, vel };
     let off = |key| Msg::Off {
         ch: 2,

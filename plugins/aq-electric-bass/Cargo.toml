@@ -1,0 +1,13 @@
+[package]
+name = "aq-electric-bass"
+description = "AQ Electric Bass: Electric bass with finger, pick and slap articulations, bridge/neck pickup blend, DI or amp voicing, palm mute, slides and a touch of string/body resonance."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

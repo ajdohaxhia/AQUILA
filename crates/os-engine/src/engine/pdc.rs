@@ -20,6 +20,8 @@ pub(super) struct Pad {
     line: Vec<[f32; 2]>,
     at: usize,
     filled: usize,
+    /// Frames of known silence most recently written, capped at the entire ring.
+    silent: usize,
     delay: usize,
     target: usize,
     // Finish an in-flight transition before starting a subsequent request.
@@ -64,6 +66,7 @@ impl Pad {
         self.line.fill([0.; 2]);
         self.at = 0;
         self.filled = 0;
+        self.silent = self.line.len();
         self.delay = self.target;
         self.fading_to = self.target;
         self.fade = 0;
@@ -76,14 +79,42 @@ impl Pad {
     }
 
     pub fn run(&mut self, buf: &mut [f32]) {
+        self.run_monitored(buf, false);
+    }
+
+    /// Only a fully silent ring with a settled tap can skip the sample loop.
+    /// Keep its write cursor and warm-up count so a live retime sees the
+    /// same history, even after shrinking and reusing a larger ring.
+    pub(super) fn advance_silence(&mut self, frames: usize, immediate: bool) -> bool {
+        let len = self.line.len();
+        if len == 0 || self.silent != len || self.fade != 0
+            || self.delay != (if immediate { 0 } else { self.target })
+        {
+            return false;
+        }
+        self.at = (self.at + frames) % len;
+        self.filled = (self.filled + frames).min(len);
+        true
+    }
+
+    fn run_monitored(&mut self, buf: &mut [f32], immediate: bool) {
+        self.run_send(buf, immediate, false);
+    }
+
+    /// Keep the planned delay and history intact. Changing monitor mode
+    /// uses the existing 64-frame transition, without resizing the line.
+    pub(super) fn run_send(&mut self, buf: &mut [f32], immediate: bool, silent: bool) {
         if !self.processing() { self.filled = 0; return; }
-        if self.delay == self.target && self.fade == 0 {
+        self.silent = if silent { (self.silent + buf.len() / 2).min(self.line.len()) } else { 0 };
+        let target = if immediate { 0 } else { self.target };
+        if immediate && self.filled == 0 && self.fade == 0 { self.delay = 0; }
+        if self.delay == target && self.fade == 0 {
             let len = self.line.len();
             let mut read = (self.at + len - self.delay) % len;
             self.filled = (self.filled + buf.len() / 2).min(len);
             for f in buf.chunks_exact_mut(2) {
                 let input = [f[0], f[1]];
-                f.copy_from_slice(&self.line[read]);
+                if self.delay != 0 { f.copy_from_slice(&self.line[read]); }
                 self.line[self.at] = input;
                 self.at += 1;
                 read += 1;
@@ -96,8 +127,8 @@ impl Pad {
             let input = [f[0], f[1]];
             let mut out = self.tap(self.delay, input);
             // Keep the old signal while a longer delay warms up. Never crossfade to unfilled history.
-            if self.fade == 0 && self.target != self.delay && self.filled >= self.target {
-                self.fading_to = self.target;
+            if self.fade == 0 && target != self.delay && self.filled >= target {
+                self.fading_to = target;
                 self.fade = 64;
             }
             if self.fade != 0 {
@@ -717,6 +748,50 @@ mod tests {
         assert_eq!(smp(-5.0, 44100), -221);
         assert_eq!(smp(ms(176, 44100), 44100), 176);
         assert_eq!(smp(ms(88, 48000), 48000), 88);
+    }
+
+    #[test]
+    fn silent_send_matches_full_history_through_retiming_and_monitor_changes() {
+        let mut fast = Pad::default();
+        fast.set_len(167);
+        let mut reference = fast.clone();
+        let mut skipped = 0;
+        for i in 0..55 {
+            let immediate = (18..26).contains(&i);
+            let delay = match i { 0..=10 => 167, 11..=31 => 43, _ => 257 };
+            let signal = matches!(i, 1 | 12 | 19 | 31 | 41);
+            let frames = [32, 64, 128, 27][i % 4];
+            let mut a = vec![if signal { 0.25 } else { 0. }; frames * 2];
+            let mut b = a.clone();
+            fast.configure(delay, true);
+            reference.configure(delay, true);
+            if !signal && fast.advance_silence(frames, immediate) {
+                skipped += 1;
+            } else {
+                fast.run_send(&mut a, immediate, !signal);
+            }
+            reference.run_monitored(&mut b, immediate);
+            assert_eq!(a, b);
+            assert_eq!((fast.at, fast.filled), (reference.at, reference.filled));
+        }
+        assert!(skipped > 5);
+    }
+
+    #[test]
+    fn immediate_monitor_keeps_history_and_restores_the_planned_delay() {
+        let mut pad = Pad::default();
+        pad.set_len(192);
+        let mut cue = [0.25; 384];
+        pad.run_monitored(&mut cue, true);
+        assert_eq!(cue, [0.25; 384]);
+        assert_eq!(pad.len(), 192);
+        let mut normal = [0.5; 128];
+        pad.run(&mut normal);
+        assert!(normal.windows(2).all(|p| p[0] >= p[1]));
+        assert_eq!(normal[127], 0.25);
+        pad.clear();
+        pad.run(&mut normal);
+        assert_eq!(normal, [0.; 128]);
     }
 
     #[test]

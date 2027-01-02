@@ -726,7 +726,7 @@ pub fn menu(s: &State, which: u8, x: f32, y: f32) -> Popup {
                     item(format!("Raise octave ({})", h.octave), Octave(1)),
                     item(format!("Lower octave ({})", h.octave), Octave(-1)),
                     item(format!("Extra chord tones ({extension})"), Extensions((extension + 1) % 5)),
-                    item(format!("Rhythm ({})", ["Held", "Quarter notes", "Eighth notes"][h.rhythm as usize]), Rhythm((h.rhythm + 1) % 3)),
+                    item(format!("Rhythm ({})", ["Sustained", "Quarter notes", "Eighth notes"][h.rhythm as usize]), Rhythm((h.rhythm + 1) % 3)),
                     item(format!("Humanize ({})", h.human), Human((h.human + 1) % 4)),
                     item(format!("Strum ({})", h.strum), Strum((h.strum + 3) % 15)),
                     item(format!("Generation variation ({})", h.adventure), Adventure((h.adventure + 1) % 5)),
@@ -779,8 +779,11 @@ const MAJOR: usize = chords::FIRST_SCALE;
 const MINOR: usize = 73;
 
 /// The song's key as its display has room for it: "A min", "F# maj", "D dor". `None`: it has none yet.
-pub(crate) fn song_key_text(s: &State) -> Option<String> {
-    let (root, scale, _) = s.project.harmony?;
+pub(crate) fn song_key_text(s: &State) -> Option<String> { key_text(s.project.harmony) }
+
+/// The same of a song that is not open.
+pub(crate) fn key_text(harmony: Option<(u8, u8, u8)>) -> Option<String> {
+    let (root, scale, _) = harmony?;
     let mode = match chords::label(scale.into()) {
         "Dorian" => "dor",
         "Phrygian" => "phr",

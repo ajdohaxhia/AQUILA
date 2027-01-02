@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Vibrato	id=clap:com.aquila.studio.aq-vibrato	format=clap	body=params
+Rate = 47
+Depth = 35
+Drift = 15
+Ramp = 418
+Stereo = 0

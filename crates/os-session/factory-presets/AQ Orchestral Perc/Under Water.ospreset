@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Orchestral Perc	id=clap:com.aquila.studio.aq-orchestral-perc	format=clap	body=params
+Mallets = 2
+Keys = 1
+Space = 60
+Tremolo = 24
+Tremolo Rate = 15
+Tone = 36
+Echo = 26
+Room Size = 552
+Level = 172

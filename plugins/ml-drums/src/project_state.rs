@@ -130,6 +130,41 @@ impl<'a> PersistentField<'a, SavedKit> for ProjectState {
 mod tests {
     use super::*;
 
+    /// Each of our kits is a preset of the program too: the whole state of an instrument with that kit on its pads, as the
+    /// host keeps it. `ML_DRUMS_WRITE_PRESETS=1` writes them anew.
+    #[test]
+    fn the_programs_presets_are_our_kits() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/ML Drums");
+        for name in crate::engine::stock_kits::names() {
+            let live = Mutex::new(SharedState::new());
+            {
+                let mut state = live.lock();
+                state.sample_rate = 48_000.0;
+                for (pad, new) in state.kit.pads.iter_mut().zip(crate::engine::stock_kits::make(name, 48_000.0).unwrap().pads) { *pad = new; }
+            }
+            let mut saved = SavedKit::capture(&live);
+            // The patterns stay those of the instrument it is loaded into.
+            saved.kit.patterns = None;
+            let kit = serde_json::to_string(&saved).unwrap();
+            assert!(kit.len() < 60_000, "{name}: only the names of its sounds are kept, {} bytes", kit.len());
+            let state = serde_json::to_vec(&serde_json::json!({ "version": "1.0.0", "params": {}, "fields": { "plugin-state": kit } })).unwrap();
+            let mut file = format!("OSPRESET 1\nplugin={}\tid=clap:{}\tformat=clap\n", crate::NAME, crate::ID).into_bytes();
+            file.extend((state.len() as u64).to_le_bytes());
+            file.extend(state);
+            let path = root.join(format!("{name}.ospreset"));
+            if std::env::var_os("ML_DRUMS_WRITE_PRESETS").is_some() {
+                std::fs::create_dir_all(&root).unwrap();
+                std::fs::write(&path, &file).unwrap();
+            }
+            assert!(std::fs::read(&path).is_ok_and(|there| there == file), "{} is not this kit: run this test with ML_DRUMS_WRITE_PRESETS=1", path.display());
+            // And back: the sounds come from the program.
+            let other = Mutex::new(SharedState::new());
+            serde_json::from_str::<SavedKit>(&kit).unwrap().install(&other, 44_100.0);
+            let other = other.lock();
+            assert!(other.kit.pads[..16].iter().all(|p| p.sample.is_some()) && other.kit.pads[0].name == "Kick" && other.kit.pads[6].performance.cut == 1, "{name}");
+        }
+    }
+
     #[test]
     fn ml_drums_custom_pad_moves_with_project_at_new_rate() {
         let live = Arc::new(Mutex::new(SharedState::new()));

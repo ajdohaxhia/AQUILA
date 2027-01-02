@@ -10,8 +10,25 @@ use os_dsp::resample::{self, Quality};
 
 use crate::Sample;
 
+/// Disk-backed sources prepare their initial window outside the mixer.
+/// Audio reads may only use already buffered frames.
+pub trait BrowserStream: Send + Sync {
+    fn frames(&self) -> usize;
+    fn rate(&self) -> u32;
+    fn read(&mut self, pos: f64, ratio: f64, quality: Quality) -> (f32, f32);
+}
+
+pub enum BrowserAudio {
+    Memory(Arc<Sample>),
+    Stream(Box<dyn BrowserStream>),
+}
+
+impl From<Arc<Sample>> for BrowserAudio {
+    fn from(sample: Arc<Sample>) -> Self { Self::Memory(sample) }
+}
+
 pub(super) struct Voice {
-    sample: Arc<Sample>,
+    sample: BrowserAudio,
     pub track: usize,
     start: f64,
     ratio: f64,
@@ -26,7 +43,7 @@ pub(super) struct Voice {
 
 impl Voice {
     pub fn new(
-        sample: Arc<Sample>,
+        sample: BrowserAudio,
         track: usize,
         seconds: f64,
         limit: Option<Duration>,
@@ -34,10 +51,13 @@ impl Voice {
         target_gain: Arc<AtomicU32>,
         clip: bool,
     ) -> Self {
-        let start = seconds.max(0.0) * f64::from(sample.rate);
-        let ratio = f64::from(sample.rate.max(1)) / f64::from(rate.max(1));
-        let available =
-            ((sample.frames().min(sample.right.len()) as f64 - start) / ratio).ceil() as u64;
+        let (source_rate, frames) = match &sample {
+            BrowserAudio::Memory(s) => (s.rate, s.frames().min(s.right.len())),
+            BrowserAudio::Stream(s) => (s.rate(), s.frames()),
+        };
+        let start = seconds.max(0.0) * f64::from(source_rate);
+        let ratio = f64::from(source_rate.max(1)) / f64::from(rate.max(1));
+        let available = ((frames as f64 - start) / ratio).ceil() as u64;
         let remaining = limit.map_or(available, |limit| {
             available.min((limit.as_secs_f64() * f64::from(rate)) as u64)
         });
@@ -68,13 +88,10 @@ impl Voice {
         let target = f32::from_bits(self.target_gain.load(Ordering::Relaxed));
         for frame in out.chunks_exact_mut(2).take(self.remaining as usize) {
             let at = self.start + self.rendered as f64 * self.ratio;
-            let (left, right) = resample::read(
-                &self.sample.left,
-                &self.sample.right,
-                at,
-                self.ratio,
-                quality,
-            );
+            let (left, right) = match &mut self.sample {
+                BrowserAudio::Memory(s) => resample::read(&s.left, &s.right, at, self.ratio, quality),
+                BrowserAudio::Stream(s) => s.read(at, self.ratio, quality),
+            };
             self.gain += (target - self.gain).clamp(-self.gain_step, self.gain_step);
             let left = left * self.gain;
             let right = right * self.gain;

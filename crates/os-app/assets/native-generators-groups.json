@@ -15,11 +15,24 @@
     "Lemon Trio",
     "Lemon 3x Osc",
     "Lemon Wave",
-    "ML Arcade"
+    "ML Arcade",
+    "AQ Wavetable",
+    "AQ Poly Analog",
+    "AQ Club Synth",
+    "AQ Chord Synth",
+    "AQ Modular",
+    "AQ Supersaw",
+    "AQ Atmos",
+    "AQ Pad Machine",
+    "AQ FM Lab",
+    "AQ Granular",
+    "AQ Additive"
   ],
   "Drums and Percussion": [
     "ML Drum Synth",
-    "ML Drums"
+    "ML Drums",
+    "AQ Studio Drums",
+    "AQ Percussion"
   ],
   "MIDI": [
     "ML MIDI Out"
@@ -34,5 +47,36 @@
     "Lemon Sampler",
     "Lemon Chop",
     "Lemon SoundFont Player"
+  ],
+  "Pianos & Keys": [
+    "AQ Grand Piano",
+    "AQ Lo-Fi Keys",
+    "AQ Upright",
+    "AQ Electric Piano",
+    "AQ Toy Keys"
+  ],
+  "Guitars & Bass": [
+    "AQ Electric Bass",
+    "AQ Sub Bass",
+    "AQ Acoustic Bass",
+    "AQ Acoustic Guitar",
+    "AQ Electric Guitar",
+    "AQ Acid Bass"
+  ],
+  "Orchestral & Film": [
+    "AQ Strings",
+    "AQ Orchestral Perc",
+    "AQ Brass",
+    "AQ Reed",
+    "AQ Choir",
+    "AQ Bowed"
+  ],
+  "Workstation & Tape": [
+    "AQ Workstation",
+    "AQ Mello"
+  ],
+  "World": [
+    "AQ World Winds",
+    "AQ World Plucks"
   ]
 }

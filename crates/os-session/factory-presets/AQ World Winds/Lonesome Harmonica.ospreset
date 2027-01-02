@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ World Winds	id=clap:com.aquila.studio.aq-world-winds	format=clap	body=params
+Instrument = 7
+Vibrato = 60
+Scoop = 56
+Fall = 24
+Space = 56
+Vibrato Rate = 28
+Play = 2
+Room Size = 538
+Level = 201

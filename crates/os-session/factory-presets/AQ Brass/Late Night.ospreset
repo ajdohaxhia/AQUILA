@@ -1,0 +1,13 @@
+OSPRESET 1
+plugin=AQ Brass	id=clap:com.aquila.studio.aq-brass	format=clap	body=params
+Style = 3
+Vibrato = 52
+Scoop = 24
+Space = 46
+Vibrato Delay = 453
+Play = 2
+Legato = 357
+Echo = 18
+Echo Time = 3
+Room Size = 489
+Level = 200

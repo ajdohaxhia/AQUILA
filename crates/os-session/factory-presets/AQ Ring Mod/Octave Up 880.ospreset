@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=AQ Ring Mod	id=clap:com.aquila.studio.aq-ring-mod	format=clap	body=params
+Freq = 411
+Wave = 30
+Stereo = 140
+Mix = 85

@@ -286,7 +286,11 @@ pub enum MCmd {
     PhaseAlignment(crate::phase_alignment::Command),
     AttachPlaylist,
     MixAssistant,
+    /// «Better 1 or 2?» on a track.
+    Better(u16),
     MixLens,
+    /// Who gets in the way of a track.
+    Clash(u16),
     AnalogConsole(crate::analog_console::Command),
     AttachedInspectorShow(&'static str),
     AttachedInspectorStyle(bool),
@@ -3304,7 +3308,9 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::new("Rename, color and icon...", mx(MCmd::Rename(n))).key("F2"),
         PItem::new(if tracks.len() > 1 { "Solo selected tracks" } else { "Solo" }, mx(MCmd::Solo(n))),
         PItem::new("Alt solo selected track(s)", mx(MCmd::AltSolo(n))).key("Alt+S"),
+        PItem::new(crate::better::LABEL, mx(MCmd::Better(n))),
     ];
+    if n != 0 { items.push(PItem::new(crate::mix_lens::LABEL, mx(MCmd::Clash(n)))); }
     let presets = crate::mixer_presets::items(crate::mixer_presets::Scope::Track(n));
     if !presets.is_empty() { items.push(PItem::menu_group("Track presets", presets)); }
 
@@ -3763,7 +3769,9 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::HardClip(c) => return crate::hard_clip::run(app,c).err(),
         MCmd::PhaseAlignment(c) => return crate::phase_alignment::run(app,c).err(),
         MCmd::MixAssistant => { crate::mix_assistant::open(app); return None; }
-        MCmd::MixLens => { crate::mix_lens::open(app); return None; }
+        MCmd::Better(n) => return crate::better::open(app, n),
+        MCmd::MixLens => { crate::mix_lens::open(app, None); return None; }
+        MCmd::Clash(n) => { crate::mix_lens::open(app, Some(n)); return None; }
         MCmd::Polarity(n) => return hit(app, MHit::Polarity(n)),
         MCmd::SwapSides(n) => return hit(app, MHit::Swap(n)),
         MCmd::SlotOn(slot) => {
@@ -4004,7 +4012,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             changed(s);
             None
         }
-        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::MixLens | MCmd::Polarity(_) | MCmd::SwapSides(_) | MCmd::SlotOn(_) | MCmd::SlotMix(..) | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
+        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::Better(_) | MCmd::MixLens | MCmd::Clash(_) | MCmd::Polarity(_) | MCmd::SwapSides(_) | MCmd::SlotOn(_) | MCmd::SlotMix(..) | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
         MCmd::ChannelLayout(n,p) => {
             if n==0 {return None;}
             let layout = p.min(2);

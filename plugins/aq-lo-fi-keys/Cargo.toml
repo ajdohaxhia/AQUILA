@@ -1,0 +1,13 @@
+[package]
+name = "aq-lo-fi-keys"
+description = "AQ Lo-Fi Keys: Dusty electric piano, toy piano, music box and lo-fi tape keys in one instrument with wobble, vinyl noise, bit reduction, warmth and reverb."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

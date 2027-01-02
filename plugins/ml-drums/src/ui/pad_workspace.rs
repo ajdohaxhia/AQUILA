@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 use super::{
-    choose_external_file, spawn_layer_dialog, DisplaySnapshot, EditorState, ExternalFile, GuiAction,
+    choose_external_file, make_folder_kit, spawn_layer_dialog, DisplaySnapshot, EditorState, ExternalFile, GuiAction,
 };
 use crate::engine::kit::{DrumKit, LayerControls, Performance, SampleLayer, BANK_PADS, MAX_LAYERS};
 use crate::ui::state::WaveformSummary;
@@ -159,6 +159,18 @@ pub(super) fn draw(
                 }
             }
             ui.menu_button("Kit", |ui| {
+                for name in crate::engine::stock_kits::names() {
+                    if ui.button(name).clicked() {
+                        actions.push(GuiAction::StockKit(name));
+                        ui.close_menu();
+                    }
+                }
+                ui.separator();
+                if ui.button("Kit from a folder…").clicked() {
+                    make_folder_kit(state, None, snap.sample_rate);
+                    ui.close_menu();
+                }
+                ui.separator();
                 for (label, kind) in [
                     ("Open kit file…", ExternalFile::Kit),
                     ("Import MIDI groove…", ExternalFile::Groove),

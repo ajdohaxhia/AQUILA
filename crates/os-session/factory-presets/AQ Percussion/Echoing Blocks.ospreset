@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=AQ Percussion	id=clap:com.aquila.studio.aq-percussion	format=clap	body=params
+Ring = 44
+Space = 22
+Wood = 100
+Echo = 44
+Level = 213

@@ -2357,7 +2357,7 @@ fn generate(app: &App, mut p: Project, f: &Generation<'_>) -> Result<Project, St
     let saved_settings = read_settings(session_data(&p), f.session_role());
     let assigned: std::collections::HashSet<_> = p.channels.iter().map(|c| c.mixer_track)
         .chain(cfg.player_route.iter().enumerate().filter(|(role,_)|cfg.mask & (1 << role) != 0).filter_map(|(_,r)|*r)).collect();
-    let mut routes = crate::bounce_route::available_inserts(&app.state).filter(|n| !assigned.contains(n));
+    let mut routes = crate::bounce_route::free_or_new(&app.state).filter(|n| !assigned.contains(n));
     let mut rows = [0; PLAYERS];
     let mut channels = [0; PLAYERS];
     for role in 0..PLAYERS {
@@ -2397,11 +2397,12 @@ fn generate(app: &App, mut p: Project, f: &Generation<'_>) -> Result<Project, St
             route
         } else {
             rows[role] = free_row(&mut arr, next_track, ROLES[role])?;
-            match cfg.player_route[role].filter(|&n| crate::mixer::track(&app.state,n).is_some()) {
+            match cfg.player_route[role].filter(|&n| usize::from(n) + 1 < p.mixer.len()) {
                 Some(route) => route,
-                None => routes.next().ok_or("Add a free mixer insert for each new player.")?,
+                None => routes.next().ok_or("The mixer has no room for another player.")?,
             }
         };
+        crate::bounce_route::reach(&mut p, route);
         let index = p
             .channels
             .iter()
@@ -3109,7 +3110,8 @@ fn apply(app: &mut App, mut p: Project, player: Option<usize>) {
             current.mixer_track = next.mixer_track;
         }
     }
-    history::record(s, "Apply ML Arranger", Snap::Several(snaps));
+    let last = p.channels.iter().skip(s.project.channels.len()).map(|c| c.mixer_track).max().unwrap_or(0);
+    crate::bounce_route::make(s, last, "Apply ML Arranger", Snap::Several(snaps));
     for ch in p.channels.into_iter().skip(s.project.channels.len()) {
         crate::rack::push_channel(s, ch)
     }

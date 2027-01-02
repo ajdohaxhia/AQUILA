@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ World Plucks	id=clap:com.aquila.studio.aq-world-plucks	format=clap	body=params
+Instrument = 7
+Space = 24
+Players = 1
+Spread = 90
+Human = 40
+Level = 208

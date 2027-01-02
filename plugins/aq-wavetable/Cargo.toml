@@ -1,0 +1,13 @@
+[package]
+name = "aq-wavetable"
+description = "AQ Wavetable: Dual-oscillator wavetable synthesizer with spectral morphing, unison, two ZDF filters, MSEG/LFO modulation matrix and an integrated FX rack."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

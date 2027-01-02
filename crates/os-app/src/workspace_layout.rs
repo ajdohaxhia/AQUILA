@@ -226,7 +226,7 @@ pub fn chosen(app: &mut App, path: &Path, save: bool) {
     })();
     match result {
         Ok(())=>app.state.message=Some(format!("Window layout {}: {}",if save{"saved"}else{"loaded"},name(&path))),
-        Err(e)=>app.tell(Kind::Info,"Window layout",crate::dialog::spans(&[&format!("Could not {} layout: {e}",if save{"save"}else{"load"})])),
+        Err(e)=>app.tell(Kind::Info,"Window layout",crate::dialog::spans(&[&if save{format!("Could not save layout: {e}")}else{format!("Could not load layout: {e}")}])),
     }
     app.invalidate();
 }

@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=AQ HalfTime	id=clap:com.aquila.studio.aq-halftime	format=clap	body=params
+Slower = 0
+Loop = 1
+Fade = 281

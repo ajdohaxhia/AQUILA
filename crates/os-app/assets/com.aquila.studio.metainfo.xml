@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 AQUILA contributors -->
+<component type="desktop-application">
+  <id>com.aquila.studio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>AQUILA</name>
+  <summary>Make music from the first beat to the finished song</summary>
+  <developer id="com.aquila">
+    <name>AQUILA contributors</name>
+  </developer>
+  <description>
+    <p>AQUILA is a free studio for making music: patterns and a step sequencer, a piano roll, a playlist with audio recording, a mixer with sends and automation, and more than a hundred instruments and effects that come with it.</p>
+    <p>It opens CLAP, VST3 and VST2 plug-ins, splits a song into its parts, has a karaoke mode for singing live, and saves everything in files of your own.</p>
+  </description>
+  <launchable type="desktop-id">com.aquila.studio.desktop</launchable>
+  <url type="homepage">https://github.com/ajdohaxhia/AQUILA</url>
+  <url type="bugtracker">https://github.com/ajdohaxhia/AQUILA/issues</url>
+  <url type="vcs-browser">https://github.com/ajdohaxhia/AQUILA</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A song: tracks and regions, the inspector and the bar with playback and tempo</caption>
+      <image>https://raw.githubusercontent.com/ajdohaxhia/AQUILA/HEAD/docs/assets/aquila/arrangement.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The mixer under the arrangement</caption>
+      <image>https://raw.githubusercontent.com/ajdohaxhia/AQUILA/HEAD/docs/assets/aquila/mixer.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Midi</category>
+    <category>Music</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

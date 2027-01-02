@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=AQ Reed	id=clap:com.aquila.studio.aq-reed	format=clap	body=params
+Space = 40
+Bright = 64
+Touch = 14
+Release = 307
+Wheel Swell = 100
+Level = 185

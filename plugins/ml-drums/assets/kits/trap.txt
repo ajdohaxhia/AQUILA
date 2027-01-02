@@ -1,0 +1,16 @@
+Kick 0 3188 Kick
+Rim 0 3736 Rim
+Snare 0 9731 Snare
+Clap 0 14197 Clap
+Snare 0 10637 Snare Tape
+Bass 0 26133 808 Bass
+Closed 0 6221 Closed Hat
+Tom 0 3729 Low Tom
+Closed 0 4691 Hat Tick
+Tom 0 3415 High Tom
+Open 0 64388 Open Hat
+Perc 0 7323 Perc
+Fx 2 5573 Zap
+Crash 0 166506 Crash
+Bass -5 37405 Drop
+Kick 0 3856 Kick Deep

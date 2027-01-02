@@ -1,0 +1,11 @@
+[package]
+name = "os-journey"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "AQUILA's opening scenes, and the journey that leads from one to the next"
+
+[dependencies]
+os-ui = { path = "../os-ui" }
+tiny-skia = "0.11"
+jpeg-decoder = { version = "0.3", default-features = false }

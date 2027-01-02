@@ -1,0 +1,9 @@
+[package]
+name = "aq-dsp"
+description = "AQ Suite shared DSP toolkit: ZDF filters, physical models, dynamics, reverb, FFT and oversampling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+realfft = "3.5"

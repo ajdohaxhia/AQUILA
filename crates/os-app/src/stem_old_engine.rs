@@ -21,12 +21,14 @@ const KEPT: &str = "stem_old_engine_kept";
 /// What `look` found and `offer` has not asked about yet: the engine's folder and its size in bytes.
 static FOUND: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
 
-/// Looks for an engine in `folder` that nothing needs any more. It has thousands of files, so this is for a worker's
-/// thread.
-pub(crate) fn look(folder: &Path) {
-    if crate::settings_file::flag(KEPT, false) || needed(folder) {
-        return;
-    }
+/// Looks for an engine that earlier versions left here. It has thousands of files, so this is for a worker's thread.
+pub(crate) fn look() {
+    let Some(folder) = os_paths::user_dir().map(|dir| dir.join("Stem separation")) else { return };
+    for version in ["demucs-4.0.1-torch-2.5.1-v1", "demucs-4.0.1-torch-2.2.2-intel-v1"] { look_in(&folder.join(version)); }
+}
+
+fn look_in(folder: &Path) {
+    if crate::settings_file::flag(KEPT, false) { return; }
     let bytes = parts(folder).iter().map(|part| size(part)).sum();
     // A leftover log or lock is not worth a question.
     if bytes >= 1_000_000 {
@@ -55,18 +57,10 @@ pub(crate) fn answer(app: &mut App, folder: PathBuf, remove: bool) {
     }
 }
 
-/// AQUILA only ever installed the engine with this model. With any other in the folder, something newer uses the engine,
-/// as the drum pieces do.
-const MODEL: &str = "955717e8-8726e21a";
-
-fn needed(folder: &Path) -> bool {
-    entries(&folder.join("models")).any(|(name, _)| !name.to_string_lossy().starts_with(MODEL))
-}
-
 /// The engine's own files and folders. "Separated" is not one: projects use the stems in it.
 fn parts(folder: &Path) -> Vec<PathBuf> {
     let ours = |name: &str| {
-        matches!(name, "environment" | "python" | "torch" | "models" | "uv" | "uv.exe" | "separate.py"
+        matches!(name, "environment" | "python" | "torch" | "models" | "uv" | "uv.exe" | "separate.py" | "drumsep.py"
             | "constraints.txt" | "ready.txt" | "setup.log" | "setup.previous.log" | "runtime.lock")
             || name.starts_with("uv-") && [".zip", ".gz", ".download"].iter().any(|end| name.ends_with(end))
     };
@@ -114,7 +108,7 @@ mod tests {
         };
         let mut app = App::new(None);
         let ask = |app: &mut App| {
-            look(&old);
+            look_in(&old);
             offer(app);
             question(app)
         };
@@ -127,8 +121,6 @@ mod tests {
         assert_eq!(ask(&mut app), None, "a leftover is not worth a question");
         put("environment/lib/torch.so", 2_300_000_000);
         put("models/drums.ckpt", 100);
-        assert_eq!(ask(&mut app), None, "the drum pieces need the engine");
-        fs::remove_file(old.join("models/drums.ckpt")).unwrap();
         let text = "Remove the old separation engine?\n2.3 GB\nThe stems it made are kept.";
         assert_eq!(ask(&mut app).as_deref(), Some(text));
         app.dialog_click(DHit::Button(1));

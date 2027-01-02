@@ -9,7 +9,7 @@ use crate::{
     history::{self, Snap},
     mix_assistant::Role,
     mixer, playlist as pl,
-    stem_separation::{self, DetectionInput},
+    sound_role::{self, Stretch},
     strip_silence::{self, BLOCK_MS},
 };
 use os_model::{Channel, ChannelKind, Clip, ClipSource};
@@ -73,7 +73,7 @@ struct Source {
     index: usize,
     clip: Clip,
     channel: Channel,
-    file: DetectionInput,
+    file: Stretch,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -247,7 +247,7 @@ fn open(app: &mut App, mut indices: Vec<usize>, routes: bool, assistant: bool) -
                     index,
                     clip: clip.clone(),
                     channel: channel.clone(),
-                    file: DetectionInput {
+                    file: Stretch {
                         path: crate::plugins::resolve_sample(path),
                         start_ms,
                         end_ms,
@@ -282,7 +282,7 @@ fn open(app: &mut App, mut indices: Vec<usize>, routes: bool, assistant: bool) -
         send: tx,
         measuring: true,
         detecting: false,
-        detector_ready: stem_separation::detection_ready(),
+        detector_ready: crate::stem_engine::can_recognize(),
         detector_stop: None,
         names: true,
         mode: if routes { Mode::New } else { Mode::Keep },
@@ -428,7 +428,7 @@ fn start_detector(f: &mut Form, allow_install: bool) {
     f.detector_stop = Some(Arc::clone(&stop));
     let tx = f.send.clone();
     std::thread::spawn(move || {
-        let result = stem_separation::detect(&inputs, allow_install, &stop, |message| {
+        let result = sound_role::detect(&inputs, allow_install, &stop, |message| {
             send(&tx, Event::DetectorProgress(message));
         })
         .map(|roles| indices.into_iter().zip(roles).collect());
@@ -504,7 +504,7 @@ pub(crate) fn poll(app: &mut App) {
                     .detector_stop
                     .take()
                     .is_some_and(|stop| stop.load(Ordering::Relaxed));
-                f.detector_ready = stem_separation::detection_ready();
+                f.detector_ready = crate::stem_engine::can_recognize();
                 if cancelled {
                     f.message = "Audio detection cancelled.".into();
                     continue;
@@ -1149,7 +1149,7 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, modal: &Modal, f: &Form) {
         if f.detector_ready {
             "Audio is analyzed on this computer."
         } else {
-            "Downloads the local 6-stem engine. Audio stays on this computer."
+            "Downloads the separation model (136 MB). Audio stays on this computer."
         },
     );
 

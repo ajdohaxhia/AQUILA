@@ -1,0 +1,13 @@
+[package]
+name = "aq-graphic-31"
+description = "AQ Graphic 31: Thirty-one-band ISO one-third-octave graphic equalizer with constant-Q filters, A/B compare and free-hand curve drawing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

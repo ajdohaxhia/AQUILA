@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=AQ Orchestral Perc	id=clap:com.aquila.studio.aq-orchestral-perc	format=clap	body=params
+Keys = 1
+Ring = 70
+Space = 30
+Tone = 80
+Echo = 24
+Width = 130
+Level = 189

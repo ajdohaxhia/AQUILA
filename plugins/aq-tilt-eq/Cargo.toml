@@ -1,0 +1,13 @@
+[package]
+name = "aq-tilt-eq"
+description = "AQ Tilt EQ: Mastering Baxandall-style tilt equalizer with variable pivot, sub and air anchors and output trim."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

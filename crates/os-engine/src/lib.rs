@@ -38,6 +38,17 @@ pub mod vocal_audition;
 pub mod vu;
 pub mod wav;
 
+/// Test digital silence without a branch on every sample. Accept either sign
+/// of zero. Even with denormals flushed by the CPU, a nonzero bit pattern
+/// (including a subnormal, infinity or NaN) must keep the audio path awake.
+#[inline]
+pub fn exact_silence(samples: &[f32]) -> bool {
+    if samples.first().is_some_and(|s| s.to_bits() << 1 != 0) { return false; }
+    samples.chunks(128).all(|part| {
+        part.iter().fold(0u32, |bits, s| bits | s.to_bits()) << 1 == 0
+    })
+}
+
 pub use clock::Clock;
 pub mod live_pads;
 pub use engine::{input_channels, live_edits, scheduled_notes, DeviceInput, Engine, EngineReport, LiveEdit, PlayMode, RecordPoint, RecordTap};

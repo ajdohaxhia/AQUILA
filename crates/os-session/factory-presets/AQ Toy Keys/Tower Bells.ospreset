@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Toy Keys	id=clap:com.aquila.studio.aq-toy-keys	format=clap	body=params
+Model = 5
+Tone = 84
+Mallet = 62
+Decay = 88
+Damper = 600
+Octave = 0
+Space = 62
+Room Size = 577
+Level = 110

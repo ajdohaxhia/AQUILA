@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Dynamic EQ	id=clap:com.aquila.studio.aq-dynamic-eq	format=clap	body=params
+Band 3 Freq = 235
+Band 3 Gain = 150
+Band 3 Channel = 2
+Band 5 Freq = 419
+Band 5 Gain = 190
+Band 5 Channel = 1
+Band 7 Freq = 520
+Band 7 Gain = 230
+Band 7 Channel = 2

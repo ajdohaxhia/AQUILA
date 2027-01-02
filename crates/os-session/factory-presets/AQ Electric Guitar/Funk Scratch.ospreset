@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=AQ Electric Guitar	id=clap:com.aquila.studio.aq-electric-guitar	format=clap	body=params
+Pickup = 1
+Drive = 10
+Palm Mute = 34
+Pick = 92
+Decay = 22
+Release = 53
+Fingers = 62
+Space = 8
+Level = 195

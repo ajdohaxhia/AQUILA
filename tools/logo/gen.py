@@ -107,13 +107,17 @@ def write_rs():
 def write_icons(bitmap, name):
     from PIL import Image
 
-    src = Image.open(os.path.join(ASSETS, "logo", bitmap)).convert("RGBA")
-    src = src.crop(src.getchannel("A").getbbox())  # no transparent margin: fill the whole icon cell
-    side = max(src.size)
-    sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-    sq.paste(src, ((side - src.width) // 2, (side - src.height) // 2))
+    def square(bitmap):
+        src = Image.open(os.path.join(ASSETS, "logo", bitmap)).convert("RGBA")
+        src = src.crop(src.getchannel("A").getbbox())  # no transparent margin: fill the whole icon cell
+        side = max(src.size)
+        sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        sq.paste(src, ((side - src.width) // 2, (side - src.height) // 2))
+        return sq
+
+    large, small = square(bitmap), square(bitmap.replace(".png", "-small.png"))
     sizes = (256, 128, 64, 48, 40, 32, 24, 20, 16)
-    imgs = [sq.resize((s, s), Image.LANCZOS) for s in sizes]
+    imgs = [(large if s > 48 else small).resize((s, s), Image.LANCZOS) for s in sizes]
     imgs[0].save(os.path.join(ASSETS, name + ".ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
     # Linux: the freedesktop icon named after the app id (Wayland compositors show it through the desktop entry).
     imgs[0].save(os.path.join(ASSETS, name + ".png"))

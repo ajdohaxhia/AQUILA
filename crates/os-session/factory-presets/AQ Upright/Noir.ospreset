@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=AQ Upright	id=clap:com.aquila.studio.aq-upright	format=clap	body=params
+Tone = 62
+Felt = 40
+Detune = 26
+Cabinet = 82
+Room = 50
+Hammer = 52
+Room Size = 339
+Tremolo = 16
+Trem Rate = 60
+Level = 170

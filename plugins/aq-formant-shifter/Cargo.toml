@@ -1,0 +1,13 @@
+[package]
+name = "aq-formant-shifter"
+description = "AQ Formant Shifter: Real-time vocal pitch and formant shifter with mono, robot and polyphonic modes plus soft drive."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aq-suite = { path = "../aq-suite" }

@@ -88,6 +88,8 @@ pub struct Shared {
     /// Engines built in place of a running one.
     #[cfg(test)]
     rebuilt: AtomicU64,
+    #[cfg(test)]
+    device_opened: AtomicU64,
     automation_writing: Mutex<Vec<(os_model::target::Target,f64)>>,
     preview_active: AtomicBool,
     preview_level: PreviewLevel,
@@ -1254,11 +1256,22 @@ impl Transport {
         frame as f64 / f64::from(rate)
     }
 
+    /// Seconds of this stream that were heard, the count-in before the song included.
+    pub(crate) fn played_seconds(&self) -> f64 {
+        self.paced().map_or(0., |p| p.played(Instant::now()) as f64 / f64::from(p.rate.max(1)))
+    }
+
     /// The last block's start on the song timeline and its predicted hardware playback time.
     /// This clock is used for placing recordings. The UI playhead still uses its existing clock.
     pub(crate) fn recording_output(&self) -> Option<(f64, Instant)> {
         let pace = self.paced()?;
         Some((pace.from.0 as f64 / f64::from(pace.rate.max(1)), pace.playback_at?))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pretend_count_in_frames(&self, tick: f64, heard: u64) {
+        self.pretend_recording_output(0, tick, 48_000, Instant::now());
+        self.shared.pace.lock().unwrap().as_mut().unwrap().read = (heard, heard);
     }
 
     #[cfg(test)]
@@ -1322,6 +1335,10 @@ impl Transport {
     }
 
     /// How often a running engine was replaced: a song that nobody changes keeps the one it has.
+    /// How many times its device opened.
+    #[cfg(test)]
+    pub(crate) fn device_opens(&self) -> u64 { self.shared.device_opened.load(Ordering::Acquire) }
+
     #[cfg(test)]
     pub(crate) fn engines_rebuilt(&self) -> u64 {
         self.shared.rebuilt.load(Ordering::Relaxed)
@@ -2221,6 +2238,13 @@ fn engine(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayM
     e.set_playback_delay_compensation(prefs::check(&prefs::PLAYBACK_PDC));
     crate::project_plugins::attach_effects(&mut e, project, fx);
     e
+}
+
+/// An engine for a song that is not the open one, with plug-ins of its own. It plays beside everything else, and nothing of it
+/// comes near the device by itself.
+pub(crate) fn engine_beside(project: &Project, rate: u32, inst: Vec<(usize, SharedInstrument)>, fx: Vec<(usize, usize, SharedEffect)>) -> Engine {
+    let mut library = host_library(crate::factory_folder::dir());
+    engine(project, &mut library, rate, PlayMode::Song, &Arc::new(Mutex::new(Hosts { inst, fx })), true)
 }
 
 /// Where the bar holding `tick` starts on pattern `number`'s own grid (its time signatures, `Project::pattern_bars`).
@@ -3261,6 +3285,8 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Pendin
         shared.browser_preview_active.store(browser_preview.is_some(), Ordering::Release);
         // Stopped streams are dropped once their fade is over; then the instruments are silenced for good.
         closing.retain(|(_, since)| since.elapsed() < CLOSE_AFTER);
+        #[cfg(test)]
+        shared.device_opened.store(device.opened, Ordering::Release);
         shared.dropout(DropoutCause::Driver, device.take_xruns());
         // A device that failed (it went away, a driver asked to be reset): the playback is held where it was heard and
         // the other streams go; it goes on when the device opens again (spec: audio/devices.md).
@@ -4045,6 +4071,125 @@ pub(crate) mod tests {
         assert!((saved.mixer[1].volume.unwrap() - normal).abs() < 0.001);
         assert_eq!(saved.mixer[1].pan, Some(0.5));
         assert_eq!(saved.mixer[2].stereo_separation, Some(-0.5));
+    }
+
+    /// The level in a track header is the mixer's own fader: it moves and takes the mixer's fader along, stopped or while
+    /// the song plays, and then it is heard at once. An automated volume does not pull it back while it is held
+    /// (GitHub #13).
+    #[test]
+    fn a_track_header_level_is_as_live_as_its_mixer_fader() {
+        use crate::app::{Action, App, PointerMotion, Win};
+        use crate::playlist_tracks::Level;
+        use os_model::target::Target;
+        struct Voice(usize);
+        impl os_engine::engine::MixerInput for Voice {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) { tracks[self.0].fill(0.1); }
+        }
+        fn heard(engine: &mut Engine) -> f32 {
+            let mut out = [0f32; 4096];
+            engine.process(&mut out);
+            out[4095].abs()
+        }
+        for (playing, automated) in [(true, false), (true, true), (false, false)] {
+            let case = format!("playing {playing}, automated {automated}");
+            let (tx, rx) = mpsc::channel();
+            let mut app = App::new(None);
+            app.transport = Transport { tx, latest: Default::default(), instruments: Default::default(), shared: Default::default(), thread: None };
+            *app.state.project = crate::app::test_project();
+            app.state.project.channels.clear();
+            app.state.project.mixer.truncate(4);
+            app.state.project.mixer[3].routes.clear();
+            let arr = crate::playlist::arr_mut(&mut app.state);
+            arr.clips.clear();
+            arr.visible_tracks = Some(0);
+            app.set_design(os_theme::design::Design::Lemon, false);
+            app.state.show_browser = false;
+            let insert = crate::new_tracks::record_track(&mut app, Some("Voice")).unwrap();
+            // One window, with the mixer in the pane under the tracks.
+            crate::prefs::set_check(&crate::dock::ONE_WINDOW, true);
+            let (mut partial, mut full) = (os_ui::Canvas::new(1600, 1000, 1.).unwrap(), os_ui::Canvas::new(1600, 1000, 1.).unwrap());
+            app.paint(&mut partial, None);
+            // (From the second time on it opens by itself: the pane remembers.)
+            if crate::dock::editor(&app.state).is_none() { app.act(Action::ToggleWin(Win::Mixer)); }
+            app.state.playlist.row_h = 90.;
+            app.state.rec.armed = false;
+            app.state.song_mode = automated;
+            if automated {
+                // The mixer's fader, moved with Record on, left a clip that holds the volume.
+                let volume = os_model::target::mixer(insert, os_model::target::MIXER_VOLUME);
+                crate::playlist::create_automation_over(&mut app.state, volume, "Volume", 0.8, Some((0, 1536, 1)));
+            }
+            app.tick();
+            let mut sound = playing.then(|| {
+                app.start_playback();
+                app.transport.shared.state.store(PLAYING, Ordering::Release);
+                let (current, mode) = rx.try_iter().find_map(|cmd| match cmd {
+                    Cmd::Play(p, mode, ..) => Some((*p, mode)), _ => None,
+                }).expect("normal Play entry");
+                let mut engine = Engine::new(&current, &mut SampleLibrary::default(), 48_000, mode);
+                if !automated { engine.clear_schedule(); }
+                engine.set_awake(true);
+                engine.set_mixer_input(Box::new(Voice(usize::from(insert))));
+                let start = heard(&mut engine);
+                assert!(start > 0.01, "{case}: the voice is heard, {start}");
+                (current, engine, start, start)
+            });
+            let feed = |app: &mut App, sound: &Option<(Project, Engine, f32, f32)>| {
+                let mut values = Vec::new();
+                if let Some((_, engine, ..)) = sound { engine.automation_values(&mut values); }
+                assert_eq!(values.iter().any(|v| v.0 == Target::MixerVolume(insert)), automated, "{case}: {values:?}");
+                app.show_automation_values(values);
+            };
+            feed(&mut app, &sound);
+
+            app.paint(&mut partial, None);
+            app.take_damage();
+            assert_eq!(crate::dock::editor(&app.state), Some(Win::Mixer));
+            let rect = |app: &App, action: Action| app.hits.iter().rev().find(|h| h.action == action).unwrap_or_else(|| panic!("no {action:?}")).rect;
+            let level = rect(&app, Action::PlLevel(Level::Insert(insert)));
+            rect(&app, Action::Fader(insert));
+            app.mouse_move(level.cx(), level.cy());
+            app.mouse_down();
+            let mut before = app.state.displayed_volume(insert);
+            for step in 1..=12 {
+                // As the window does it: a gesture paced by the frames is queued, any other is moved at once.
+                let at = (level.cx() - 3. * step as f32, level.cy());
+                if app.frame_paced_drag().is_some() {
+                    let mut motion = None;
+                    PointerMotion::queue(&mut motion, at);
+                    app.apply_pointer_motion(motion.unwrap());
+                } else { app.mouse_move(at.0, at.1); }
+                feed(&mut app, &sound);
+                app.tick();
+                let now = app.state.displayed_volume(insert);
+                assert!(now < before, "{case}, step {step}: the fader stays at {now}");
+                before = now;
+                if let Some((current, engine, start, last)) = &mut sound {
+                    match app.transport.latest.lock().unwrap().take().expect("the level goes to the sound").1 {
+                        PlaybackUpdate::Levels(changes) => {
+                            assert_eq!(changes.keys().copied().collect::<Vec<_>>(), [insert]);
+                            apply_mixer_levels(&changes, current, Some(engine));
+                        }
+                        PlaybackUpdate::Project(..) => panic!("{case}, step {step}: a fader rebuilt the whole song"),
+                    }
+                    let level = heard(engine);
+                    // An automation keeps the sound to itself, whichever of the two faders is moved.
+                    assert!(if automated { (level - *start).abs() < 1e-4 } else { level < *last }, "{case}, step {step}: {last} -> {level}");
+                    *last = level;
+                }
+                match app.take_damage() {
+                    Some(Some(rects)) => app.paint_region(&mut partial, Some(&rects)),
+                    Some(None) => app.paint(&mut partial, None),
+                    None => panic!("nothing is drawn again"),
+                }
+                app.paint(&mut full, None);
+                let off = partial.pixmap.data().iter().zip(full.pixmap.data()).filter(|(a, b)| a.abs_diff(**b) > 32).count();
+                assert_eq!(off, 0, "{case}, step {step}: the mixer's fader is left behind");
+            }
+            app.mouse_up();
+            crate::history::undo(&mut app.state);
+            assert_eq!(app.state.project.mixer.iter().find(|m| m.index == insert).unwrap().volume.unwrap_or(0.8), 0.8, "{case}: one step back");
+        }
     }
 
     #[test]

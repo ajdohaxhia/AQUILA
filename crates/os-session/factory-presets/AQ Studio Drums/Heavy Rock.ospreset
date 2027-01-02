@@ -1,0 +1,26 @@
+OSPRESET 1
+plugin=AQ Studio Drums	id=clap:com.aquila.studio.aq-studio-drums	format=clap	body=params
+Tune = 110
+Decay = 54
+Tone = 104
+Close = 82
+Overhead = 38
+Room = 36
+Kick = 92
+Snare = 90
+Toms = 82
+Cymbals = 72
+Kick Decay = 52
+Snare Decay = 54
+Cymbal Decay = 54
+Snare Tone = 110
+Vel Sens = 75
+Round Robin = 45
+Choke = 72
+Width = 82
+Room Size = 58
+Room Damp = 48
+Saturation = 48
+Comp = 42
+Output = 170
+Kit = 1
